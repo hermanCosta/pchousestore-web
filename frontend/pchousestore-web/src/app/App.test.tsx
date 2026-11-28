@@ -275,23 +275,20 @@ describe("Application shell navigation", () => {
     ["Load employees", "employee-directory-search"],
     ["Create employee", "create-employee"],
     ["Employee directory", "employee-directory"],
-  ])(
-    "navigates to employee destination %s",
-    async (label, page) => {
-      const user = userEvent.setup();
-      await renderAuthenticatedApp();
-      await openAdministrationMenu(user);
+  ])("navigates to employee destination %s", async (label, page) => {
+    const user = userEvent.setup();
+    await renderAuthenticatedApp();
+    await openAdministrationMenu(user);
 
-      await user.click(screen.getByRole("button", { name: label }));
+    await user.click(screen.getByRole("button", { name: label }));
 
-      expect(
-        screen.queryByRole("navigation", { name: "Administration" }),
-      ).not.toBeInTheDocument();
-      expect(screen.getByTestId("employee-administration")).toHaveTextContent(
-        page,
-      );
-    },
-  );
+    expect(
+      screen.queryByRole("navigation", { name: "Administration" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("employee-administration")).toHaveTextContent(
+      page,
+    );
+  });
 
   it("updates the hamburger expanded state when the menu is toggled", async () => {
     const user = userEvent.setup();
