@@ -25,6 +25,41 @@
 - Prefer `RESTRICT` for deleting financial/history records; use soft deactivation for master data referenced by history.
 - No polymorphic source references for core transaction ownership. Use explicit nullable FKs where the source type is known.
 
+### PostgreSQL index strategy for ServiceOrders and History (DATA-05 review)
+
+This section records the approved logical index strategy for the ServiceOrder list/search and its user-visible History. It is a query-oriented design baseline, not executable DDL and does not authorize migration generation. DATA-05 must confirm exact PostgreSQL expressions, Npgsql/EF Core mappings and query plans before implementation.
+
+**ServiceOrder list and filtering — B-tree**
+
+- Add a B-tree index on `service_order (shop_id, created_at DESC, id DESC)` for the default newest-first Shop list, creation-period filtering and deterministic pagination.
+- Add a B-tree index on `service_order (shop_id, status, created_at DESC, id DESC)` for status-filtered lists. Verify the plan for multiple-status predicates; retain only if it materially improves the workload.
+- The existing unique index/constraint on `(shop_id, display_number)` already supports Shop-scoped display-number lookup and ordering. Do not create a duplicate index. Its uniqueness also makes display-number ordering deterministic within a Shop.
+
+**Partial text search — pg_trgm GIN**
+
+- Enable PostgreSQL's `pg_trgm` extension through a reviewed, versioned migration.
+- Use GIN indexes with `gin_trgm_ops` for the exact case-insensitive partial-match expressions used by the API:
+  - `lower(concat_ws(' ', person.first_name, person.last_name))` for Customer display name.
+  - `lower(person.email)` for optional email.
+  - `lower(customer.phone_e164)` for Customer phone/contact, matching the current ServiceOrder API projection.
+  - `lower(device.brand)`, `lower(device.model)` and `lower(device.serial_number)` for Device search.
+  - `service_order.id::text` and `service_order.display_number::text` because the current list contract explicitly supports case-insensitive/partial matching against the canonical textual identifiers.
+- Keep the active Shop predicate on `service_order` in every list/search/count query before pagination. The text indexes on shared Company-level Person/Customer/Device data accelerate candidate matching; they do not replace the Shop/Company authorization predicates or composite-FK integrity.
+- Index expressions must match the generated SQL expressions (including casts, concatenation and `lower`). Do not assume an index on a raw column accelerates a different expression. Avoid adding extra trigram indexes for fields not included in the approved search contract.
+
+**ServiceOrderHistory — B-tree**
+
+- Add a B-tree index on `service_order_history (service_order_id, created_at ASC, id ASC) WHERE corrects_history_entry_id IS NULL` for top-level chronological keyset pagination.
+- Add a B-tree index on `service_order_history (corrects_history_entry_id, created_at ASC, id ASC) WHERE corrects_history_entry_id IS NOT NULL` to load each entry's direct correction children and build the complete nested correction subtree.
+- These indexes support the existing 50-top-level-entry page size and stable `(created_at, id)` cursor. Correction rows remain included with their parent even when the returned row count exceeds 50.
+- Optional indexes for `entry_type`, `employee_id`, `shop_id` or date filtering are not baseline requirements. Add them only if representative `EXPLAIN (ANALYZE, BUFFERS)` plans demonstrate a material benefit; avoid speculative write/storage overhead.
+
+**Verification and migration boundary**
+
+- Validate the default list, status-filtered list, all partial-search fields, display-number sorting, History first/next page and correction-tree retrieval against realistic row volumes using `EXPLAIN (ANALYZE, BUFFERS)`.
+- Confirm that the query planner uses the intended indexes and that Shop/Company predicates remain present in every relevant query. Test realistic short search terms because trigram selectivity can be weak for very short inputs.
+- Treat `pg_trgm` extension creation and all indexes as EF Core/Npgsql migration-owned changes under DATA-05. Do not apply manual production DDL. Revisit index selection from measured plans rather than retaining redundant or low-value indexes.
+
 ### Financial reconciliation records
 
 The two reconciliation tables above retain immutable execution history and detailed findings. A reconciliation run is read-only with respect to source financial ledgers. A PASSED run certifies only its recorded scope and check-set version; FAILED/INCOMPLETE findings remain available for investigation. The application must derive whether an aggregate is blocked from unresolved findings and any subsequent successful reconciliation, without editing or deleting the original run/finding rows. Finding resolution is recorded separately and must reference the finding and the authorized corrective action; never mark a finding resolved merely because a new run exists unless that run explicitly verifies the same aggregate/check and records the superseding evidence.
