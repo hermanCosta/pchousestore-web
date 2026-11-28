@@ -202,9 +202,7 @@ describe("Application shell navigation", () => {
     render(<App />);
 
     expect(await screen.findByText("No Shop is signed in")).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Sign in" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(
       screen.queryByRole("navigation", { name: "Main navigation" }),
     ).not.toBeInTheDocument();
@@ -231,10 +229,7 @@ describe("Application shell navigation", () => {
     "reports session verification failure for HTTP %s",
     async (status, message) => {
       getShopAccessToken.mockResolvedValue("shop-access-token");
-      vi.stubGlobal(
-        "fetch",
-        vi.fn().mockResolvedValue({ ok: false, status }),
-      );
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status }));
 
       render(<App />);
 
