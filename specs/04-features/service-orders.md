@@ -165,7 +165,7 @@ All transitions not listed above are rejected. Payment settlement does not autom
 
 ### 5.3 Proposed UI
 
-- **Service Orders list:** search by global internal ID or Shop-scoped sequential display number, customer, contact, email, device brand/model and serial; filter by status and creation date after the filter policy is approved.
+- **Service Orders list:** search automatically (without requiring Enter) by global internal ID, Shop-scoped sequential display number, customer name/contact/email, and device brand/model/serial. Support status and creation-period filters, stable sorting and paginated results. The frontend debounces text input by approximately 300 ms; the backend remains authoritative for search, filtering, ordering, pagination and Shop isolation.
 - **Create Service Order:** select or create a Customer through CAT-01, capture required device brand/model/serial, select one or more Faults, add Product/Service lines, and record initial notes. Display the HDD bad-sector count and require it only when a selected Service is configured to require it.
 - **Service Order detail:** show customer/device identity, order status, reported faults, line items, payment/deposit summary supplied by FIN-01, part requirements/reservations and one chronological `History` timeline. Do not render `ServiceOrderEvent` as a second timeline.
 - **Technical actions:** diagnosis, technical note, add/update part requirement, resume from AWAITING_PARTS, Fixed/Not Fixed outcomes and customer handover as separately authorized actions.
@@ -207,6 +207,94 @@ Money uses C# decimal and PostgreSQL NUMERIC(19,2) in EUR. Store event timestamp
 | POST /api/v1/service-orders/{serviceOrderId}/pickup | Record physical customer handover from FIXED or NOT_FIXED | ShopSession plus fresh employee code/password in the request; EMPLOYEE, MANAGER or ADMIN; `Idempotency-Key` header required |
 
 All routes other than Pickup remain candidate routes. FIN-01 owns payment/deposit/refund APIs; the Stock module owns inventory reservation, consumption and physical returns; SO-XFER-SPEC owns cross-Shop transfer.
+
+### 7.1 List and detail read contracts
+
+The two read endpoints are defined as follows. Both require a valid authenticated `ShopSession`. The active Shop and Company scope are derived exclusively from that session; client-supplied Shop/Company identifiers must never widen or override the query scope.
+
+#### List ServiceOrders
+
+`GET /api/v1/service-orders`
+
+**Query parameters**
+
+| Parameter | Type | Required | Default / rule |
+|---|---|---:|---|
+| `search` | string | No | Trim leading/trailing whitespace; case-insensitive partial match. Empty/whitespace-only values are treated as no search term. |
+| `status` | comma-separated lifecycle status values | No | One or more of `CREATED`, `IN_PROGRESS`, `AWAITING_PARTS`, `FIXED`, `NOT_FIXED`, `PICKED`, `CANCELLED`. Invalid values are rejected. |
+| `createdFrom` | ISO 8601 timestamp with offset | No | Inclusive lower bound on `createdAtUtc); normalize to UTC. |
+| `createdTo` | ISO 8601 timestamp with offset | No | Exclusive upper bound on `createdAtUtc); normalize to UTC. Must be later than `createdFrom` when both are supplied. |
+| `page` | positive integer | No | Default `1`. |
+| `pageSize` | positive integer | No | Default `20`; maximum `100`. |
+| `sortBy` | enum | No | `createdAt` or `displayNumber`; default `createdAt`. |
+| `sortDirection` | enum | No | `asc` or `desc`; default `desc`. |
+
+The `search` term must match any of the following fields within the active Shop's ServiceOrders: globally unique internal ServiceOrder ID, Shop-scoped display number, Customer name, Customer phone/contact, Customer email, Device brand, Device model or Device serial number. Text matching is case-insensitive and partial. The internal ID is matched against its canonical textual representation; the display number is matched against its decimal textual representation. A search term is applied as one OR expression across the supported fields.
+
+When multiple statuses are supplied, the filter matches any of those statuses. Status and creation-period filters are combined with AND semantics and are applied before sorting and pagination. The date interval is half-open: `createdFrom <= createdAtUtc < createdTo`. A request with no filters returns all ServiceOrders belonging to the active Shop, subject to pagination.
+
+Default ordering is newest first (`createdAt DESC`). `sortBy=displayNumber` orders by the Shop-scoped display number. Every ordering must include the globally unique ServiceOrder ID as a deterministic final tie-breaker in the same direction, so records do not move unpredictably between pages when primary sort values are equal. Pagination is page-based and applied after filtering and sorting. The frontend resets to page 1 whenever search, status or date filters change. The frontend debounces text input by approximately 300 ms; debounce is a client interaction detail and does not alter the HTTP contract.
+
+**Successful response — HTTP 200 OK**
+
+Return a page envelope:
+
+```json
+{
+  "items": [
+    {
+      "id": "service-order-uuid",
+      "displayNumber": 125,
+      "status": "IN_PROGRESS",
+      "technicalOutcome": null,
+      "createdAtUtc": "2026-11-23T10:30:00Z",
+      "customer": {
+        "id": "customer-uuid",
+        "name": "John Smith",
+        "phone": "+353...",
+        "email": "john@example.com"
+      },
+      "device": {
+        "brand": "Dell",
+        "model": "Inspiron 15",
+        "serialNumber": "ABC123"
+      },
+      "balanceDue": 50.00
+    }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "totalItems": 1,
+  "totalPages": 1
+}
+```
+
+The example is illustrative. `items` contains only the fields required by the list view; it must not include the full History timeline, detailed line collections or internal `ServiceOrderEvent` records. Customer email may be `null` because it is optional. `balanceDue` is the authoritative read projection from FIN-01; this endpoint must not recalculate or mutate the financial ledger. An empty result returns `items: []`, `totalItems: 0` and `totalPages: 0`, preserving the requested `page` and effective `pageSize`.
+
+#### Read ServiceOrder detail
+
+`GET /api/v1/service-orders/{serviceOrderId}`
+
+The backend must resolve the identifier only within the active Shop. A missing identifier and an identifier belonging to another Shop both return the same `404` not-found response; do not disclose cross-Shop existence.
+
+**Successful response — HTTP 200 OK**
+
+Return the canonical ServiceOrder detail resource, including:
+- ServiceOrder identity (`id`, `displayNumber`), lifecycle status, independent technical outcome, `createdAtUtc` and optional `pickedAtUtc`, currency and `badSector`.
+- Customer and Device references and the approved display fields needed by the detail UI. Customer and Device remain independent Company-level records; this read does not mutate either master record.
+- All persisted ServiceOrder lines with their immutable catalogue snapshots, quantities and monetary values, plus linked Faults and their immutable display-name snapshots.
+- The current payment/deposit summary supplied by FIN-01, including the authoritative `balanceDue`; do not create a competing financial calculation in SO-01.
+- Part requirements and their current reservation/consumption projections supplied by the Stock module.
+- The complete append-only `History` timeline, using `ServiceOrderHistory` records only, ordered chronologically by `createdAtUtc ASC` with the unique History identifier as a deterministic tie-breaker. Each entry exposes only its approved user-facing fields: identifier, entry type, content/result, employee name snapshot and timestamp.
+- Do not expose `ServiceOrderEvent` as a second timeline or return internal audit payloads, credential information, authorization details or security metadata.
+
+The detail response is a read-only projection. It must not trigger reservation, consumption, financial, status or history writes. If a dependent module cannot provide its summary, follow the application's standard dependency/error behavior; never substitute fabricated zero balances or empty financial/stock records for unavailable data.
+
+#### Shared read error and consistency rules
+
+Both endpoints use the application-wide error envelope and HTTP status semantics in `specs/02-architecture/backend-guidelines.md`. Malformed query parameters or unsupported enum values return `400` with stable field-level errors where applicable. Missing/invalid ShopSession returns `401 shop_session_required`. The detail endpoint returns `404` for missing or out-of-scope orders. List queries always apply the active Shop predicate before search, count, ordering and pagination; neither total counts nor search results may include another Shop's records.
+
+The list count and page items must represent a consistent filtered query result. Use a database transaction/snapshot or an equivalent single-query strategy so `totalItems` and `items` are not calculated from materially different filter sets. Read endpoints do not require fresh employee credentials because they do not execute employee-protected commands; ShopSession authorization and Shop isolation are mandatory.
 
 ### 7.2 Create ServiceOrder — customer reference
 
@@ -707,14 +795,15 @@ The list/search, create, edit, status, notes, part-requirement, resume, payment,
 
 ## 9. Acceptance criteria (DRAFT)
 
-- [ ] AC-01: A Shop can list and search only its own ServiceOrders.
-- [ ] AC-02: Search supports global internal ID, Shop-scoped sequential display number, customer identity/contact and device identity fields supported by the approved search policy.
+- [ ] AC-01: A Shop can list and search only its own ServiceOrders; Shop scoping is applied by the backend before search, count, sorting and pagination, and cross-Shop detail identifiers return the same 404 as missing orders.
+- [ ] AC-02: List search supports case-insensitive partial matching across global internal ID, Shop-scoped sequential display number, Customer name/phone/email and Device brand/model/serial; text search is automatic in the UI and debounced approximately 300 ms.
+- [ ] AC-02a: List supports comma-separated status filters, inclusive `createdFrom` and exclusive `createdTo` ISO 8601 timestamps, page-based pagination (default page 1, default page size 20, maximum 100), and deterministic sorting by creation timestamp or Shop display number (default newest first, with ServiceOrder ID as tie-breaker). Changing filters/search resets the UI to page 1.
 - [ ] AC-03: An authorized employee can create a ServiceOrder using Company-owned customer/Fault/catalogue records and the active Shop context; the initial status is `CREATED`.
 - [ ] AC-03a: Device brand, model and serial number are required at booking; a blank serial number is rejected.
 - [ ] AC-04: The order records one or more approved Faults and Product/Service lines, subject to the final booking validation rules.
 - [ ] AC-05: Device and serial validation follows the approved identity/reuse policy.
 - [ ] AC-06: Order updates preserve historical line/fault references and create auditable events rather than hard-deleting prior rows. Before the first stock reservation or first recorded payment, line/fault edits append before/after snapshots to ServiceOrderEvent and removals are logical; after the lock, all line additions, edits, removals and repricing are rejected.
-- [ ] AC-07: The UI shows the current status and append-only event/notes history.
+- [ ] AC-07: The detail UI shows the current status and the single append-only History timeline backed by ServiceOrderHistory; ServiceOrderEvent is not rendered as a second timeline.
 - [ ] AC-08: A blocking Product requirement that is not fully reserved moves the order to AWAITING_PARTS from CREATED (before repair starts) or IN_PROGRESS (during repair).
 - [ ] AC-08a: Creating a ServiceOrder leaves it in CREATED. Only an explicit start-work action with a fresh employee code/password challenge moves it to IN_PROGRESS; persist the server-resolved employee as the actor in the event and ServiceOrderHistory. Receipt/reservation of parts does not start work automatically.
 - [ ] AC-09: Only an explicit resume command with fresh employee code/password authentication resumes an order from AWAITING_PARTS, and only when all blocking requirements are fully reserved; record the acting employee in the event and ServiceOrderHistory. Reject resume while any blocking requirement remains short.
