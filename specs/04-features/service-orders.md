@@ -196,6 +196,7 @@ Money uses C# decimal and PostgreSQL NUMERIC(19,2) in EUR. Store event timestamp
 |---|---|---|
 | GET /api/v1/service-orders | Shop-scoped paginated list and search | ShopSession |
 | GET /api/v1/service-orders/{serviceOrderId} | Read order detail and history | ShopSession; same-Shop check |
+| GET /api/v1/service-orders/{serviceOrderId}/history | Read the History timeline without exposing order details | ShopSession; same Company; same-Shop or completed-transfer check |
 | POST /api/v1/service-orders | Create order and initial related records | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN |
 | PUT /api/v1/service-orders/{serviceOrderId} | Update permitted order/device/line data (never Customer master data) | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN, subject to edit-state rules |
 | POST /api/v1/service-orders/{serviceOrderId}/status-transitions | Execute an allowed status command | Fresh employee code/password; action-specific profile |
@@ -291,6 +292,42 @@ Return the canonical ServiceOrder detail projection, including:
 The detail DTO is a read projection, not an EF entity serialization. Build it from the ServiceOrder aggregate and explicit projections/joins to the Company-level `Customer`/`Person` and `Device`, the persisted ServiceOrder line/Fault snapshots, the FIN-01 financial read model, Stock read projections and the History query. Resolve the customer display name from `Person.first_name` + `Person.last_name`; phone comes from `Customer.phone_e164`, and optional email from `Person.email`. Resolve device display values from the independent `Device` row. Use ServiceOrder-owned line snapshots rather than current catalogue values. Do not add a Customer FK to Device or infer a persistent Customer/Device relationship.
 
 The detail response is a read-only projection. It must not trigger reservation, consumption, financial, status or history writes. If a dependent module cannot provide its summary, follow the application's standard dependency/error behavior; never substitute fabricated zero balances or empty financial/stock records for unavailable data.
+
+#### Read ServiceOrder History across Shops after transfer
+
+`GET /api/v1/service-orders/{serviceOrderId}/history`
+
+This endpoint returns only the paginated `ServiceOrderHistoryPageDto`; it never returns the ServiceOrder detail DTO, customer/device details, line items, financial summary, stock data or internal `ServiceOrderEvent` payloads.
+
+**Authorization and scope**
+
+- Require a valid `ShopSession`. Derive `CompanyId` exclusively from that session; ignore/reject client-supplied Company or Shop scope.
+- If the ServiceOrder's current `shop_id` is the active Shop, allow the request under the ordinary same-Shop read rule.
+- If the order belongs to another Shop, allow only when it belongs to the same Company and at least one cross-Shop transfer for that ServiceOrder has been completed/accepted (`RECEIVED`). A pending, in-transit, rejected or cancelled transfer alone does not grant cross-Shop History access. A later return transfer does not erase the fact that a prior transfer was completed.
+- For a missing order, an order belonging to another Company, or an order outside the active Shop with no completed transfer, return the same `404` response. Do not disclose whether an out-of-scope order or transfer exists.
+- This cross-Shop grant is read-only and Company-scoped. It does not grant access to the ServiceOrder detail endpoint, operational commands, payments, deposits, stock records or transfer commands. Those retain their own feature authorization and scope rules.
+- Read access follows the existing ShopSession policy and does not require a fresh employee credential challenge. Because `ShopSession` intentionally carries no employee identity, the API authorizes the authenticated Shop context at Company scope rather than asserting an individually authenticated employee identity.
+
+**Query parameters**
+
+| Parameter | Type | Required | Default / rule |
+|---|---|---:|---|
+| `historyCursor` | opaque string | No | Omit for the first page; subsequent requests use the exact `nextCursor` returned by the previous page. |
+| `entryType` | one or more entry types | No | Optional filter; multiple values use OR semantics. |
+| `employeeId` | identifier | No | Filter by the employee attributed to the original History entry. |
+| `shopId` | identifier | No | Filter by the historically responsible Shop, not the ServiceOrder's current Shop. |
+| `fromDate` | ISO date | No | Inclusive lower date bound. |
+| `toDate` | ISO date | No | Inclusive upper date bound; must not precede `fromDate`. |
+
+Filters are optional and combinable with AND semantics across filter categories. Date bounds are interpreted using the business time zone of the Shop attributed to each History entry, preserving the original Shop attribution across transfers. Apply filters before top-level keyset pagination. When a correction matches, include its ancestor entries as contextual parents; when a parent matches, include its complete correction subtree. Clearly distinguish contextual entries from entries matching the active filters. The top-level page size remains fixed at 50; include each selected correction subtree even when the response contains more than 50 total rows.
+
+**Response and consistency**
+
+- Return HTTP 200 with the same `ServiceOrderHistoryPageDto` shape and ordering/correction semantics as the detail endpoint.
+- The cursor is bound to the ServiceOrder, Company scope and active filter set; reject a cursor reused with a different order or filter set with HTTP 400.
+- Query History separately from the ServiceOrder aggregate. Do not load order details as an intermediate authorization shortcut or join multiple one-to-many collections.
+- Use the application's standard error envelope. A missing/invalid ShopSession returns 401; out-of-scope or ineligible History returns 404; malformed filters/cursor return 400.
+- The endpoint is read-only and must not change History, transfer state, employee attribution or any ServiceOrder data.
 
 #### DTO and read-model boundaries
 
