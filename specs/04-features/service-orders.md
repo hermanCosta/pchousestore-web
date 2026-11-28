@@ -279,16 +279,36 @@ The backend must resolve the identifier only within the active Shop. A missing i
 
 **Successful response — HTTP 200 OK**
 
-Return the canonical ServiceOrder detail resource, including:
+Return the canonical ServiceOrder detail projection, including:
 - ServiceOrder identity (`id`, `displayNumber`), lifecycle status, independent technical outcome, `createdAtUtc` and optional `pickedAtUtc`, currency and `badSector`.
-- Customer and Device references and the approved display fields needed by the detail UI. Customer and Device remain independent Company-level records; this read does not mutate either master record.
-- All persisted ServiceOrder lines with their immutable catalogue snapshots, quantities and monetary values, plus linked Faults and their immutable display-name snapshots.
+- Customer and Device references and approved display fields. Customer and Device remain independent Company-level records; this read does not mutate either master record.
+- Current, non-logically-removed ServiceOrder lines with immutable catalogue snapshots, quantities and monetary/tax snapshots, plus current Fault links with immutable display-name snapshots. The response may include `removedAtUtc` for historical line/fault rows only when the UI explicitly requests audit detail; removed rows must not be presented as current billable lines.
 - The current payment/deposit summary supplied by FIN-01, including the authoritative `balanceDue`; do not create a competing financial calculation in SO-01.
 - Part requirements and their current reservation/consumption projections supplied by the Stock module.
-- The complete append-only `History` timeline, using `ServiceOrderHistory` records only, ordered chronologically by `createdAtUtc ASC` with the unique History identifier as a deterministic tie-breaker. Each entry exposes only its approved user-facing fields: identifier, entry type, content/result, employee name snapshot and timestamp.
+- A paginated `history` object backed exclusively by `ServiceOrderHistory`, initially containing the 50 oldest top-level entries and their complete nested correction subtrees. Each entry exposes only approved user-facing fields: identifier, entry type, description/content, employee name snapshot, responsible Shop display name, timestamp and nested corrections. Order top-level entries by `createdAtUtc ASC`, then History identifier ASC. Corrections appear immediately beneath the entry they correct and retain their own original chronological metadata. Include `nextCursor` when another top-level page exists; otherwise return `null`. The cursor is opaque to the client and encodes the stable keyset boundary `(createdAtUtc, id)`. The client requests subsequent pages from the same detail route using the `historyCursor` query parameter; page size is fixed at 50 top-level entries. A complete correction subtree is returned with its parent even if the response contains more than 50 total History rows.
 - Do not expose `ServiceOrderEvent` as a second timeline or return internal audit payloads, credential information, authorization details or security metadata.
 
+The detail DTO is a read projection, not an EF entity serialization. Build it from the ServiceOrder aggregate and explicit projections/joins to the Company-level `Customer`/`Person` and `Device`, the persisted ServiceOrder line/Fault snapshots, the FIN-01 financial read model, Stock read projections and the History query. Resolve the customer display name from `Person.first_name` + `Person.last_name`; phone comes from `Customer.phone_e164`, and optional email from `Person.email`. Resolve device display values from the independent `Device` row. Use ServiceOrder-owned line snapshots rather than current catalogue values. Do not add a Customer FK to Device or infer a persistent Customer/Device relationship.
+
 The detail response is a read-only projection. It must not trigger reservation, consumption, financial, status or history writes. If a dependent module cannot provide its summary, follow the application's standard dependency/error behavior; never substitute fabricated zero balances or empty financial/stock records for unavailable data.
+
+#### DTO and read-model boundaries
+
+Use explicit API DTOs; never serialize EF Core entities or navigation properties directly. The following are contract-level DTO shapes, not new database tables or a mandate to create a generic repository:
+
+- `ServiceOrderListItemDto`: `id`, `displayNumber`, `status`, `technicalOutcome`, `createdAtUtc`, `customer` (`id`, `displayName`, `phone`, optional `email`), `device` (`brand`, `model`, `serialNumber`) and `balanceDue`.
+- `ServiceOrderListResponseDto`: `items`, `page`, `pageSize`, `totalItems`, `totalPages`.
+- `ServiceOrderDetailDto`: the canonical order identity/status/timestamps/currency/badSector fields, customer and device summaries, current line and Fault DTO collections, financial summary, Stock requirements/reservations projection and the paginated History envelope.
+- `ServiceOrderHistoryEntryDto`: `id`, `entryType`, `description`, `employeeName`, `shopName`, `createdAtUtc`, and recursively nested `corrections`. Do not include `metadata_json`, raw event payloads or internal source identifiers unless a separately approved UI requirement needs them.
+- `ServiceOrderHistoryPageDto`: `items` (top-level entries with nested correction trees) and nullable `nextCursor`.
+
+Data-source mapping and query rules:
+- Customer display name is projected from the linked `Customer` to `Person`; phone is read from `Customer.phone_e164`; optional email is read from `Person.email`. Email is not unique and must not be treated as an identifier. No Customer master-data mutation is permitted.
+- Device fields are projected from `Device` independently of Customer. Do not join Device through Customer or add a Customer identifier to Device.
+- List and detail line values come from persisted `ServiceOrderItem` snapshots. Current list/detail totals and tax values must not be recomputed from today's catalogue prices or descriptions.
+- `balanceDue` is read from the canonical FIN-01 balance projection/authoritative ServiceOrder balance field and is never recomputed independently in the ServiceOrder query handler. Any stale/mismatched materialized balance follows FIN-01 reconciliation behavior; the read API must not silently repair it.
+- History is queried separately from the main order projection to avoid row multiplication from joining multiple one-to-many collections (lines, Faults, requirements and History) into one paginated SQL result. Fetch page metadata and detail collections with bounded queries, preserve deterministic ordering, and enforce the active Shop scope on the order before loading child data. The History read follows the approved keyset/correction-tree rules above.
+- The list query must use a projection and must not eager-load full lines, Faults, part requirements or History. Count and page results use the same active-Shop and filter predicates.
 
 #### Shared read error and consistency rules
 
@@ -404,7 +424,7 @@ Response JSON shape:
   "badSector": null,
   "totalAmount": 50.00,
   "balanceDue": 50.00,
-  "notes": [
+  "history": [
     {
       "id": "note-uuid",
       "content": "Service order created by John.",
@@ -424,7 +444,7 @@ The example values are illustrative. The response must follow these rules:
 - `faults` contains every Fault linked to the committed order, with its identifier and immutable creation-time display-name snapshot.
 - `badSector` is the persisted whole-number value or `null`.
 - `totalAmount` is calculated by the server from the committed lines. `balanceDue` is the initial outstanding amount and therefore equals the order total at creation, because creation does not record or apply any payment or deposit.
-- `notes` contains the mandatory creation-history entry and, when optional free text was supplied, the additional manual-note history entry. It is never empty for a successfully created ServiceOrder. Each item includes its history identifier, entry type, content, server-resolved employee name snapshot and server timestamp. Internal `ServiceOrderEvent` is not returned as a Note or duplicated in this array.
+- `history` contains the mandatory creation-history entry and, when optional free text was supplied, the additional manual-note history entry. It is never empty for a successfully created ServiceOrder. Each item includes its History identifier, entry type, content, server-resolved employee name snapshot and server timestamp. Internal `ServiceOrderEvent` is not returned as a Note or duplicated in this array.
 - The initial lifecycle status is `CREATED`; `technicalOutcome` is `null`.
 - The response represents only the committed ServiceOrder and its operational children. It must not include fabricated Payment, DepositReceipt, DepositApplication, refund or cash-drawer records.
 
