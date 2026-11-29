@@ -45,19 +45,27 @@ This section records the approved logical index strategy for the ServiceOrder li
   - `lower(device.brand)`, `lower(device.model)` and `lower(device.serial_number)` for Device search.
   - `service_order.id::text` and `service_order.display_number::text` because the current list contract explicitly supports case-insensitive/partial matching against the canonical textual identifiers.
 - Keep the active Shop predicate on `service_order` in every list/search/count query before pagination. The text indexes on shared Company-level Person/Customer/Device data accelerate candidate matching; they do not replace the Shop/Company authorization predicates or composite-FK integrity.
-- Index expressions must match the generated SQL expressions (including casts, concatenation and `lower`). Do not assume an index on a raw column accelerates a different expression. Avoid adding extra trigram indexes for fields not included in the approved search contract.
+- The approved search is one logical OR across ServiceOrder identifiers and Customer/Device fields, but do not assume PostgreSQL will efficiently combine every GIN index through joins. During DATA-05, compare the join-plus-OR query with candidate-ID strategies using correlated `EXISTS` predicates or separately indexed candidate subqueries combined by `UNION`; all strategies must apply the active Shop predicate before count/order/pagination and return identical results.
+- Validate the exact SQL emitted by Npgsql/EF Core, including casts, concatenation and `lower`. Do not assume an index on a raw column accelerates a different expression. Test representative search terms, including one- and two-character terms, because trigram selectivity can be weak for short inputs. Do not impose a minimum search length or add alternate indexes unless separately approved by the product owner and supported by measured plans.
 
 **ServiceOrderHistory — B-tree**
 
 - Add a B-tree index on `service_order_history (service_order_id, created_at ASC, id ASC) WHERE corrects_history_entry_id IS NULL` for top-level chronological keyset pagination.
 - Add a B-tree index on `service_order_history (corrects_history_entry_id, created_at ASC, id ASC) WHERE corrects_history_entry_id IS NOT NULL` to load each entry's direct correction children and build the complete nested correction subtree.
 - These indexes support the existing 50-top-level-entry page size and stable `(created_at, id)` cursor. Correction rows remain included with their parent even when the returned row count exceeds 50.
-- Optional indexes for `entry_type`, `employee_id`, `shop_id` or date filtering are not baseline requirements. Add them only if representative `EXPLAIN (ANALYZE, BUFFERS)` plans demonstrate a material benefit; avoid speculative write/storage overhead.
+- History filters for `entry_type`, `employee_id`, responsible `shop_id` and date range are applied before top-level pagination. Keep the two baseline indexes initially; add filter-specific indexes only if representative `EXPLAIN (ANALYZE, BUFFERS)` plans demonstrate a material benefit.
+- For inclusive History dates interpreted in each entry's responsible Shop time zone, resolve each Shop's local date boundaries to UTC instants and use sargable comparisons against `created_at`. Avoid wrapping the indexed `created_at` column in per-row timezone conversion functions. When a filtered request spans entries from multiple Shops, apply the corresponding UTC interval for each Shop while preserving the same inclusive local-date semantics.
+
+**Completed-transfer evidence lookup**
+
+- Cross-Shop History authorization must be based on immutable evidence that the ServiceOrder had at least one accepted transfer, not solely on the transfer aggregate's current status. A transfer that reached `RECEIVED` remains qualifying evidence even if it later reaches `RETURN_IN_TRANSIT` and `RETURNED_TO_SOURCE`.
+- Persist the accepted transition as an immutable `service_order_transfer_event` row with event type `TRANSFER_RECEIVED`, the ServiceOrder/transfer references and server timestamp. Evaluate eligibility with an existence check for that event within the same Company. A current transfer status is not a substitute for this historical evidence.
+- Evaluate a B-tree index beginning with `(service_order_id, event_type)` on `service_order_transfer_event` for this existence check. Confirm whether including `service_order_transfer_id` or `occurred_at` materially improves the plan before finalizing the physical index.
 
 **Verification and migration boundary**
 
-- Validate the default list, status-filtered list, all partial-search fields, display-number sorting, History first/next page and correction-tree retrieval against realistic row volumes using `EXPLAIN (ANALYZE, BUFFERS)`.
-- Confirm that the query planner uses the intended indexes and that Shop/Company predicates remain present in every relevant query. Test realistic short search terms because trigram selectivity can be weak for very short inputs.
+- Validate the default list, status-filtered list, join-plus-OR and candidate-ID search alternatives, all partial-search fields, display-number sorting, History first/next page, filtered correction-tree retrieval, Shop-local date filtering and completed-transfer evidence lookup against realistic row volumes using `EXPLAIN (ANALYZE, BUFFERS)`.
+- Confirm that the query planner uses the intended indexes and that Shop/Company predicates remain present in every relevant query. Include one- and two-character search terms in the benchmark set; document observed plans rather than assuming trigram indexes are selective.
 - Treat `pg_trgm` extension creation and all indexes as EF Core/Npgsql migration-owned changes under DATA-05. Do not apply manual production DDL. Revisit index selection from measured plans rather than retaining redundant or low-value indexes.
 
 ### Financial reconciliation records
