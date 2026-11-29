@@ -39,7 +39,7 @@ This section records the approved logical index strategy for the ServiceOrder li
 
 - Enable PostgreSQL's `pg_trgm` extension through a reviewed, versioned migration.
 - Use GIN indexes with `gin_trgm_ops` for the exact case-insensitive partial-match expressions used by the API:
-  - `lower(concat_ws(' ', person.first_name, person.last_name))` for Customer display name.
+  - `lower(btrim(coalesce(person.first_name, '') || ' ' || coalesce(person.last_name, '')))` for Customer display name. Do not use `concat`/`concat_ws` in the expression index: those polymorphic functions are `STABLE`, not `IMMUTABLE`, and PostgreSQL rejects them in index expressions. The query predicate must use the exact same immutable expression.
   - `lower(person.email)` for optional email.
   - `lower(customer.phone_e164)` for Customer phone/contact, matching the current ServiceOrder API projection.
   - `lower(device.brand)`, `lower(device.model)` and `lower(device.serial_number)` for Device search.
