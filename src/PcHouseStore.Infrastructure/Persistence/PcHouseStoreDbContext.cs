@@ -13,6 +13,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<DeviceRecord> Devices => Set<DeviceRecord>();
     public DbSet<ServiceOrderRecord> ServiceOrders => Set<ServiceOrderRecord>();
     public DbSet<ServiceOrderItemRecord> ServiceOrderItems => Set<ServiceOrderItemRecord>();
+    public DbSet<ServiceOrderHistoryRecord> ServiceOrderHistory => Set<ServiceOrderHistoryRecord>();
     public DbSet<ProductCategoryRecord> ProductCategories => Set<ProductCategoryRecord>();
     public DbSet<CatalogItemRecord> CatalogItems => Set<CatalogItemRecord>();
     public DbSet<FaultRecord> Faults => Set<FaultRecord>();
@@ -24,6 +25,30 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<ShopSessionRecord> ShopSessions => Set<ShopSessionRecord>();
     public DbSet<SystemServiceSigningKeyRecord> SystemServices => Set<SystemServiceSigningKeyRecord>();
     public DbSet<SystemServiceKeyEventRecord> SystemServiceKeyEvents => Set<SystemServiceKeyEventRecord>();
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnsureServiceOrderHistoryIsAppendOnly();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureServiceOrderHistoryIsAppendOnly();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void EnsureServiceOrderHistoryIsAppendOnly()
+    {
+        if (ChangeTracker.Entries<ServiceOrderHistoryRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException(
+                "ServiceOrderHistory entries are append-only. Add a correction entry instead of modifying or deleting history.");
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
