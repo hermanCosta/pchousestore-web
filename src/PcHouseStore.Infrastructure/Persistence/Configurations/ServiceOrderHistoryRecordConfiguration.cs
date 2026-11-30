@@ -33,7 +33,8 @@ public sealed class ServiceOrderHistoryRecordConfiguration : IEntityTypeConfigur
         builder.Property(x => x.MetadataJson).HasColumnName("metadata_json").HasColumnType("jsonb");
         // Source IDs are persisted now; their composite foreign keys are added with the corresponding source entity mappings.
         // Do not generate a migration until ServiceOrderEvent, PaymentTransaction, DepositApplication and
-        // ServiceOrderTransferEvent candidate keys and all four composite relationships are present.\n        builder.Property(x => x.ServiceOrderEventId).HasColumnName("service_order_event_id");
+        // ServiceOrderTransferEvent candidate keys and all four composite relationships are present.
+        builder.Property(x => x.ServiceOrderEventId).HasColumnName("service_order_event_id");
         builder.Property(x => x.PaymentTransactionId).HasColumnName("payment_transaction_id");
         builder.Property(x => x.DepositApplicationId).HasColumnName("deposit_application_id");
         builder.Property(x => x.ServiceOrderTransferEventId).HasColumnName("service_order_transfer_event_id");
