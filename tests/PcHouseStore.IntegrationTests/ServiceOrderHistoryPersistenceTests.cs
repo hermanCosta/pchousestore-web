@@ -30,72 +30,138 @@ public sealed class ServiceOrderHistoryPersistenceTests
             ]));
         Assert.Equal("ak_service_order_history_id_order_company", alternateKey.GetName());
 
-        Assert.Contains(entity.GetForeignKeys(), fk =>
-            fk.PrincipalEntityType.ClrType == typeof(ServiceOrderEventRecord) &&
-            fk.Properties.Select(property => property.Name).SequenceEqual(
+        AssertCompositeForeignKey<ServiceOrderEventRecord>(
+            entity,
             [
                 nameof(ServiceOrderHistoryRecord.ServiceOrderEventId),
                 nameof(ServiceOrderHistoryRecord.ServiceOrderId),
-                nameof(ServiceOrderHistoryRecord.CompanyId)
-            ]) &&
-            fk.DeleteBehavior == DeleteBehavior.Restrict);
+                nameof(ServiceOrderHistoryRecord.CompanyId),
+                nameof(ServiceOrderHistoryRecord.ShopId)
+            ],
+            [
+                nameof(ServiceOrderEventRecord.Id),
+                nameof(ServiceOrderEventRecord.ServiceOrderId),
+                nameof(ServiceOrderEventRecord.CompanyId),
+                nameof(ServiceOrderEventRecord.ShopId)
+            ]);
 
-        Assert.Contains(entity.GetForeignKeys(), fk =>
-            fk.PrincipalEntityType.ClrType == typeof(ServiceOrderRecord) &&
-            fk.Properties.Select(property => property.Name).SequenceEqual(
+        AssertCompositeForeignKey<DepositApplicationRecord>(
+            entity,
+            [
+                nameof(ServiceOrderHistoryRecord.DepositApplicationId),
+                nameof(ServiceOrderHistoryRecord.ServiceOrderId),
+                nameof(ServiceOrderHistoryRecord.CompanyId),
+                nameof(ServiceOrderHistoryRecord.ShopId)
+            ],
+            [
+                nameof(DepositApplicationRecord.Id),
+                nameof(DepositApplicationRecord.ServiceOrderId),
+                nameof(DepositApplicationRecord.CompanyId),
+                nameof(DepositApplicationRecord.ShopId)
+            ]);
+
+        AssertCompositeForeignKey<ServiceOrderTransferEventRecord>(
+            entity,
+            [
+                nameof(ServiceOrderHistoryRecord.ServiceOrderTransferEventId),
+                nameof(ServiceOrderHistoryRecord.ServiceOrderId),
+                nameof(ServiceOrderHistoryRecord.CompanyId),
+                nameof(ServiceOrderHistoryRecord.ShopId)
+            ],
+            [
+                nameof(ServiceOrderTransferEventRecord.Id),
+                nameof(ServiceOrderTransferEventRecord.ServiceOrderId),
+                nameof(ServiceOrderTransferEventRecord.CompanyId),
+                nameof(ServiceOrderTransferEventRecord.ActorShopId)
+            ]);
+
+        AssertCompositeForeignKey<ServiceOrderRecord>(
+            entity,
             [
                 nameof(ServiceOrderHistoryRecord.ServiceOrderId),
                 nameof(ServiceOrderHistoryRecord.CompanyId)
-            ]) &&
-            fk.DeleteBehavior == DeleteBehavior.Restrict);
+            ],
+            [
+                nameof(ServiceOrderRecord.Id),
+                nameof(ServiceOrderRecord.CompanyId)
+            ]);
 
-        Assert.Contains(entity.GetForeignKeys(), fk =>
-            fk.PrincipalEntityType.ClrType == typeof(ShopRecord) &&
-            fk.Properties.Select(property => property.Name).SequenceEqual(
+        AssertCompositeForeignKey<ShopRecord>(
+            entity,
             [
                 nameof(ServiceOrderHistoryRecord.ShopId),
                 nameof(ServiceOrderHistoryRecord.CompanyId)
-            ]) &&
-            fk.DeleteBehavior == DeleteBehavior.Restrict);
+            ],
+            [
+                nameof(ShopRecord.Id),
+                nameof(ShopRecord.CompanyId)
+            ]);
 
-        Assert.Contains(entity.GetForeignKeys(), fk =>
-            fk.PrincipalEntityType.ClrType == typeof(EmployeeRecord) &&
-            fk.Properties.Select(property => property.Name).SequenceEqual(
+        AssertCompositeForeignKey<EmployeeRecord>(
+            entity,
             [
                 nameof(ServiceOrderHistoryRecord.EmployeeId),
                 nameof(ServiceOrderHistoryRecord.CompanyId)
-            ]) &&
-            fk.DeleteBehavior == DeleteBehavior.Restrict);
+            ],
+            [
+                nameof(EmployeeRecord.Id),
+                nameof(EmployeeRecord.CompanyId)
+            ]);
 
-        Assert.Contains(entity.GetForeignKeys(), fk =>
-            fk.PrincipalEntityType.ClrType == typeof(ServiceOrderHistoryRecord) &&
-            fk.Properties.Select(property => property.Name).SequenceEqual(
+        AssertCompositeForeignKey<ServiceOrderHistoryRecord>(
+            entity,
             [
                 nameof(ServiceOrderHistoryRecord.CorrectsHistoryEntryId),
                 nameof(ServiceOrderHistoryRecord.ServiceOrderId),
                 nameof(ServiceOrderHistoryRecord.CompanyId)
-            ]) &&
-            fk.DeleteBehavior == DeleteBehavior.Restrict);
-
-        Assert.Contains(entity.GetIndexes(), index =>
-            index.Properties.Select(property => property.Name).SequenceEqual(
+            ],
             [
+                nameof(ServiceOrderHistoryRecord.Id),
                 nameof(ServiceOrderHistoryRecord.ServiceOrderId),
-                nameof(ServiceOrderHistoryRecord.CreatedAt),
-                nameof(ServiceOrderHistoryRecord.Id)
-            ]) &&
-            index.GetFilter() == "corrects_history_entry_id IS NULL");
+                nameof(ServiceOrderHistoryRecord.CompanyId)
+            ]);
+
+        AssertIndex(entity,
+            [nameof(ServiceOrderHistoryRecord.ServiceOrderId), nameof(ServiceOrderHistoryRecord.CreatedAt), nameof(ServiceOrderHistoryRecord.Id)],
+            "corrects_history_entry_id IS NULL");
+        AssertIndex(entity,
+            [nameof(ServiceOrderHistoryRecord.CorrectsHistoryEntryId), nameof(ServiceOrderHistoryRecord.CreatedAt), nameof(ServiceOrderHistoryRecord.Id)],
+            "corrects_history_entry_id IS NOT NULL");
 
         Assert.Contains(entity.GetIndexes(), index =>
             index.Properties.Select(property => property.Name).SequenceEqual(
             [
-                nameof(ServiceOrderHistoryRecord.CorrectsHistoryEntryId),
-                nameof(ServiceOrderHistoryRecord.CreatedAt),
-                nameof(ServiceOrderHistoryRecord.Id)
+                nameof(ServiceOrderHistoryRecord.ServiceOrderEventId),
+                nameof(ServiceOrderHistoryRecord.ServiceOrderId),
+                nameof(ServiceOrderHistoryRecord.CompanyId),
+                nameof(ServiceOrderHistoryRecord.ShopId)
             ]) &&
-            index.GetFilter() == "corrects_history_entry_id IS NOT NULL");
+            index.IsUnique &&
+            index.GetFilter() == "service_order_event_id IS NOT NULL");
 
-        Assert.Equal(4, entity.GetIndexes().Count(index => index.IsUnique));
+        Assert.Contains(entity.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual(
+            [
+                nameof(ServiceOrderHistoryRecord.DepositApplicationId),
+                nameof(ServiceOrderHistoryRecord.ServiceOrderId),
+                nameof(ServiceOrderHistoryRecord.CompanyId),
+                nameof(ServiceOrderHistoryRecord.ShopId)
+            ]) &&
+            index.IsUnique &&
+            index.GetFilter() == "deposit_application_id IS NOT NULL");
+
+        Assert.Contains(entity.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual(
+            [
+                nameof(ServiceOrderHistoryRecord.ServiceOrderTransferEventId),
+                nameof(ServiceOrderHistoryRecord.ServiceOrderId),
+                nameof(ServiceOrderHistoryRecord.CompanyId),
+                nameof(ServiceOrderHistoryRecord.ShopId)
+            ]) &&
+            index.IsUnique &&
+            index.GetFilter() == "service_order_transfer_event_id IS NOT NULL");
+
+        Assert.Equal(3, entity.GetIndexes().Count(index => index.IsUnique));
     }
 
     [Fact]
@@ -152,5 +218,27 @@ public sealed class ServiceOrderHistoryPersistenceTests
 
         var exception = Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
         Assert.Contains("append-only", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void AssertCompositeForeignKey<TPrincipal>(
+        Microsoft.EntityFrameworkCore.Metadata.IEntityType entity,
+        string[] foreignKeyProperties,
+        string[] principalKeyProperties)
+    {
+        Assert.Contains(entity.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(TPrincipal) &&
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(foreignKeyProperties) &&
+            foreignKey.PrincipalKey.Properties.Select(property => property.Name).SequenceEqual(principalKeyProperties) &&
+            foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
+    }
+
+    private static void AssertIndex(
+        Microsoft.EntityFrameworkCore.Metadata.IEntityType entity,
+        string[] properties,
+        string filter)
+    {
+        Assert.Contains(entity.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual(properties) &&
+            index.GetFilter() == filter);
     }
 }
