@@ -113,6 +113,18 @@ Every `PaymentAllocation` records method, amount applied, amount tendered, chang
 
 Only a transaction in `SETTLED` state contributes to the paid balance or till. For CARD, the employee may mark the allocation `SETTLED` only after confirming approval on the external terminal. `PENDING`, `FAILED`, `VOIDED` and `REVERSED` do not count as collected money.
 
+
+
+### Payment transaction Company and Shop attribution (approved 2026-12-02)
+
+Every PaymentTransaction is explicitly scoped to the owning Company and to the Shop that processed that particular financial operation. The transaction's `company_id` is immutable and must match the Company of its Shop, employee actor and financial target.
+
+The transaction's `shop_id` is an immutable historical attribution to the Shop in whose authenticated ShopSession the operation was executed. At creation, the target must belong to that same Company and be operationally assigned to the processing Shop. This creation-time validation does not become a permanent equality with the target's mutable current Shop.
+
+A later ServiceOrder or ServiceDeposit Shop transfer must never rewrite existing PaymentTransaction Shop attribution, including settled receipts and payments. A later refund is a new financial operation: its `shop_id` identifies the Shop processing the refund, while `original_transaction_id` continues to identify the original settled incoming transaction at its original Shop. Original tender, target aggregate, Company and currency rules remain mandatory; the original transaction's Shop is not rewritten or copied onto the refund.
+
+These rules preserve historical drawer/report attribution while allowing the transferred ServiceOrder or deposit to be operated by its current Shop. They do not authorize a refund or transfer by themselves; all existing role, fresh-credential, target-state and original-tender rules continue to apply.
+
 ## 4. Service deposits at booking
 
 A `ServiceDeposit` is created against a `ServiceOrder`. Its incoming receipt is captured at booking through a `PaymentTransaction` of kind `DEPOSIT_RECEIPT`, with its tender allocations. `DEPOSIT_RECEIPT` and `DEPOSIT_REFUND` transactions target the `ServiceDeposit`; ordinary `PAYMENT` and `REFUND` transactions target exactly one `Sale` or `ServiceOrder`. A `DEPOSIT_REFUND` references the original settled `DEPOSIT_RECEIPT`; a `REFUND` references the original settled `PAYMENT`. Supported purpose values:
