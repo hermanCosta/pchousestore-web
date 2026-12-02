@@ -17,6 +17,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<ServiceOrderEventRecord> ServiceOrderEvents => Set<ServiceOrderEventRecord>();
     public DbSet<ServiceDepositRecord> ServiceDeposits => Set<ServiceDepositRecord>();
     public DbSet<DepositApplicationRecord> DepositApplications => Set<DepositApplicationRecord>();
+    public DbSet<ServiceOrderTransferRecord> ServiceOrderTransfers => Set<ServiceOrderTransferRecord>();
     public DbSet<ProductCategoryRecord> ProductCategories => Set<ProductCategoryRecord>();
     public DbSet<CatalogItemRecord> CatalogItems => Set<CatalogItemRecord>();
     public DbSet<FaultRecord> Faults => Set<FaultRecord>();
