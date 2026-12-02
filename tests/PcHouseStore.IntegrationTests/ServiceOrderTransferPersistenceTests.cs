@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
@@ -14,7 +16,7 @@ public sealed class ServiceOrderTransferPersistenceTests
             .Options;
 
         using var context = new PcHouseStoreDbContext(options);
-        var entity = context.Model.FindEntityType(typeof(ServiceOrderTransferRecord));
+        var entity = context.GetService<IDesignTimeModel>().Model.FindEntityType(typeof(ServiceOrderTransferRecord));
 
         Assert.NotNull(entity);
         Assert.Equal("service_order_transfer", entity!.GetTableName());
@@ -85,7 +87,9 @@ public sealed class ServiceOrderTransferPersistenceTests
             nameof(ServiceOrderTransferRecord.CancelledByEmployeeId),
             nameof(ServiceOrderTransferRecord.CompanyId));
 
-        var checks = entity.GetCheckConstraints().ToDictionary(check => check.Name, check => check.Sql);
+        var checks = entity.GetCheckConstraints().ToDictionary(
+            check => check.Name!,
+            check => check.Sql);
         Assert.Contains("source_shop_id <> destination_shop_id", checks["ck_service_order_transfer_distinct_shops"]);
         Assert.Contains("version > 0", checks["ck_service_order_transfer_version"]);
         Assert.Contains("RETURNED_TO_SOURCE", checks["ck_service_order_transfer_status"]);
