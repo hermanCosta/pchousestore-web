@@ -18,6 +18,18 @@ The model supports one Company with multiple Shops, a persistent Shop session an
 | VAT feature | Company-level `vat_enabled` flag; initial behavior is OFF (no VAT amount is added by the application) | NO-CHARGE SOFTWARE SETTING DECIDED; legal status/reason still OPEN |
 | Reconciliation formula | Ledger-derived per Shop/day; external accounting reconciliation deferred | Operational close defined; accountant mapping deferred |
 
+
+### Financial source evidence for cross-Shop transfer (DATA-05)
+
+The transfer financial snapshot retains an immutable, normalized reference to every source record used in its calculation. Source-reference rows are evidence, not additional financial postings.
+
+- `ORDER_PAYMENT` identifies a settled `PAYMENT` transaction credited to the exact ServiceOrder.
+- `ORDER_DEPOSIT_APPLICATION` identifies a committed `DepositApplication` and must also carry the exact `service_deposit_id`; the application, deposit and ServiceOrder must match in Company and identity.
+- `DEPOSIT_LEDGER_EVENT` identifies a `ServiceDepositEvent` and its exact `service_deposit_id`; the event and deposit must match in Company and ServiceOrder.
+- Source rows carry Company, ServiceOrder and currency scope. Immutable processing-Shop attribution remains on the original transaction/application/event and is never rewritten or compared with the current Shop after transfer.
+- Unique source indexes prevent duplicate references but do not establish completeness. Deferred validation must compare the entire persisted source-reference set against all eligible settled payments and committed applications used by `balance_due`, and all qualifying ledger events for each deposit liability. It must reject omitted, extra, wrong or ineligible source records even if totals match.
+- A payment/application represented by a deposit event must not be counted twice. Source references prove which immutable ledger facts support the snapshot; they do not create another monetary component.
+
 ### Approved financial reconciliation controls (technical review 3 — decision 5)
 
 The Product Owner approved on 2026-11-22 a read-only reconciliation capability, executable on demand and on a scheduled daily basis.
