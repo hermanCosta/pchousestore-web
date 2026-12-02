@@ -31,6 +31,16 @@ public sealed class ServiceOrderHistoryPersistenceTests
         Assert.Equal("ak_service_order_history_id_order_company", alternateKey.GetName());
 
         Assert.Contains(entity.GetForeignKeys(), fk =>
+            fk.PrincipalEntityType.ClrType == typeof(ServiceOrderEventRecord) &&
+            fk.Properties.Select(property => property.Name).SequenceEqual(
+            [
+                nameof(ServiceOrderHistoryRecord.ServiceOrderEventId),
+                nameof(ServiceOrderHistoryRecord.ServiceOrderId),
+                nameof(ServiceOrderHistoryRecord.CompanyId)
+            ]) &&
+            fk.DeleteBehavior == DeleteBehavior.Restrict);
+
+        Assert.Contains(entity.GetForeignKeys(), fk =>
             fk.PrincipalEntityType.ClrType == typeof(ServiceOrderRecord) &&
             fk.Properties.Select(property => property.Name).SequenceEqual(
             [
