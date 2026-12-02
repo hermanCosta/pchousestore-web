@@ -7,7 +7,7 @@ namespace PcHouseStore.IntegrationTests;
 public sealed class ServiceOrderEventPersistenceTests
 {
     [Fact]
-    public void ServiceOrderEventModel_MapsCompanyScopedAuditShape()
+    public void ServiceOrderEventModel_MapsCompanyAndShopScopedAuditShape()
     {
         var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
             .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test")
@@ -26,9 +26,10 @@ public sealed class ServiceOrderEventPersistenceTests
             [
                 nameof(ServiceOrderEventRecord.Id),
                 nameof(ServiceOrderEventRecord.ServiceOrderId),
-                nameof(ServiceOrderEventRecord.CompanyId)
+                nameof(ServiceOrderEventRecord.CompanyId),
+                nameof(ServiceOrderEventRecord.ShopId)
             ]));
-        Assert.Equal("ak_service_order_event_id_order_company", candidateKey.GetName());
+        Assert.Equal("ak_service_order_event_id_order_company_shop", candidateKey.GetName());
 
         AssertCompanyScopedForeignKey<ServiceOrderRecord>(
             entity,
