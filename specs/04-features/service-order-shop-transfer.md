@@ -150,6 +150,94 @@ The command must be safe under retries and concurrent requests: a repeated accep
 
 Candidate records: `ServiceOrderTransfer` (order, Company, source Shop, destination Shop, status, lifecycle timestamps, server-resolved employee actor references, `version`) and append-only transfer events. Employee actors are resolved through fresh direct credential validation for each protected command; do not create or persist employee-action authorization tokens or authorization records. Each event retains the approved BR-10 audit payload, including immutable employee attribution and links to related financial-liability events. Financial liability movement is represented separately from cash transactions and linked to the source balance/deposit ledger evidence. The relational-integrity and concurrency strategies in Sections 5.1 and 5.2 are approved; physical DDL/provider implementation and final technical/data approval remain pending.
 
+
+### Physical persistence model — technical proposal (DATA-05)
+
+The following four-table model is the approved direction for detailed technical review. It does not authorize production DDL, EF Core implementation or migrations. The feature remains DRAFT until technical and data-model approval is recorded.
+
+#### 1. Transfer aggregate — `service_order_transfer`
+
+Retain the existing aggregate as the mutable lifecycle record:
+
+- Primary key `id`; scope and ownership columns `company_id`, `service_order_id`, `source_shop_id`, `destination_shop_id`.
+- Current `status`, `version`, lifecycle actor IDs and UTC timestamps.
+- The stable candidate key is `UNIQUE(id, service_order_id, source_shop_id, destination_shop_id, company_id)`.
+- Composite FKs enforce ServiceOrder, source Shop, destination Shop and every non-null lifecycle actor within the same Company. Enforce `source_shop_id <> destination_shop_id`.
+- The aggregate remains mutable only through version-checked lifecycle commands. It is not an append-only event table.
+- `open_balance_transferred` and `held_deposit_liability_transferred` are acceptance snapshots, not authoritative ledgers. They are populated atomically on acceptance, reconcile to the financial detail rows, and become immutable once the transfer reaches `RECEIVED`.
+
+#### 2. Operational audit — `service_order_transfer_event`
+
+Create one immutable row for every successful lifecycle transition:
+
+- `id`, `company_id`, `service_order_transfer_id`, `service_order_id`, `source_shop_id`, `destination_shop_id`.
+- Event type, previous/resulting state, acting `employee_id`, immutable employee-name snapshot and server UTC timestamp.
+- Mandatory reason for rejection/cancellation; physical condition and observations for receipt/acceptance; return and agreed-resolution evidence where applicable.
+- Nullable reference to the financial event for acceptance.
+- Composite FK to the transfer's complete candidate key and composite FK from actor `(employee_id, company_id)` to Employee.
+- Candidate key `UNIQUE(id, service_order_id, company_id)`.
+- Partial unique index on `(service_order_transfer_id) WHERE event_type = 'TRANSFER_RECEIVED'`; B-tree index on `(service_order_id, event_type)`.
+- A later return does not delete or replace the original `TRANSFER_RECEIVED` event.
+
+#### 3. Financial handoff header — `service_order_transfer_financial_event`
+
+Create exactly one immutable header for a successfully accepted transfer:
+
+- `id`, `company_id`, `service_order_transfer_id`, `service_order_id`, source/destination Shop IDs.
+- Receiving employee ID and immutable name snapshot, server UTC occurrence timestamp and `currency_code`.
+- Unique `service_order_transfer_id` to enforce one financial handoff per transfer.
+- Composite FK to the complete transfer candidate key; employee FK is Company-scoped.
+- Candidate key `UNIQUE(id, service_order_id, currency_code)` for detail-row currency integrity.
+- This record is a transfer of financial responsibility only. It must never create a `PaymentTransaction`, receipt, cash movement, drawer entry or provider transaction.
+
+#### 4. Financial components — `service_order_transfer_financial_event_line`
+
+Create component detail rows in the same transaction as the header:
+
+- `id`, `financial_event_id`, `service_order_id`, `currency_code`, component type, amount and nullable `service_deposit_id`.
+- `ORDER_BALANCE` requires a null deposit reference; `DEPOSIT_LIABILITY` requires a non-null deposit reference. Amounts are non-negative.
+- Composite FK `(financial_event_id, service_order_id, currency_code)` references the financial header candidate key.
+- Deposit-liability rows use `(service_deposit_id, service_order_id)` to reference the exact deposit/order pair. Add the corresponding candidate key to `service_deposit`.
+- Partial unique indexes enforce at most one `ORDER_BALANCE` row per event and at most one `DEPOSIT_LIABILITY` row per event/deposit.
+- Exactly one `ORDER_BALANCE` row is required, including when its amount is zero. Each deposit with positive outstanding held/unapplied liability has exactly one row; deposits with zero liability have none.
+- Keep one row per deposit; never pool deposit liabilities.
+
+#### History relationship
+
+`service_order_history.service_order_transfer_event_id` must be a real composite FK to `service_order_transfer_event(id, service_order_id, company_id)`, with restrictive delete behavior. A partial unique index on the non-null source column enforces one History entry per transfer event/action. Manual notes and corrections may continue to have no source event, as defined by the ServiceOrder History rules.
+
+### PostgreSQL enforcement and immutability — technical proposal (DATA-05)
+
+Use declarative constraints first; reserve triggers for cross-row invariants that cannot be expressed by CHECK, FK or UNIQUE constraints.
+
+| Enforcement | Tables / timing | Required behavior |
+|---|---|---|
+| Append-only guard | `service_order_transfer_event`, `service_order_transfer_financial_event`, `service_order_transfer_financial_event_line`, `service_order_event`, `service_order_history`; BEFORE UPDATE OR DELETE | Reject mutation/deletion for ordinary application/database roles. Corrections are new History rows, never edits. No ordinary job or user can purge events. |
+| Financial completeness | Financial-event header and detail rows; AFTER INSERT/UPDATE/DELETE constraint triggers, `DEFERRABLE INITIALLY DEFERRED` | At transaction end, require exactly one ORDER_BALANCE row; reconcile it to the transfer's accepted order-balance snapshot; reconcile deposit-line sum to the held-deposit-liability snapshot; and verify each positive-liability deposit has exactly one matching line while zero-liability deposits have none. Validate currency and ServiceOrder ownership through composite keys. |
+| Accepted snapshot integrity | `service_order_transfer`; transition to RECEIVED | Once accepted, prevent changes to the two transferred amount snapshots and the transfer's immutable identity/source/destination. Lifecycle state/version and subsequent return events remain governed by the approved state machine. |
+
+The deferred financial-completeness validator must recalculate each deposit independently from authoritative persisted ledger evidence using BR-12/BR-13, including settled receipts less committed applications, settled refunds and approved forfeitures; RELEASED has no liability effect. It must fail closed on missing, duplicate, inconsistent or unresolved source evidence. It validates the acceptance snapshot at commit and does not replace the command's ServiceOrder-first locks or authoritative calculation.
+
+Trigger functions must be deterministic, safe to execute more than once per transaction, inspect affected OLD/NEW aggregate identities as applicable and validate final persisted state rather than relying on statement order. Their locking behavior must preserve the approved canonical lock order. Under PostgreSQL READ COMMITTED, DATA-05 must prove that deferred validation sees competing committed state after lock waits; do not assume MVCC visibility without a concurrency test.
+
+Trigger creation and teardown must be owned by versioned EF Core/Npgsql migrations. Any exceptional maintenance bypass is outside ordinary application operation, must use a separately controlled privileged role/process and preserve audit evidence; no application-level bypass flag or ordinary job permission is permitted.
+
+### Required PostgreSQL verification before DATA-05 approval
+
+Run integration tests against the supported PostgreSQL 16+ version with separate database connections where concurrency is involved. At minimum verify:
+
+- Composite FK rejection for cross-Company Shop, Employee, ServiceOrder and deposit references.
+- Duplicate accepted-event and duplicate financial-header rejection.
+- History source FK and one-entry-per-event uniqueness.
+- Rejection of UPDATE/DELETE against every append-only table, including direct SQL using the ordinary application role.
+- Deferred trigger rejection for missing/duplicate ORDER_BALANCE rows, missing/extra deposit-liability rows, incorrect component totals, currency mismatch and inconsistent source ledgers.
+- Successful zero-valued ORDER_BALANCE row with no zero-liability deposit rows.
+- Atomic rollback when header, detail, audit, History or reconciliation validation fails.
+- Concurrent acceptance, stale aggregate version, repeated idempotent replay and deadlock/transient retry behavior.
+- Runtime EF Core/Npgsql metadata and generated SQL agree with the approved candidate keys, FKs, checks, indexes and triggers.
+
+SQLite and EF InMemory are not substitutes for these PostgreSQL-specific checks. Do not generate or apply production migrations until the technical/data approval and DATA-05 gates are complete.
+
 ## 7. API contracts
 
 Candidate commands: create transfer request, dispatch, accept/receive, reject, agree-and-accept after rejection, dispatch return, confirm return receipt, and cancel before dispatch. Every command must validate current transfer state, physical-custody preconditions and Shop ownership on the server and be idempotent under duplicate submission. The transition table in Section 5 is exhaustive; invalid transitions must be rejected. DTO fields, routes and error codes remain OPEN pending technical approval.
