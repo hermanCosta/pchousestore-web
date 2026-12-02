@@ -18,6 +18,8 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<ServiceDepositRecord> ServiceDeposits => Set<ServiceDepositRecord>();
     public DbSet<DepositApplicationRecord> DepositApplications => Set<DepositApplicationRecord>();
     public DbSet<ServiceOrderTransferRecord> ServiceOrderTransfers => Set<ServiceOrderTransferRecord>();
+    public DbSet<ServiceOrderTransferEventRecord> ServiceOrderTransferEvents => Set<ServiceOrderTransferEventRecord>();
+    public DbSet<ServiceOrderTransferFinancialEventRecord> ServiceOrderTransferFinancialEvents => Set<ServiceOrderTransferFinancialEventRecord>();
     public DbSet<ProductCategoryRecord> ProductCategories => Set<ProductCategoryRecord>();
     public DbSet<CatalogItemRecord> CatalogItems => Set<CatalogItemRecord>();
     public DbSet<FaultRecord> Faults => Set<FaultRecord>();
@@ -50,11 +52,15 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var eventChanged = ChangeTracker.Entries<ServiceOrderEventRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var transferEventChanged = ChangeTracker.Entries<ServiceOrderTransferEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var transferFinancialEventChanged = ChangeTracker.Entries<ServiceOrderTransferFinancialEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
 
-        if (historyChanged || eventChanged)
+        if (historyChanged || eventChanged || transferEventChanged || transferFinancialEventChanged)
         {
             throw new InvalidOperationException(
-                "ServiceOrderHistory and ServiceOrderEvent records are append-only.");
+                "ServiceOrderHistory, ServiceOrderEvent and transfer audit/financial event records are append-only.");
         }
     }
 
