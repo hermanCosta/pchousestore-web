@@ -10,6 +10,7 @@
     <Compile Include="Persistence/Configurations/ServiceOrderHistoryRecordConfiguration.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderEventRecordConfiguration.cs" />
     <Compile Include="Persistence/Configurations/ServiceDepositConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/ServiceOrderTransferRecordConfiguration.cs" />
     <Compile Include="Persistence/Entities/AuthenticationEntities.cs" />
     <Compile Include="Persistence/Entities/DeviceEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderEntities.cs" />
@@ -17,6 +18,7 @@
     <Compile Include="Persistence/Entities/ServiceOrderHistoryEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderEventEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceDepositEntities.cs" />
+    <Compile Include="Persistence/Entities/ServiceOrderTransferEntities.cs" />
     <Compile Include="Persistence/Migrations/20261112005610_AuthenticationFoundationInitial.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261112005610_AuthenticationFoundationInitial.cs" />
     <Compile Include="Persistence/Migrations/20261113004053_EmployeeAdministration.Designer.cs" />
@@ -41,8 +43,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\PcHouseStore.Application\PcHouseStore.Application.csproj" />
-    <ProjectReference Include="..\PcHouseStore.Domain\PcHouseStore.Domain.csproj" />
+    <ProjectReference Include="..\\PcHouseStore.Application\\PcHouseStore.Application.csproj" />
+    <ProjectReference Include="..\\PcHouseStore.Domain\\PcHouseStore.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
