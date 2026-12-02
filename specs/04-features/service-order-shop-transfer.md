@@ -200,8 +200,9 @@ Create one immutable row for every successful lifecycle transition:
 - `id`, `company_id`, `service_order_transfer_id`, `service_order_id`, `source_shop_id`, `destination_shop_id`.
 - Event type, previous/resulting state, acting `employee_id`, immutable employee-name snapshot and server UTC timestamp.
 - Mandatory reason for rejection/cancellation; physical condition and observations for receipt/acceptance; return and agreed-resolution evidence where applicable.
-- Nullable reference to the financial event for acceptance.
+- Nullable `financial_event_id`, populated exactly for `TRANSFER_RECEIVED` and NULL for all other event types.
 - Composite FK to the transfer's complete candidate key and composite FK from actor `(employee_id, company_id)` to Employee.
+- Composite FK `(financial_event_id, service_order_transfer_id, service_order_id, company_id)` to the matching financial-header candidate key, proving that the acceptance event references the financial header for the same transfer/order/Company.
 - Candidate key `UNIQUE(id, service_order_id, company_id)`.
 - Partial unique index on `(service_order_transfer_id) WHERE event_type = 'TRANSFER_RECEIVED'`; B-tree index on `(service_order_id, event_type)`.
 - A later return does not delete or replace the original `TRANSFER_RECEIVED` event.
@@ -214,17 +215,18 @@ Create exactly one immutable header for a successfully accepted transfer:
 - Receiving employee ID and immutable name snapshot, server UTC occurrence timestamp and `currency_code`.
 - Unique `service_order_transfer_id` to enforce one financial handoff per transfer.
 - Composite FK to the complete transfer candidate key; employee FK is Company-scoped.
-- Candidate key `UNIQUE(id, service_order_id, currency_code)` for detail-row currency integrity.
+- Candidate keys `UNIQUE(id, service_order_id, company_id, currency_code)` for component-line Company/order/currency integrity and `UNIQUE(id, service_order_transfer_id, service_order_id, company_id)` for the acceptance-event reference.
 - This record is a transfer of financial responsibility only. It must never create a `PaymentTransaction`, receipt, cash movement, drawer entry or provider transaction.
 
 #### 4. Financial components — `service_order_transfer_financial_event_line`
 
 Create component detail rows in the same transaction as the header:
 
-- `id`, `financial_event_id`, `service_order_id`, `currency_code`, component type, amount and nullable `service_deposit_id`.
+- `id`, `financial_event_id`, `company_id`, `service_order_id`, `currency_code`, component type, amount and nullable `service_deposit_id`.
+- Expose candidate key `UNIQUE(id, company_id, service_order_id, currency_code)` for source-reference rows.
 - `ORDER_BALANCE` requires a null deposit reference; `DEPOSIT_LIABILITY` requires a non-null deposit reference. Amounts are non-negative.
-- Composite FK `(financial_event_id, service_order_id, currency_code)` references the financial header candidate key.
-- Deposit-liability rows use `(service_deposit_id, service_order_id)` to reference the exact deposit/order pair. Add the corresponding candidate key to `service_deposit`.
+- Composite FK `(financial_event_id, service_order_id, company_id, currency_code)` references the financial-header candidate key.
+- Deposit-liability rows use `(service_deposit_id, service_order_id, company_id, currency_code)` to reference the exact deposit/order/Company/currency tuple. Add the corresponding combined candidate key to `service_deposit`.
 - Partial unique indexes enforce at most one `ORDER_BALANCE` row per event and at most one `DEPOSIT_LIABILITY` row per event/deposit.
 - Exactly one `ORDER_BALANCE` row is required, including when its amount is zero. Each deposit with positive outstanding held/unapplied liability has exactly one row; deposits with zero liability have none.
 - Keep one row per deposit; never pool deposit liabilities.
@@ -240,7 +242,7 @@ Create one row per exact source record used to derive a component snapshot; a co
 - `id`, `financial_event_line_id`, `company_id`, `service_order_id`, `currency_code`, `source_kind`, nullable `payment_transaction_id`, nullable `deposit_application_id`, nullable `service_deposit_event_id`, nullable `service_deposit_id`.
 - Allowed source kinds are `ORDER_PAYMENT`, `ORDER_DEPOSIT_APPLICATION` and `DEPOSIT_LEDGER_EVENT`. A CHECK requires exactly the corresponding FK shape: `ORDER_PAYMENT` populates only `payment_transaction_id`; `ORDER_DEPOSIT_APPLICATION` requires both `deposit_application_id` and `service_deposit_id`; `DEPOSIT_LEDGER_EVENT` requires both `service_deposit_event_id` and `service_deposit_id`. All unrelated source FKs are NULL; generic/untyped source IDs are prohibited.
 - `ORDER_PAYMENT` references a settled `PAYMENT` transaction targeting the same ServiceOrder and currency. `ORDER_DEPOSIT_APPLICATION` references a committed application and its exact deposit/order. `DEPOSIT_LEDGER_EVENT` references an immutable event and its exact deposit/order; event currency is enforced through the referenced deposit's currency key.
-- Composite FKs prove the source row belongs to the same financial component line, Company, ServiceOrder, exact deposit and currency. Add the required combined ServiceDeposit candidate key `UNIQUE(id,service_order_id,company_id,currency_code)`, the ServiceOrder-targeted PaymentTransaction key `UNIQUE(id,service_order_id,company_id,currency_code)`, and the deposit-targeted PaymentTransaction key `UNIQUE(id,service_deposit_id,shop_id,company_id,currency_code)`. Partial unique indexes on each populated source FK prevent one source fact from being attached more than once, but do not prove source completeness.
+- Composite FK `(financial_event_line_id, company_id, service_order_id, currency_code)` references the component-line candidate key `(id, company_id, service_order_id, currency_code)`. Composite FKs prove the source row belongs to the same financial component line, Company, ServiceOrder, exact deposit and currency. Add the required combined ServiceDeposit candidate key `UNIQUE(id,service_order_id,company_id,currency_code)`, the ServiceOrder-targeted PaymentTransaction key `UNIQUE(id,service_order_id,company_id,currency_code)`, and the deposit-targeted PaymentTransaction key `UNIQUE(id,service_deposit_id,shop_id,company_id,currency_code)`. Partial unique indexes on each populated source FK prevent one source fact from being attached more than once, but do not prove source completeness.
 - An ORDER_BALANCE line references all settled PAYMENT transactions and committed DepositApplications included in its balance calculation. A DEPOSIT_LIABILITY line references the complete set of ServiceDepositEvents used to calculate that deposit's net held liability. RELEASED events may be referenced for audit completeness but contribute zero.
 - Source references are immutable evidence and are never added as separate monetary components. Deferred validation confirms source kind, target, settlement/commit state, currency and amount against authoritative records, and compares the complete persisted source-reference set with the full eligible ledger set. For ORDER_BALANCE, this means every settled ServiceOrder PAYMENT and every committed DepositApplication included in canonical balance_due. For each DEPOSIT_LIABILITY line, it means every qualifying ServiceDepositEvent for that exact deposit. Reject omitted, extra, duplicate, wrong-target or ineligible sources even if totals match. Do not count a payment/application twice when its corresponding deposit event is also referenced.
 
