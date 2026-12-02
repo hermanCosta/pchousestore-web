@@ -87,7 +87,8 @@ public sealed class DepositApplicationRecordConfiguration : IEntityTypeConfigura
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<ServiceOrderItemRecord>().WithMany()
-            .HasForeignKey(x => x.ServiceOrderItemId)
+            .HasForeignKey(x => new { x.ServiceOrderItemId, x.ServiceOrderId })
+            .HasPrincipalKey(x => new { x.Id, x.ServiceOrderId })
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<EmployeeRecord>().WithMany()
