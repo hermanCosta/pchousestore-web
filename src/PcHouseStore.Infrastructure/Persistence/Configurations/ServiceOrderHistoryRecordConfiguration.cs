@@ -38,6 +38,11 @@ public sealed class ServiceOrderHistoryRecordConfiguration : IEntityTypeConfigur
         builder.Property(x => x.CorrectsHistoryEntryId).HasColumnName("corrects_history_entry_id");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
 
+        builder.HasOne<DepositApplicationRecord>().WithMany()
+            .HasForeignKey(x => new { x.DepositApplicationId, x.ServiceOrderId })
+            .HasPrincipalKey(x => new { x.Id, x.ServiceOrderId })
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne<ServiceOrderEventRecord>().WithMany()
             .HasForeignKey(x => new { x.ServiceOrderEventId, x.ServiceOrderId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ServiceOrderId, x.CompanyId })
