@@ -128,3 +128,162 @@ public sealed class ServiceOrderTransferRecordConfiguration
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public sealed class ServiceOrderTransferFinancialEventRecordConfiguration
+    : IEntityTypeConfiguration<ServiceOrderTransferFinancialEventRecord>
+{
+    public void Configure(EntityTypeBuilder<ServiceOrderTransferFinancialEventRecord> builder)
+    {
+        builder.ToTable("service_order_transfer_financial_event");
+
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new
+        {
+            x.Id,
+            x.ServiceOrderTransferId,
+            x.ServiceOrderId,
+            x.CompanyId
+        }).HasName("ak_transfer_financial_event_id_transfer_order_company");
+        builder.HasAlternateKey(x => new
+        {
+            x.Id,
+            x.ServiceOrderId,
+            x.CompanyId,
+            x.CurrencyCode
+        }).HasName("ak_transfer_financial_event_id_order_company_currency");
+
+        builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+        builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
+        builder.Property(x => x.ServiceOrderTransferId).HasColumnName("service_order_transfer_id").IsRequired();
+        builder.Property(x => x.ServiceOrderId).HasColumnName("service_order_id").IsRequired();
+        builder.Property(x => x.SourceShopId).HasColumnName("source_shop_id").IsRequired();
+        builder.Property(x => x.DestinationShopId).HasColumnName("destination_shop_id").IsRequired();
+        builder.Property(x => x.EmployeeId).HasColumnName("employee_id").IsRequired();
+        builder.Property(x => x.EmployeeNameSnapshot).HasColumnName("employee_name_snapshot").HasColumnType("text").IsRequired();
+        builder.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasColumnType("timestamp with time zone").IsRequired();
+        builder.Property(x => x.CurrencyCode).HasColumnName("currency_code").HasColumnType("character(3)").HasDefaultValue("EUR").IsRequired();
+        builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
+
+        builder.HasIndex(x => x.ServiceOrderTransferId)
+            .IsUnique()
+            .HasDatabaseName("uq_transfer_financial_event_transfer");
+
+        builder.HasOne<ServiceOrderTransferRecord>().WithMany()
+            .HasForeignKey(x => new
+            {
+                x.ServiceOrderTransferId,
+                x.ServiceOrderId,
+                x.SourceShopId,
+                x.DestinationShopId,
+                x.CompanyId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.Id,
+                x.ServiceOrderId,
+                x.SourceShopId,
+                x.DestinationShopId,
+                x.CompanyId
+            })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<EmployeeRecord>().WithMany()
+            .HasForeignKey(x => new { x.EmployeeId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ServiceOrderTransferEventRecordConfiguration
+    : IEntityTypeConfiguration<ServiceOrderTransferEventRecord>
+{
+    public void Configure(EntityTypeBuilder<ServiceOrderTransferEventRecord> builder)
+    {
+        builder.ToTable("service_order_transfer_event", table =>
+        {
+            table.HasCheckConstraint(
+                "ck_transfer_event_actor_shop",
+                "actor_shop_id IN (source_shop_id, destination_shop_id)");
+            table.HasCheckConstraint(
+                "ck_transfer_event_financial_reference_shape",
+                "(event_type = 'TRANSFER_RECEIVED' AND financial_event_id IS NOT NULL) OR (event_type <> 'TRANSFER_RECEIVED' AND financial_event_id IS NULL)");
+        });
+
+        builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.Id, x.ServiceOrderId, x.CompanyId, x.ActorShopId })
+            .HasName("ak_transfer_event_id_order_company_actor_shop");
+
+        builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
+        builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
+        builder.Property(x => x.ServiceOrderTransferId).HasColumnName("service_order_transfer_id").IsRequired();
+        builder.Property(x => x.ServiceOrderId).HasColumnName("service_order_id").IsRequired();
+        builder.Property(x => x.SourceShopId).HasColumnName("source_shop_id").IsRequired();
+        builder.Property(x => x.DestinationShopId).HasColumnName("destination_shop_id").IsRequired();
+        builder.Property(x => x.ActorShopId).HasColumnName("actor_shop_id").IsRequired();
+        builder.Property(x => x.EventType).HasColumnName("event_type").HasMaxLength(48).IsRequired();
+        builder.Property(x => x.FromStatus).HasColumnName("from_status").HasMaxLength(24);
+        builder.Property(x => x.ToStatus).HasColumnName("to_status").HasMaxLength(24);
+        builder.Property(x => x.EmployeeId).HasColumnName("employee_id").IsRequired();
+        builder.Property(x => x.EmployeeNameSnapshot).HasColumnName("employee_name_snapshot").HasColumnType("text").IsRequired();
+        builder.Property(x => x.Reason).HasColumnName("reason").HasColumnType("text");
+        builder.Property(x => x.DeviceCondition).HasColumnName("device_condition").HasColumnType("text");
+        builder.Property(x => x.Observations).HasColumnName("observations").HasColumnType("text");
+        builder.Property(x => x.FinancialEventId).HasColumnName("financial_event_id");
+        builder.Property(x => x.OutcomeReference).HasColumnName("outcome_reference").HasColumnType("text");
+        builder.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasColumnType("timestamp with time zone").IsRequired();
+        builder.Property(x => x.PayloadJson).HasColumnName("payload_json").HasColumnType("jsonb");
+
+        builder.HasIndex(x => new { x.ServiceOrderTransferId })
+            .IsUnique()
+            .HasFilter("event_type = 'TRANSFER_RECEIVED'")
+            .HasDatabaseName("uq_transfer_event_received_per_transfer");
+        builder.HasIndex(x => new { x.ServiceOrderId, x.EventType })
+            .HasDatabaseName("ix_transfer_event_order_type");
+
+        builder.HasOne<ServiceOrderTransferRecord>().WithMany()
+            .HasForeignKey(x => new
+            {
+                x.ServiceOrderTransferId,
+                x.ServiceOrderId,
+                x.SourceShopId,
+                x.DestinationShopId,
+                x.CompanyId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.Id,
+                x.ServiceOrderId,
+                x.SourceShopId,
+                x.DestinationShopId,
+                x.CompanyId
+            })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ShopRecord>().WithMany()
+            .HasForeignKey(x => new { x.ActorShopId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<EmployeeRecord>().WithMany()
+            .HasForeignKey(x => new { x.EmployeeId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ServiceOrderTransferFinancialEventRecord>().WithMany()
+            .HasForeignKey(x => new
+            {
+                x.FinancialEventId,
+                x.ServiceOrderTransferId,
+                x.ServiceOrderId,
+                x.CompanyId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.Id,
+                x.ServiceOrderTransferId,
+                x.ServiceOrderId,
+                x.CompanyId
+            })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
