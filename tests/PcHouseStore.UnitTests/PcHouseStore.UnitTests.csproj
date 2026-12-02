@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\PcHouseStore.Application\PcHouseStore.Application.csproj" />
     <ProjectReference Include="..\..\src\PcHouseStore.Domain\PcHouseStore.Domain.csproj" />
+    <ProjectReference Include="..\..\src\PcHouseStore.Infrastructure\PcHouseStore.Infrastructure.csproj" />
   </ItemGroup>
 
   <ItemGroup>
