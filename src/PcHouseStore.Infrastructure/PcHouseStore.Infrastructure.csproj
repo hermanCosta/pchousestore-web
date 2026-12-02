@@ -43,8 +43,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\\PcHouseStore.Application\\PcHouseStore.Application.csproj" />
-    <ProjectReference Include="..\\PcHouseStore.Domain\\PcHouseStore.Domain.csproj" />
+    <ProjectReference Include="..\PcHouseStore.Application\PcHouseStore.Application.csproj" />
+    <ProjectReference Include="..\PcHouseStore.Domain\PcHouseStore.Domain.csproj" />
   </ItemGroup>
 
   <ItemGroup>
