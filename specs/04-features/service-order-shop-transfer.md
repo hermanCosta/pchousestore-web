@@ -72,6 +72,22 @@ The Product Owner approved the following rules on 2026-12-01. They are logical/s
 - After acceptance, the transfer aggregate may still change only to support its approved post-acceptance lifecycle/version metadata (for example, return dispatch and return receipt actor/timestamps and resulting status). Such lifecycle changes must not rewrite transfer identity or accepted financial snapshots. Corrections, if ever required, must be represented by a separately approved, append-only compensating/audit mechanism; never update or delete the original accepted financial event or lines.
 - Enforce these invariants in the application command boundary and at the database boundary (trigger, privileges or equivalent). EF change tracking/SaveChanges guards alone are not sufficient. Financial-event headers, lines and transfer audit events reject UPDATE/DELETE by ordinary application roles/jobs. The precise PostgreSQL enforcement mechanism and integration tests remain DATA-05 gates.
 
+### 5.1.2 Approved source-ledger reference and deposit-currency strategy (technical review 4)
+
+The Product Owner approved the following logical design on 2026-12-01. It extends the four core transfer entities with one normalized source-reference table; it does not authorize production DDL, EF Core implementation or migrations.
+
+- Add `service_order_transfer_financial_event_line_source`, a child of a financial component line. A component line may have multiple source-reference rows; each row identifies exactly one source record through explicit nullable FK columns, never a polymorphic `source_type + source_id` pair.
+- Supported source kinds:
+  - `ORDER_PAYMENT`: one settled `PAYMENT` PaymentTransaction targeting this ServiceOrder and using the same currency.
+  - `ORDER_DEPOSIT_APPLICATION`: one committed DepositApplication belonging to the exact ServiceDeposit and ServiceOrder, in the same currency. This represents an application already included in the canonical order balance; it must not also be counted as a deposit liability source.
+  - `DEPOSIT_LEDGER_EVENT`: one immutable ServiceDepositEvent belonging to the exact ServiceDeposit and ServiceOrder, in the same currency. Include the complete set of events used to derive that deposit's accepted held-liability snapshot, including receipts and applicable dispositions; RELEASED events may be retained as audit evidence but have zero financial effect.
+- The source row carries `financial_event_line_id`, `service_order_id`, `currency_code`, `source_kind`, nullable `payment_transaction_id`, nullable `deposit_application_id`, nullable `service_deposit_event_id`, and nullable `service_deposit_id`. A row-local CHECK enforces exactly the allowed FK shape for its source kind. The owning line/header/order/currency scope is proven by composite FKs.
+- For `ORDER_PAYMENT`, the payment FK must prove same ServiceOrder and currency; deferred/source-integrity validation must additionally require kind `PAYMENT`, target ServiceOrder, and status `SETTLED`. For `ORDER_DEPOSIT_APPLICATION`, composite FKs prove the application and deposit belong to the same ServiceOrder; validation requires a committed application. For `DEPOSIT_LEDGER_EVENT`, composite FKs prove event/deposit/order identity; validation confirms the event's source, type, amount, currency and committed status against the authoritative deposit ledger.
+- Add source candidate keys as required to the referenced financial tables; do not weaken existing tenant, aggregate or currency constraints. Add partial unique indexes per nullable source FK so one source record cannot be attached more than once to transfer component lines. The source-reference table and its rows are append-only and immutable after acceptance.
+- An `ORDER_BALANCE` line references every settled PAYMENT transaction and every committed DepositApplication included in its canonical calculation. A `DEPOSIT_LIABILITY` line references the ServiceDepositEvent records used to calculate that exact deposit's remaining liability. Source rows explain the snapshot; they are evidence only and must never be summed as additional transfer amounts.
+- Extend the ServiceDeposit candidate key to `UNIQUE(id, service_order_id, currency_code)`. Deposit-liability component lines and deposit source-reference rows must reference this key, enforcing that the deposit, ServiceOrder and financial-event line use the same currency at the database boundary. DepositApplication and ServiceDepositEvent references must also prove the exact deposit identity through composite FKs.
+- The source table, candidate keys, composite FKs, partial unique indexes, source-shape CHECK constraints and any deferred source-integrity triggers are DATA-05 requirements. Exact PostgreSQL DDL, candidate-key ordering and trigger implementation remain subject to physical-model verification.
+
 ### 5.2 Approved concurrency and atomicity strategy (technical review 2)
 
 The Product Owner approved the following PostgreSQL concurrency baseline on 2026-11-21:
@@ -164,7 +180,7 @@ Candidate records: `ServiceOrderTransfer` (order, Company, source Shop, destinat
 
 ### Physical persistence model — technical proposal (DATA-05)
 
-The following four-table model is the approved direction for detailed technical review. It does not authorize production DDL, EF Core implementation or migrations. The feature remains DRAFT until technical and data-model approval is recorded.
+The following five-table model (four core transfer entities plus one normalized source-reference table) is the approved direction for detailed technical review. It does not authorize production DDL, EF Core implementation or migrations. The feature remains DRAFT until technical and data-model approval is recorded.
 
 #### 1. Transfer aggregate — `service_order_transfer`
 
@@ -217,14 +233,25 @@ Create component detail rows in the same transaction as the header:
 
 `service_order_history.service_order_transfer_event_id` must be a real composite FK to `service_order_transfer_event(id, service_order_id, company_id)`, with restrictive delete behavior. A partial unique index on the non-null source column enforces one History entry per transfer event/action. Manual notes and corrections may continue to have no source event, as defined by the ServiceOrder History rules.
 
+#### 5. Financial component source references — `service_order_transfer_financial_event_line_source`
+
+Create one row per exact source record used to derive a component snapshot; a component line may have multiple source-reference rows:
+
+- `id`, `financial_event_line_id`, `service_order_id`, `currency_code`, `source_kind`, nullable `payment_transaction_id`, nullable `deposit_application_id`, nullable `service_deposit_event_id`, nullable `service_deposit_id`.
+- Allowed source kinds are `ORDER_PAYMENT`, `ORDER_DEPOSIT_APPLICATION` and `DEPOSIT_LEDGER_EVENT`. A CHECK requires exactly the corresponding FK shape; generic/untyped source IDs are prohibited.
+- `ORDER_PAYMENT` references a settled `PAYMENT` transaction targeting the same ServiceOrder and currency. `ORDER_DEPOSIT_APPLICATION` references a committed application and its exact deposit/order. `DEPOSIT_LEDGER_EVENT` references an immutable event and its exact deposit/order; event currency is enforced through the referenced deposit's currency key.
+- Composite FKs prove the source row belongs to the same financial component line, ServiceOrder and currency. Add candidate keys to source tables where required. Partial unique indexes on each populated source FK prevent one source fact from being attached more than once.
+- An ORDER_BALANCE line references all settled PAYMENT transactions and committed DepositApplications included in its balance calculation. A DEPOSIT_LIABILITY line references the complete set of ServiceDepositEvents used to calculate that deposit's net held liability. RELEASED events may be referenced for audit completeness but contribute zero.
+- Source references are immutable evidence and are never added as separate monetary components. Deferred validation confirms source kind, target, settlement/commit state, currency and amount against authoritative records.
+
 ### PostgreSQL enforcement and immutability — technical proposal (DATA-05)
 
 Use declarative constraints first; reserve triggers for cross-row invariants that cannot be expressed by CHECK, FK or UNIQUE constraints.
 
 | Enforcement | Tables / timing | Required behavior |
 |---|---|---|
-| Append-only guard | `service_order_transfer_event`, `service_order_transfer_financial_event`, `service_order_transfer_financial_event_line`, `service_order_event`, `service_order_history`; BEFORE UPDATE OR DELETE | Reject mutation/deletion for ordinary application/database roles. Corrections are new History rows, never edits. No ordinary job or user can purge events. |
-| Financial completeness | Financial-event header and detail rows; AFTER INSERT/UPDATE/DELETE constraint triggers, `DEFERRABLE INITIALLY DEFERRED` | At transaction end, require exactly one ORDER_BALANCE row; reconcile it to the transfer's accepted order-balance snapshot; reconcile deposit-line sum to the held-deposit-liability snapshot; and verify each positive-liability deposit has exactly one matching line while zero-liability deposits have none. Validate currency and ServiceOrder ownership through composite keys. |
+| Append-only guard | `service_order_transfer_event`, `service_order_transfer_financial_event`, `service_order_transfer_financial_event_line`, `service_order_transfer_financial_event_line_source`, `service_order_event`, `service_order_history`; BEFORE UPDATE OR DELETE | Reject mutation/deletion for ordinary application/database roles. Corrections are new History rows, never edits. No ordinary job or user can purge events. |
+| Financial completeness | Financial-event header, detail and source-reference rows; AFTER INSERT/UPDATE/DELETE constraint triggers, `DEFERRABLE INITIALLY DEFERRED` | At transaction end, require exactly one ORDER_BALANCE row; reconcile it to the transfer's accepted order-balance snapshot; reconcile deposit-line sum to the held-deposit-liability snapshot; and verify each positive-liability deposit has exactly one matching line while zero-liability deposits have none. Validate currency and ServiceOrder ownership through composite keys. |
 | Accepted snapshot integrity | `service_order_transfer`; transition to RECEIVED | Once accepted, prevent changes to the two transferred amount snapshots and the transfer's immutable identity/source/destination. Lifecycle state/version and subsequent return events remain governed by the approved state machine. |
 
 The deferred financial-completeness validator must recalculate each deposit independently from authoritative persisted ledger evidence using BR-12/BR-13, including settled receipts less committed applications, settled refunds and approved forfeitures; RELEASED has no liability effect. It must fail closed on missing, duplicate, inconsistent or unresolved source evidence. It validates the acceptance snapshot at commit and does not replace the command's ServiceOrder-first locks or authoritative calculation.
@@ -241,7 +268,7 @@ Run integration tests against the supported PostgreSQL 16+ version with separate
 - Duplicate accepted-event and duplicate financial-header rejection.
 - History source FK and one-entry-per-event uniqueness.
 - Rejection of UPDATE/DELETE against every append-only table, including direct SQL using the ordinary application role.
-- Deferred trigger rejection for missing/duplicate ORDER_BALANCE rows, missing/extra deposit-liability rows, incorrect component totals, currency mismatch and inconsistent source ledgers.
+- Deferred trigger rejection for missing/duplicate ORDER_BALANCE rows, missing/extra deposit-liability rows, incorrect component totals, currency mismatch, duplicate/missing source references and inconsistent source ledgers.
 - Successful zero-valued ORDER_BALANCE row with no zero-liability deposit rows.
 - Atomic rollback when header, detail, audit, History or reconciliation validation fails.
 - Concurrent acceptance, stale aggregate version, repeated idempotent replay and deadlock/transient retry behavior.
