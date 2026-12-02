@@ -39,13 +39,54 @@ public sealed class ServiceOrderHistoryRecordConfiguration : IEntityTypeConfigur
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
 
         builder.HasOne<DepositApplicationRecord>().WithMany()
-            .HasForeignKey(x => new { x.DepositApplicationId, x.ServiceOrderId })
-            .HasPrincipalKey(x => new { x.Id, x.ServiceOrderId })
+            .HasForeignKey(x => new
+            {
+                x.DepositApplicationId,
+                x.ServiceOrderId,
+                x.CompanyId,
+                x.ShopId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.Id,
+                x.ServiceOrderId,
+                x.CompanyId,
+                x.ShopId
+            })
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<ServiceOrderEventRecord>().WithMany()
-            .HasForeignKey(x => new { x.ServiceOrderEventId, x.ServiceOrderId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.Id, x.ServiceOrderId, x.CompanyId })
+            .HasForeignKey(x => new
+            {
+                x.ServiceOrderEventId,
+                x.ServiceOrderId,
+                x.CompanyId,
+                x.ShopId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.Id,
+                x.ServiceOrderId,
+                x.CompanyId,
+                x.ShopId
+            })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<ServiceOrderTransferEventRecord>().WithMany()
+            .HasForeignKey(x => new
+            {
+                x.ServiceOrderTransferEventId,
+                x.ServiceOrderId,
+                x.CompanyId,
+                x.ShopId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.Id,
+                x.ServiceOrderId,
+                x.CompanyId,
+                x.ActorShopId
+            })
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<ServiceOrderRecord>().WithMany()
@@ -76,22 +117,27 @@ public sealed class ServiceOrderHistoryRecordConfiguration : IEntityTypeConfigur
             .HasFilter("corrects_history_entry_id IS NOT NULL")
             .HasDatabaseName("ix_service_order_history_correction_chronology");
 
-        builder.HasIndex(x => x.ServiceOrderEventId)
+        builder.HasIndex(x => new { x.ServiceOrderId, x.CompanyId })
+            .HasDatabaseName("ix_service_order_history_order_company");
+        builder.HasIndex(x => new { x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_service_order_history_shop_company");
+        builder.HasIndex(x => new { x.EmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_service_order_history_employee_company");
+        builder.HasIndex(x => new { x.CorrectsHistoryEntryId, x.ServiceOrderId, x.CompanyId })
+            .HasFilter("corrects_history_entry_id IS NOT NULL")
+            .HasDatabaseName("ix_service_order_history_correction_fk");
+
+        builder.HasIndex(x => new { x.ServiceOrderEventId, x.ServiceOrderId, x.CompanyId, x.ShopId })
             .IsUnique()
             .HasFilter("service_order_event_id IS NOT NULL")
             .HasDatabaseName("uq_service_order_history_event_source");
 
-        builder.HasIndex(x => x.PaymentTransactionId)
-            .IsUnique()
-            .HasFilter("payment_transaction_id IS NOT NULL")
-            .HasDatabaseName("uq_service_order_history_payment_source");
-
-        builder.HasIndex(x => x.DepositApplicationId)
+        builder.HasIndex(x => new { x.DepositApplicationId, x.ServiceOrderId, x.CompanyId, x.ShopId })
             .IsUnique()
             .HasFilter("deposit_application_id IS NOT NULL")
             .HasDatabaseName("uq_service_order_history_deposit_application_source");
 
-        builder.HasIndex(x => x.ServiceOrderTransferEventId)
+        builder.HasIndex(x => new { x.ServiceOrderTransferEventId, x.ServiceOrderId, x.CompanyId, x.ShopId })
             .IsUnique()
             .HasFilter("service_order_transfer_event_id IS NOT NULL")
             .HasDatabaseName("uq_service_order_history_transfer_event_source");
