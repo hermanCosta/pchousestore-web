@@ -37,7 +37,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
-        EnsureServiceOrderHistoryIsAppendOnly();
+        EnsureAuditRecordsAreAppendOnly();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
