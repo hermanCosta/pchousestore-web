@@ -196,7 +196,7 @@ Money uses C# decimal and PostgreSQL NUMERIC(19,2) in EUR. Store event timestamp
 |---|---|---|
 | GET /api/v1/service-orders | Shop-scoped paginated list and search | ShopSession |
 | GET /api/v1/service-orders/{serviceOrderId} | Read order detail and history | ShopSession; same-Shop check |
-| GET /api/v1/service-orders/{serviceOrderId}/history | Read the History timeline without exposing order details | ShopSession; same Company; same-Shop or completed-transfer check |
+| GET /api/v1/service-orders/{serviceOrderId}/history | Read the History timeline without exposing order details | Valid ShopSession for an active Shop in the same Company; allow same-Shop access, or cross-Shop access only when an immutable `TRANSFER_RECEIVED` event exists for that ServiceOrder and Company, regardless of the transfer's current status (including return-to-source) |
 | POST /api/v1/service-orders | Create order and initial related records | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN |
 | PUT /api/v1/service-orders/{serviceOrderId} | Update permitted order/device/line data (never Customer master data) | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN, subject to edit-state rules |
 | POST /api/v1/service-orders/{serviceOrderId}/status-transitions | Execute an allowed status command | Fresh employee code/password; action-specific profile |
