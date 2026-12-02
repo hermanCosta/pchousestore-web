@@ -14,6 +14,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<ServiceOrderRecord> ServiceOrders => Set<ServiceOrderRecord>();
     public DbSet<ServiceOrderItemRecord> ServiceOrderItems => Set<ServiceOrderItemRecord>();
     public DbSet<ServiceOrderHistoryRecord> ServiceOrderHistory => Set<ServiceOrderHistoryRecord>();
+    public DbSet<ServiceOrderEventRecord> ServiceOrderEvents => Set<ServiceOrderEventRecord>();
     public DbSet<ProductCategoryRecord> ProductCategories => Set<ProductCategoryRecord>();
     public DbSet<CatalogItemRecord> CatalogItems => Set<CatalogItemRecord>();
     public DbSet<FaultRecord> Faults => Set<FaultRecord>();
@@ -28,7 +29,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
-        EnsureServiceOrderHistoryIsAppendOnly();
+        EnsureAuditRecordsAreAppendOnly();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
@@ -40,13 +41,17 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
     }
 
-    private void EnsureServiceOrderHistoryIsAppendOnly()
+    private void EnsureAuditRecordsAreAppendOnly()
     {
-        if (ChangeTracker.Entries<ServiceOrderHistoryRecord>()
-            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+        var historyChanged = ChangeTracker.Entries<ServiceOrderHistoryRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var eventChanged = ChangeTracker.Entries<ServiceOrderEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+
+        if (historyChanged || eventChanged)
         {
             throw new InvalidOperationException(
-                "ServiceOrderHistory entries are append-only. Add a correction entry instead of modifying or deleting history.");
+                "ServiceOrderHistory and ServiceOrderEvent records are append-only.");
         }
     }
 
