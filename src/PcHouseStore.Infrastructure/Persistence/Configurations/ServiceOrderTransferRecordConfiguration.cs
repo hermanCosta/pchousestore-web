@@ -167,6 +167,17 @@ public sealed class ServiceOrderTransferFinancialEventRecordConfiguration
         builder.HasIndex(x => x.ServiceOrderTransferId)
             .IsUnique()
             .HasDatabaseName("uq_transfer_financial_event_transfer");
+        builder.HasIndex(x => new
+            {
+                x.ServiceOrderTransferId,
+                x.ServiceOrderId,
+                x.SourceShopId,
+                x.DestinationShopId,
+                x.CompanyId
+            })
+            .HasDatabaseName("ix_transfer_financial_event_transfer_scope");
+        builder.HasIndex(x => new { x.EmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_transfer_financial_event_employee_company");
 
         builder.HasOne<ServiceOrderTransferRecord>().WithMany()
             .HasForeignKey(x => new
@@ -239,6 +250,28 @@ public sealed class ServiceOrderTransferEventRecordConfiguration
             .HasDatabaseName("uq_transfer_event_received_per_transfer");
         builder.HasIndex(x => new { x.ServiceOrderId, x.EventType })
             .HasDatabaseName("ix_transfer_event_order_type");
+        builder.HasIndex(x => new
+            {
+                x.ServiceOrderTransferId,
+                x.ServiceOrderId,
+                x.SourceShopId,
+                x.DestinationShopId,
+                x.CompanyId
+            })
+            .HasDatabaseName("ix_transfer_event_transfer_scope");
+        builder.HasIndex(x => new { x.ActorShopId, x.CompanyId })
+            .HasDatabaseName("ix_transfer_event_actor_shop_company");
+        builder.HasIndex(x => new { x.EmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_transfer_event_employee_company");
+        builder.HasIndex(x => new
+            {
+                x.FinancialEventId,
+                x.ServiceOrderTransferId,
+                x.ServiceOrderId,
+                x.CompanyId
+            })
+            .HasFilter("financial_event_id IS NOT NULL")
+            .HasDatabaseName("ix_transfer_event_financial_fk");
 
         builder.HasOne<ServiceOrderTransferRecord>().WithMany()
             .HasForeignKey(x => new
