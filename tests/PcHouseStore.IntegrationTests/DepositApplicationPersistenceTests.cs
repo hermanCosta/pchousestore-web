@@ -7,7 +7,7 @@ namespace PcHouseStore.IntegrationTests;
 public sealed class DepositApplicationPersistenceTests
 {
     [Fact]
-    public void DepositApplicationModel_MapsSameOrderReferences()
+    public void DepositApplicationModel_MapsCompanyAndProcessingShopAttribution()
     {
         var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
             .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test")
@@ -28,17 +28,39 @@ public sealed class DepositApplicationPersistenceTests
             key.Properties.Select(property => property.Name).SequenceEqual(
             [
                 nameof(ServiceDepositRecord.Id),
-                nameof(ServiceDepositRecord.ServiceOrderId)
+                nameof(ServiceDepositRecord.ServiceOrderId),
+                nameof(ServiceDepositRecord.CompanyId)
             ]));
 
-        Assert.Contains(application.GetForeignKeys(), foreignKey =>
-            foreignKey.PrincipalEntityType.ClrType == typeof(ServiceDepositRecord) &&
-            foreignKey.Properties.Select(property => property.Name).SequenceEqual(
+        Assert.Contains(application.GetKeys(), key =>
+            key.Properties.Select(property => property.Name).SequenceEqual(
             [
-                nameof(DepositApplicationRecord.ServiceDepositId),
-                nameof(DepositApplicationRecord.ServiceOrderId)
-            ]) &&
-            foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
+                nameof(DepositApplicationRecord.Id),
+                nameof(DepositApplicationRecord.ServiceOrderId),
+                nameof(DepositApplicationRecord.CompanyId),
+                nameof(DepositApplicationRecord.ShopId)
+            ]));
+
+        AssertCompanyScopedForeignKey<ServiceDepositRecord>(
+            application,
+            nameof(DepositApplicationRecord.ServiceDepositId),
+            nameof(DepositApplicationRecord.ServiceOrderId),
+            nameof(DepositApplicationRecord.CompanyId));
+
+        AssertCompanyScopedForeignKey<ServiceOrderRecord>(
+            application,
+            nameof(DepositApplicationRecord.ServiceOrderId),
+            nameof(DepositApplicationRecord.CompanyId));
+
+        AssertCompanyScopedForeignKey<ShopRecord>(
+            application,
+            nameof(DepositApplicationRecord.ShopId),
+            nameof(DepositApplicationRecord.CompanyId));
+
+        AssertCompanyScopedForeignKey<EmployeeRecord>(
+            application,
+            nameof(DepositApplicationRecord.EmployeeId),
+            nameof(DepositApplicationRecord.CompanyId));
 
         Assert.Contains(application.GetForeignKeys(), foreignKey =>
             foreignKey.PrincipalEntityType.ClrType == typeof(ServiceOrderItemRecord) &&
@@ -51,7 +73,7 @@ public sealed class DepositApplicationPersistenceTests
     }
 
     [Fact]
-    public void ServiceOrderHistory_ReferencesDepositApplicationWithinSameOrder()
+    public void ServiceOrderHistory_ReferencesDepositApplicationWithImmutableShopScope()
     {
         var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
             .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test")
@@ -66,8 +88,27 @@ public sealed class DepositApplicationPersistenceTests
             foreignKey.Properties.Select(property => property.Name).SequenceEqual(
             [
                 nameof(ServiceOrderHistoryRecord.DepositApplicationId),
-                nameof(ServiceOrderHistoryRecord.ServiceOrderId)
+                nameof(ServiceOrderHistoryRecord.ServiceOrderId),
+                nameof(ServiceOrderHistoryRecord.CompanyId),
+                nameof(ServiceOrderHistoryRecord.ShopId)
             ]) &&
+            foreignKey.PrincipalKey.Properties.Select(property => property.Name).SequenceEqual(
+            [
+                nameof(DepositApplicationRecord.Id),
+                nameof(DepositApplicationRecord.ServiceOrderId),
+                nameof(DepositApplicationRecord.CompanyId),
+                nameof(DepositApplicationRecord.ShopId)
+            ]) &&
+            foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
+    }
+
+    private static void AssertCompanyScopedForeignKey<TPrincipal>(
+        Microsoft.EntityFrameworkCore.Metadata.IEntityType entity,
+        params string[] propertyNames)
+    {
+        Assert.Contains(entity.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(TPrincipal) &&
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(propertyNames) &&
             foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
     }
 }
