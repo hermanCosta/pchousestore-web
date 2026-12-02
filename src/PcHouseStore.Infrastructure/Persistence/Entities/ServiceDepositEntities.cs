@@ -3,6 +3,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Entities;
 public sealed class ServiceDepositRecord
 {
     public long Id { get; set; }
+    public long CompanyId { get; set; }
     public long OriginShopId { get; set; }
     public long ShopId { get; set; }
     public long ServiceOrderId { get; set; }
@@ -19,6 +20,8 @@ public sealed class ServiceDepositRecord
 public sealed class DepositApplicationRecord
 {
     public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ShopId { get; set; }
     public long ServiceDepositId { get; set; }
     public long ServiceOrderId { get; set; }
     public long? ServiceOrderItemId { get; set; }
