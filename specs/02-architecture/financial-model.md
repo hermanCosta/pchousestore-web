@@ -140,6 +140,16 @@ A `ServiceDeposit` is created against a `ServiceOrder`. Its incoming receipt is 
 
 The deposit record contains the agreed target amount, currency, purpose, terms snapshot and lifecycle status. One or more receipt transactions can contribute to the deposit.
 
+### Approved ServiceDeposit Company and Shop attribution (2026-12-02)
+
+Every ServiceDeposit has an immutable company_id identifying its owning Company. It also has an immutable origin_shop_id, preserving the Shop where the deposit was created, and a mutable current shop_id identifying the Shop currently responsible for its held/unapplied liability and operational handling. The Company must match the ServiceOrder, origin Shop, current Shop and creator employee.
+
+At creation, the deposit's origin and current Shop are the authenticated processing Shop and the ServiceOrder's current Shop. These relationships are validated at creation; after an approved ServiceOrder transfer, the deposit's current shop_id follows the ServiceOrder's new responsible Shop, while origin_shop_id, company_id, receipt transactions and all historical events remain unchanged. Both origin and current Shops must belong to the same Company as the deposit and ServiceOrder.
+
+A DepositApplication is an immutable non-cash operation with its own required company_id and shop_id. The Company must match the deposit and ServiceOrder. Its shop_id records the Shop whose authenticated ShopSession processed that application and is never rewritten by a later transfer. At application time, validate that the processing Shop is the current Shop responsible for both the ServiceOrder and the deposit. Historical applications remain linked to their original deposit and ServiceOrder and retain their processing-Shop attribution after transfer.
+
+All deposit and ServiceOrder financial amounts use EUR. The deposit and ServiceOrder each persist currency_code = 'EUR'; DepositApplication inherits that currency through its exact deposit/ServiceOrder relationship and does not duplicate a currency column. Composite candidate keys and foreign keys must prove Company, ServiceOrder, deposit, Shop and employee scope; application-side checks alone are insufficient.
+
 ### Deposit lifecycle
 
 The deposit status is a derived projection, not a manually advanced state machine. Its values are `OPEN`, `PARTIALLY_FUNDED`, `HELD`, `PARTIALLY_DISPOSED` and `CLOSED`. Applications, refunds and forfeitures are immutable ledger facts and may coexist; they are not mutually exclusive status values. The canonical per-deposit liability formula remains authoritative. `valid_until` is null by default; no automatic expiry applies.
