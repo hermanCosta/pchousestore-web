@@ -31,15 +31,17 @@ public sealed class ServiceOrderHistoryRecordConfiguration : IEntityTypeConfigur
         builder.Property(x => x.EntryType).HasColumnName("entry_type").HasMaxLength(40).IsRequired();
         builder.Property(x => x.Description).HasColumnName("description").HasColumnType("text").IsRequired();
         builder.Property(x => x.MetadataJson).HasColumnName("metadata_json").HasColumnType("jsonb");
-        // Source IDs are persisted now; their composite foreign keys are added with the corresponding source entity mappings.
-        // Do not generate a migration until ServiceOrderEvent, PaymentTransaction, DepositApplication and
-        // ServiceOrderTransferEvent candidate keys and all four composite relationships are present.
         builder.Property(x => x.ServiceOrderEventId).HasColumnName("service_order_event_id");
         builder.Property(x => x.PaymentTransactionId).HasColumnName("payment_transaction_id");
         builder.Property(x => x.DepositApplicationId).HasColumnName("deposit_application_id");
         builder.Property(x => x.ServiceOrderTransferEventId).HasColumnName("service_order_transfer_event_id");
         builder.Property(x => x.CorrectsHistoryEntryId).HasColumnName("corrects_history_entry_id");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
+
+        builder.HasOne<ServiceOrderEventRecord>().WithMany()
+            .HasForeignKey(x => new { x.ServiceOrderEventId, x.ServiceOrderId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.ServiceOrderId, x.CompanyId })
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<ServiceOrderRecord>().WithMany()
             .HasForeignKey(x => new { x.ServiceOrderId, x.CompanyId })
