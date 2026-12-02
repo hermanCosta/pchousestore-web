@@ -11,8 +11,8 @@ public sealed class ServiceOrderEventRecordConfiguration : IEntityTypeConfigurat
         builder.ToTable("service_order_event");
 
         builder.HasKey(x => x.Id);
-        builder.HasAlternateKey(x => new { x.Id, x.ServiceOrderId, x.CompanyId })
-            .HasName("ak_service_order_event_id_order_company");
+        builder.HasAlternateKey(x => new { x.Id, x.ServiceOrderId, x.CompanyId, x.ShopId })
+            .HasName("ak_service_order_event_id_order_company_shop");
 
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
@@ -26,6 +26,13 @@ public sealed class ServiceOrderEventRecordConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.PayloadJson).HasColumnName("payload_json").HasColumnType("jsonb");
         builder.Property(x => x.OccurredAt).HasColumnName("occurred_at")
             .HasColumnType("timestamp with time zone").IsRequired();
+
+        builder.HasIndex(x => new { x.ServiceOrderId, x.CompanyId })
+            .HasDatabaseName("ix_service_order_event_order_company");
+        builder.HasIndex(x => new { x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_service_order_event_shop_company");
+        builder.HasIndex(x => new { x.EmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_service_order_event_employee_company");
 
         builder.HasOne<ServiceOrderRecord>().WithMany()
             .HasForeignKey(x => new { x.ServiceOrderId, x.CompanyId })
