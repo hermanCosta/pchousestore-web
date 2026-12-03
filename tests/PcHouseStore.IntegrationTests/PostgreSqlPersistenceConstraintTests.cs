@@ -32,8 +32,48 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 .Options;
 
             await using var context = new PcHouseStoreDbContext(options);
-            Assert.True(await context.Database.EnsureCreatedAsync());
+            await context.Database.MigrateAsync();
             await context.Database.OpenConnectionAsync();
+
+            var appendOnlyTriggers = await ReadCatalogAsync(
+                context,
+                """
+                SELECT t.tgname || '|' || c.relname
+                FROM pg_trigger t
+                JOIN pg_class c ON c.oid = t.tgrelid
+                WHERE c.relnamespace = current_schema()::regnamespace
+                  AND NOT t.tgisinternal
+                  AND t.tgname LIKE 'trg\\_%' ESCAPE '\\'
+                ORDER BY c.relname, t.tgname
+                """);
+
+            Assert.Equal(10, appendOnlyTriggers.Length);
+
+            var appendOnlyFunction = await ReadCatalogAsync(
+                context,
+                """
+                SELECT CASE
+                    WHEN to_regprocedure(format('%I.prevent_append_only_mutation()', current_schema())) IS NOT NULL
+                    THEN 'present'
+                    ELSE 'missing'
+                END
+                """);
+
+            Assert.Equal("present", Assert.Single(appendOnlyFunction));
+
+            foreach (var table in new[]
+            {
+                "service_order_history",
+                "service_order_event",
+                "deposit_application",
+                "service_order_transfer_event",
+                "service_order_transfer_financial_event"
+            })
+            {
+                await AssertAppendOnlyViolationAsync(context, $"UPDATE {table} SET id = id");
+                await AssertAppendOnlyViolationAsync(context, $"DELETE FROM {table}");
+                await AssertAppendOnlyViolationAsync(context, $"TRUNCATE TABLE {table}");
+            }
 
             var constraints = await ReadCatalogAsync(
                 context,
@@ -164,6 +204,21 @@ public sealed class PostgreSqlPersistenceConstraintTests
 
         Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
         Assert.Equal(expectedConstraint, exception.ConstraintName);
+    }
+
+    private static async Task AssertAppendOnlyViolationAsync(
+        PcHouseStoreDbContext context,
+        string sql)
+    {
+        var exception = await Assert.ThrowsAsync<PostgresException>(async () =>
+        {
+            await using var command = context.Database.GetDbConnection().CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync();
+        });
+
+        Assert.Equal("55000", exception.SqlState);
+        Assert.Contains("append-only", exception.MessageText, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task AssertForeignKeyViolationAsync(
