@@ -52,15 +52,17 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var eventChanged = ChangeTracker.Entries<ServiceOrderEventRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var depositApplicationChanged = ChangeTracker.Entries<DepositApplicationRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var transferEventChanged = ChangeTracker.Entries<ServiceOrderTransferEventRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var transferFinancialEventChanged = ChangeTracker.Entries<ServiceOrderTransferFinancialEventRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
 
-        if (historyChanged || eventChanged || transferEventChanged || transferFinancialEventChanged)
+        if (historyChanged || eventChanged || depositApplicationChanged || transferEventChanged || transferFinancialEventChanged)
         {
             throw new InvalidOperationException(
-                "ServiceOrderHistory, ServiceOrderEvent and transfer audit/financial event records are append-only.");
+                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication and transfer audit/financial event records are append-only.");
         }
     }
 
