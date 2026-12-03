@@ -168,13 +168,13 @@ public sealed class ServiceOrderTransferFinancialEventRecordConfiguration
             .IsUnique()
             .HasDatabaseName("uq_transfer_financial_event_transfer");
         builder.HasIndex(x => new
-            {
-                x.ServiceOrderTransferId,
-                x.ServiceOrderId,
-                x.SourceShopId,
-                x.DestinationShopId,
-                x.CompanyId
-            })
+        {
+            x.ServiceOrderTransferId,
+            x.ServiceOrderId,
+            x.SourceShopId,
+            x.DestinationShopId,
+            x.CompanyId
+        })
             .HasDatabaseName("ix_transfer_financial_event_transfer_scope");
         builder.HasIndex(x => new { x.EmployeeId, x.CompanyId })
             .HasDatabaseName("ix_transfer_financial_event_employee_company");
@@ -251,25 +251,25 @@ public sealed class ServiceOrderTransferEventRecordConfiguration
         builder.HasIndex(x => new { x.ServiceOrderId, x.EventType })
             .HasDatabaseName("ix_transfer_event_order_type");
         builder.HasIndex(x => new
-            {
-                x.ServiceOrderTransferId,
-                x.ServiceOrderId,
-                x.SourceShopId,
-                x.DestinationShopId,
-                x.CompanyId
-            })
+        {
+            x.ServiceOrderTransferId,
+            x.ServiceOrderId,
+            x.SourceShopId,
+            x.DestinationShopId,
+            x.CompanyId
+        })
             .HasDatabaseName("ix_transfer_event_transfer_scope");
         builder.HasIndex(x => new { x.ActorShopId, x.CompanyId })
             .HasDatabaseName("ix_transfer_event_actor_shop_company");
         builder.HasIndex(x => new { x.EmployeeId, x.CompanyId })
             .HasDatabaseName("ix_transfer_event_employee_company");
         builder.HasIndex(x => new
-            {
-                x.FinancialEventId,
-                x.ServiceOrderTransferId,
-                x.ServiceOrderId,
-                x.CompanyId
-            })
+        {
+            x.FinancialEventId,
+            x.ServiceOrderTransferId,
+            x.ServiceOrderId,
+            x.CompanyId
+        })
             .HasFilter("financial_event_id IS NOT NULL")
             .HasDatabaseName("ix_transfer_event_financial_fk");
 
