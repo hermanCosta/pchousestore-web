@@ -43,7 +43,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 JOIN pg_class c ON c.oid = t.tgrelid
                 WHERE c.relnamespace = current_schema()::regnamespace
                   AND NOT t.tgisinternal
-                  AND t.tgname LIKE 'trg\\_%' ESCAPE '\\'
+                  AND left(t.tgname, 4) = 'trg_'
                 ORDER BY c.relname, t.tgname
                 """);
 
@@ -72,7 +72,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
             {
                 await AssertAppendOnlyViolationAsync(context, $"UPDATE {table} SET id = id");
                 await AssertAppendOnlyViolationAsync(context, $"DELETE FROM {table}");
-                await AssertAppendOnlyViolationAsync(context, $"TRUNCATE TABLE {table}");
+                await AssertAppendOnlyViolationAsync(context, $"TRUNCATE TABLE {table} CASCADE");
             }
 
             var constraints = await ReadCatalogAsync(
