@@ -102,6 +102,43 @@ public sealed class DepositApplicationPersistenceTests
             foreignKey.DeleteBehavior == DeleteBehavior.Restrict);
     }
 
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SaveChanges_RejectsDepositApplicationUpdatesAndDeletes(bool delete)
+    {
+        var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+            .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test")
+            .Options;
+
+        using var context = new PcHouseStoreDbContext(options);
+        var application = new DepositApplicationRecord
+        {
+            Id = 1,
+            CompanyId = 1,
+            ShopId = 1,
+            ServiceDepositId = 1,
+            ServiceOrderId = 1,
+            AmountApplied = 25m,
+            EmployeeId = 1,
+            AppliedAt = DateTime.UtcNow
+        };
+
+        context.Attach(application);
+        if (delete)
+        {
+            context.Remove(application);
+        }
+        else
+        {
+            context.Entry(application).Property(item => item.AmountApplied).IsModified = true;
+        }
+
+        var exception = Assert.Throws<InvalidOperationException>(() => context.SaveChanges());
+        Assert.Contains("append-only", exception.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static void AssertCompanyScopedForeignKey<TPrincipal>(
         Microsoft.EntityFrameworkCore.Metadata.IEntityType entity,
         params string[] propertyNames)
