@@ -33,6 +33,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
 
             await using var context = new PcHouseStoreDbContext(options);
             Assert.True(await context.Database.EnsureCreatedAsync());
+            await context.Database.OpenConnectionAsync();
 
             var constraints = await ReadCatalogAsync(
                 context,
