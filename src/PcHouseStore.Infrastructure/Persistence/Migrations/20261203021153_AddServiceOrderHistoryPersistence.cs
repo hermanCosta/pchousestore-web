@@ -648,11 +648,108 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                 table: "service_order_transfer_financial_event",
                 column: "service_order_transfer_id",
                 unique: true);
+
+            migrationBuilder.Sql("""
+                CREATE FUNCTION prevent_append_only_mutation()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                AS $function$
+                BEGIN
+                    RAISE EXCEPTION
+                        'Table %.% is append-only; operation % is not allowed.',
+                        TG_TABLE_SCHEMA,
+                        TG_TABLE_NAME,
+                        TG_OP
+                    USING ERRCODE = '55000';
+
+                    RETURN NULL;
+                END;
+                $function$;
+
+                CREATE TRIGGER trg_service_order_history_no_update_delete
+                BEFORE UPDATE OR DELETE ON service_order_history
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+
+                CREATE TRIGGER trg_service_order_history_no_truncate
+                BEFORE TRUNCATE ON service_order_history
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+
+                CREATE TRIGGER trg_service_order_event_no_update_delete
+                BEFORE UPDATE OR DELETE ON service_order_event
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+
+                CREATE TRIGGER trg_service_order_event_no_truncate
+                BEFORE TRUNCATE ON service_order_event
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+
+                CREATE TRIGGER trg_deposit_application_no_update_delete
+                BEFORE UPDATE OR DELETE ON deposit_application
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+
+                CREATE TRIGGER trg_deposit_application_no_truncate
+                BEFORE TRUNCATE ON deposit_application
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+
+                CREATE TRIGGER trg_service_order_transfer_event_no_update_delete
+                BEFORE UPDATE OR DELETE ON service_order_transfer_event
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+
+                CREATE TRIGGER trg_service_order_transfer_event_no_truncate
+                BEFORE TRUNCATE ON service_order_transfer_event
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+
+                CREATE TRIGGER trg_service_order_transfer_financial_event_no_update_delete
+                BEFORE UPDATE OR DELETE ON service_order_transfer_financial_event
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+
+                CREATE TRIGGER trg_service_order_transfer_financial_event_no_truncate
+                BEFORE TRUNCATE ON service_order_transfer_financial_event
+                FOR EACH STATEMENT
+                EXECUTE FUNCTION prevent_append_only_mutation();
+                """);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                DROP TRIGGER IF EXISTS trg_service_order_history_no_update_delete
+                    ON service_order_history;
+                DROP TRIGGER IF EXISTS trg_service_order_history_no_truncate
+                    ON service_order_history;
+
+                DROP TRIGGER IF EXISTS trg_service_order_event_no_update_delete
+                    ON service_order_event;
+                DROP TRIGGER IF EXISTS trg_service_order_event_no_truncate
+                    ON service_order_event;
+
+                DROP TRIGGER IF EXISTS trg_deposit_application_no_update_delete
+                    ON deposit_application;
+                DROP TRIGGER IF EXISTS trg_deposit_application_no_truncate
+                    ON deposit_application;
+
+                DROP TRIGGER IF EXISTS trg_service_order_transfer_event_no_update_delete
+                    ON service_order_transfer_event;
+                DROP TRIGGER IF EXISTS trg_service_order_transfer_event_no_truncate
+                    ON service_order_transfer_event;
+
+                DROP TRIGGER IF EXISTS trg_service_order_transfer_financial_event_no_update_delete
+                    ON service_order_transfer_financial_event;
+                DROP TRIGGER IF EXISTS trg_service_order_transfer_financial_event_no_truncate
+                    ON service_order_transfer_financial_event;
+
+                DROP FUNCTION IF EXISTS prevent_append_only_mutation();
+                """);
+
             migrationBuilder.DropTable(
                 name: "service_order_history");
 
