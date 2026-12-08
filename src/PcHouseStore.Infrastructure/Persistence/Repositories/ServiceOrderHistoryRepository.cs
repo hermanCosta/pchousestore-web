@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
+using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 
@@ -11,9 +12,98 @@ namespace PcHouseStore.Infrastructure.Persistence.Repositories;
 
 public sealed class ServiceOrderHistoryRepository(
     PcHouseStoreDbContext dbContext,
-    ServiceOrderHistoryCursor cursorProtector)
+    ServiceOrderHistoryCursor cursorProtector) : IServiceOrderHistoryRepository
 {
     private const int PageSize = 50;
+
+    async Task<ServiceOrderHistoryReadPage> IServiceOrderHistoryRepository.GetPageAsync(
+        long serviceOrderId,
+        long companyId,
+        ServiceOrderHistoryFilter? filters,
+        string? cursor,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var page = await GetPageAsync(
+                serviceOrderId,
+                companyId,
+                filters is null
+                    ? null
+                    : new ServiceOrderHistoryQueryFilter(
+                        filters.EntryTypes,
+                        filters.EmployeeId,
+                        filters.ShopId,
+                        filters.FromDate,
+                        filters.ToDate),
+                cursor,
+                cancellationToken);
+            return new ServiceOrderHistoryReadPage(page.Items.Select(ToApplicationEntry).ToArray(), page.NextCursor);
+        }
+        catch (PcHouseStore.Infrastructure.Persistence.Queries.InvalidServiceOrderHistoryCursorException)
+        {
+            throw new PcHouseStore.Application.ServiceOrders.History.InvalidServiceOrderHistoryCursorException();
+        }
+    }
+
+    public Task<bool> IsOrderInActiveShopAsync(
+        long serviceOrderId,
+        long companyId,
+        long shopId,
+        CancellationToken cancellationToken = default) =>
+        dbContext.ServiceOrders.AsNoTracking().AnyAsync(order =>
+            order.Id == serviceOrderId && order.CompanyId == companyId && order.ShopId == shopId,
+            cancellationToken);
+
+    public void StageAppend(ServiceOrderHistoryAppendData entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        var record = new ServiceOrderHistoryRecord
+        {
+            CompanyId = entry.CompanyId,
+            ServiceOrderId = entry.ServiceOrderId,
+            ShopId = entry.ShopId,
+            EmployeeId = entry.EmployeeId,
+            EmployeeNameSnapshot = entry.EmployeeNameSnapshot,
+            EntryType = entry.EntryType,
+            Description = entry.Description,
+            CreatedAt = DateTime.SpecifyKind(entry.CreatedAtUtc, DateTimeKind.Utc),
+            CorrectsHistoryEntryId = entry.CorrectsHistoryEntryId
+        };
+
+        if (entry.Source is { } source)
+        {
+            switch (source.Type)
+            {
+                case ServiceOrderHistorySourceType.ServiceOrderEvent:
+                    record.ServiceOrderEventId = source.Id;
+                    break;
+                case ServiceOrderHistorySourceType.PaymentTransaction:
+                    record.PaymentTransactionId = source.Id;
+                    break;
+                case ServiceOrderHistorySourceType.DepositApplication:
+                    record.DepositApplicationId = source.Id;
+                    break;
+                case ServiceOrderHistorySourceType.ServiceOrderTransferEvent:
+                    record.ServiceOrderTransferEventId = source.Id;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(entry), "Unsupported History source type.");
+            }
+        }
+
+        dbContext.ServiceOrderHistory.Add(record);
+    }
+
+    private static ServiceOrderHistoryReadEntry ToApplicationEntry(ServiceOrderHistoryEntry entry) => new(
+        entry.Id,
+        entry.EntryType,
+        entry.Description,
+        entry.EmployeeName,
+        entry.ShopName,
+        entry.CreatedAtUtc,
+        entry.IsContextOnly,
+        entry.Corrections.Select(ToApplicationEntry).ToArray());
 
     public async Task<ServiceOrderHistoryPage> GetPageAsync(
         long serviceOrderId,

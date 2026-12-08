@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
@@ -24,6 +25,8 @@ public static class DependencyInjection
         services.AddSingleton(provider => new ServiceOrderHistoryCursor(
             provider.GetRequiredService<IDataProtectionProvider>()));
         services.AddScoped<ServiceOrderHistoryRepository>();
+        services.AddScoped<IServiceOrderHistoryRepository>(provider =>
+            provider.GetRequiredService<ServiceOrderHistoryRepository>());
         return services;
     }
 }
