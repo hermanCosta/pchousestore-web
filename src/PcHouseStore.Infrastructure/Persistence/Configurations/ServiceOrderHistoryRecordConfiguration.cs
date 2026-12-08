@@ -132,6 +132,11 @@ public sealed class ServiceOrderHistoryRecordConfiguration : IEntityTypeConfigur
             .HasFilter("service_order_event_id IS NOT NULL")
             .HasDatabaseName("uq_service_order_history_event_source");
 
+        builder.HasIndex(x => new { x.PaymentTransactionId, x.ServiceOrderId, x.ShopId, x.CompanyId })
+            .IsUnique()
+            .HasFilter("payment_transaction_id IS NOT NULL")
+            .HasDatabaseName("uq_service_order_history_payment_transaction_source");
+
         builder.HasIndex(x => new { x.DepositApplicationId, x.ServiceOrderId, x.CompanyId, x.ShopId })
             .IsUnique()
             .HasFilter("deposit_application_id IS NOT NULL")

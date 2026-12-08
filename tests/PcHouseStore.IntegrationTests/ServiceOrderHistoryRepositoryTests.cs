@@ -1,0 +1,366 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Entities;
+using PcHouseStore.Infrastructure.Persistence.Queries;
+using PcHouseStore.Infrastructure.Persistence.Repositories;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class ServiceOrderHistoryRepositoryTests
+{
+    [Fact]
+    public async Task RepositoryRejectsMalformedCursorAndInvalidFiltersBeforeDatabaseAccess()
+    {
+        var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+            .UseNpgsql("Host=127.0.0.1;Port=1;Database=not_used;Username=test;Password=test;Timeout=1")
+            .Options;
+        await using var context = new PcHouseStoreDbContext(options);
+        var repository = new ServiceOrderHistoryRepository(
+            context,
+            new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+
+        await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
+            repository.GetPageAsync(1, 1, cursor: "tampered-cursor"));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            repository.GetPageAsync(1, 1, new ServiceOrderHistoryQueryFilter(
+                FromDate: new DateOnly(2026, 3, 30),
+                ToDate: new DateOnly(2026, 3, 29))));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            repository.GetPageAsync(1, 1, new ServiceOrderHistoryQueryFilter(EmployeeId: 0)));
+    }
+
+    [PostgreSqlFact]
+    public async Task HistoryRepository_PaginatesFiltersPreservesCorrectionContextAndBindsCursor()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING");
+        Assert.False(string.IsNullOrWhiteSpace(baseConnectionString));
+        var schema = $"pc_house_store_history_query_{Guid.NewGuid():N}";
+
+        await using (var adminConnection = new NpgsqlConnection(baseConnectionString))
+        {
+            await adminConnection.OpenAsync();
+            await using var createSchema = adminConnection.CreateCommand();
+            createSchema.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await createSchema.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var scopedConnection = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(scopedConnection)
+                .Options;
+
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var fixture = await SeedAsync(context);
+            var repository = new ServiceOrderHistoryRepository(
+                context,
+                new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+
+            var firstPage = await repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId);
+            Assert.Equal(50, firstPage.Items.Count);
+            Assert.NotNull(firstPage.NextCursor);
+            Assert.Equal(fixture.RootIds.Take(50), firstPage.Items.Select(entry => entry.Id));
+            Assert.True(CountEntries(firstPage.Items) > 50);
+
+            var nextPage = await repository.GetPageAsync(
+                fixture.ServiceOrderId,
+                fixture.CompanyId,
+                cursor: firstPage.NextCursor);
+            Assert.Equal(fixture.RootIds[50], nextPage.Items[0].Id);
+            Assert.Equal(4, nextPage.Items.Count);
+
+            var filtered = await repository.GetPageAsync(
+                fixture.ServiceOrderId,
+                fixture.CompanyId,
+                new ServiceOrderHistoryQueryFilter(EntryTypes: [" target ", "CORRECTION_MATCH"]));
+            Assert.Equal(fixture.RootIds.Take(2), filtered.Items.Select(entry => entry.Id));
+            Assert.True(filtered.Items[0].IsContextOnly);
+            var matchedCorrection = Assert.Single(filtered.Items[0].Corrections, correction =>
+                correction.EntryType == "CORRECTION_MATCH");
+            Assert.False(matchedCorrection.IsContextOnly);
+            Assert.True(Assert.Single(matchedCorrection.Corrections).IsContextOnly);
+            Assert.Contains(filtered.Items[0].Corrections, correction => correction.IsContextOnly);
+            Assert.False(filtered.Items[1].IsContextOnly);
+            Assert.True(Assert.Single(filtered.Items[1].Corrections).IsContextOnly);
+
+            var employeeFiltered = await repository.GetPageAsync(
+                fixture.ServiceOrderId,
+                fixture.CompanyId,
+                new ServiceOrderHistoryQueryFilter(EmployeeId: fixture.SecondEmployeeId));
+            Assert.Equal(fixture.RootIds[0], Assert.Single(employeeFiltered.Items).Id);
+
+            var shopFiltered = await repository.GetPageAsync(
+                fixture.ServiceOrderId,
+                fixture.CompanyId,
+                new ServiceOrderHistoryQueryFilter(ShopId: fixture.SecondShopId));
+            Assert.Equal("Los Angeles Shop", Assert.Single(shopFiltered.Items).ShopName);
+
+            var combinedFiltered = await repository.GetPageAsync(
+                fixture.ServiceOrderId,
+                fixture.CompanyId,
+                new ServiceOrderHistoryQueryFilter(
+                    EntryTypes: ["CORRECTION_MATCH"],
+                    EmployeeId: fixture.SecondEmployeeId));
+            Assert.Equal(fixture.RootIds[0], Assert.Single(combinedFiltered.Items).Id);
+
+            var dateFiltered = await repository.GetPageAsync(
+                fixture.ServiceOrderId,
+                fixture.CompanyId,
+                new ServiceOrderHistoryQueryFilter(
+                    FromDate: new DateOnly(2026, 3, 29),
+                    ToDate: new DateOnly(2026, 3, 29)));
+            Assert.Equal(fixture.DateBoundaryRootIds, dateFiltered.Items.Select(entry => entry.Id));
+
+            await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
+                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId,
+                    cursor: (firstPage.NextCursor![0] == 'A' ? "B" : "A") + firstPage.NextCursor[1..]));
+            await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
+                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId,
+                    new ServiceOrderHistoryQueryFilter(EmployeeId: fixture.SecondEmployeeId), firstPage.NextCursor));
+            await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
+                repository.GetPageAsync(fixture.ServiceOrderId + 1, fixture.CompanyId, cursor: firstPage.NextCursor));
+            await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
+                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId + 1, cursor: firstPage.NextCursor));
+        }
+        finally
+        {
+            await using var cleanupConnection = new NpgsqlConnection(baseConnectionString);
+            await cleanupConnection.OpenAsync();
+            await using var dropSchema = cleanupConnection.CreateCommand();
+            dropSchema.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await dropSchema.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task<RepositoryFixture> SeedAsync(PcHouseStoreDbContext context)
+    {
+        var company = new CompanyRecord
+        {
+            Name = "History Query Test Company",
+            Address = "Test address",
+            ContactOne = "Test contact",
+            IsActive = true
+        };
+        context.Companies.Add(company);
+        await context.SaveChangesAsync();
+
+        var primaryShop = new ShopRecord
+        {
+            CompanyId = company.Id,
+            Code = "HISTORY-ONE",
+            Name = "Dublin Shop",
+            TimeZone = "Europe/Dublin",
+            IsActive = true
+        };
+        var secondaryShop = new ShopRecord
+        {
+            CompanyId = company.Id,
+            Code = "HISTORY-TWO",
+            Name = "Los Angeles Shop",
+            TimeZone = "America/Los_Angeles",
+            IsActive = true
+        };
+        context.Shops.AddRange(primaryShop, secondaryShop);
+
+        var person = new PersonRecord
+        {
+            CompanyId = company.Id,
+            FirstName = "Test",
+            LastName = "Customer",
+            ContactNo = "+353000000000"
+        };
+        context.People.Add(person);
+        var employee = new EmployeeRecord
+        {
+            CompanyId = company.Id,
+            EmployeeCode = "history-query-one",
+            PasswordHash = "not-used-in-tests",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        var secondEmployee = new EmployeeRecord
+        {
+            CompanyId = company.Id,
+            EmployeeCode = "history-query-two",
+            PasswordHash = "not-used-in-tests",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        context.Employees.AddRange(employee, secondEmployee);
+        await context.SaveChangesAsync();
+
+        var customer = new CustomerRecord
+        {
+            CompanyId = company.Id,
+            PersonId = person.Id,
+            PhoneE164 = "+35312345678",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        var device = new DeviceRecord
+        {
+            CompanyId = company.Id,
+            Brand = "Test",
+            Model = "Device",
+            SerialNumber = "history-query-device",
+            IsActive = true
+        };
+        context.Customers.Add(customer);
+        context.Devices.Add(device);
+        await context.SaveChangesAsync();
+
+        var serviceOrder = new ServiceOrderRecord
+        {
+            CompanyId = company.Id,
+            OriginShopId = primaryShop.Id,
+            ShopId = primaryShop.Id,
+            DisplayNumber = 1,
+            CustomerId = customer.Id,
+            DeviceId = device.Id,
+            CreatedByEmployeeId = employee.Id,
+            CreatedAt = DateTime.UtcNow,
+            Status = "CREATED",
+            CurrencyCode = "EUR"
+        };
+        context.ServiceOrders.Add(serviceOrder);
+        await context.SaveChangesAsync();
+
+        var baseCreatedAt = new DateTime(2025, 1, 1, 12, 0, 0, DateTimeKind.Utc);
+        var roots = Enumerable.Range(1, 51)
+            .Select(index => new ServiceOrderHistoryRecord
+            {
+                CompanyId = company.Id,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = primaryShop.Id,
+                EmployeeId = employee.Id,
+                EmployeeNameSnapshot = "First Employee",
+                EntryType = index == 2 ? "TARGET" : "ROOT",
+                Description = $"Root {index}",
+                CreatedAt = baseCreatedAt
+            })
+            .ToList();
+        context.ServiceOrderHistory.AddRange(roots);
+        await context.SaveChangesAsync();
+
+        var firstCorrection = new ServiceOrderHistoryRecord
+        {
+            CompanyId = company.Id,
+            ServiceOrderId = serviceOrder.Id,
+            ShopId = primaryShop.Id,
+            EmployeeId = secondEmployee.Id,
+            EmployeeNameSnapshot = "Second Employee",
+            EntryType = "CORRECTION_MATCH",
+            Description = "Correction of first root",
+            CorrectsHistoryEntryId = roots[0].Id,
+            CreatedAt = baseCreatedAt.AddMinutes(1)
+        };
+        context.ServiceOrderHistory.Add(firstCorrection);
+        await context.SaveChangesAsync();
+        context.ServiceOrderHistory.AddRange(
+            new ServiceOrderHistoryRecord
+            {
+                CompanyId = company.Id,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = primaryShop.Id,
+                EmployeeId = employee.Id,
+                EmployeeNameSnapshot = "First Employee",
+                EntryType = "CORRECTION_OTHER",
+                Description = "Another correction of the first root",
+                CorrectsHistoryEntryId = roots[0].Id,
+                CreatedAt = baseCreatedAt.AddMinutes(1).AddSeconds(30)
+            },
+            new ServiceOrderHistoryRecord
+            {
+                CompanyId = company.Id,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = primaryShop.Id,
+                EmployeeId = employee.Id,
+                EmployeeNameSnapshot = "First Employee",
+                EntryType = "FOLLOW_UP",
+                Description = "Correction of correction",
+                CorrectsHistoryEntryId = firstCorrection.Id,
+                CreatedAt = baseCreatedAt.AddMinutes(2)
+            },
+            new ServiceOrderHistoryRecord
+            {
+                CompanyId = company.Id,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = primaryShop.Id,
+                EmployeeId = employee.Id,
+                EmployeeNameSnapshot = "First Employee",
+                EntryType = "TARGET_CHILD",
+                Description = "Correction of matching root",
+                CorrectsHistoryEntryId = roots[1].Id,
+                CreatedAt = baseCreatedAt.AddMinutes(3)
+            },
+            new ServiceOrderHistoryRecord
+            {
+                CompanyId = company.Id,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = primaryShop.Id,
+                EmployeeId = employee.Id,
+                EmployeeNameSnapshot = "First Employee",
+                EntryType = "DATE_BOUNDARY",
+                Description = "Dublin local March 29",
+                CreatedAt = new DateTime(2026, 3, 29, 0, 30, 0, DateTimeKind.Utc)
+            },
+            new ServiceOrderHistoryRecord
+            {
+                CompanyId = company.Id,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = primaryShop.Id,
+                EmployeeId = employee.Id,
+                EmployeeNameSnapshot = "First Employee",
+                EntryType = "DATE_BOUNDARY",
+                Description = "Dublin local March 30",
+                CreatedAt = new DateTime(2026, 3, 29, 23, 30, 0, DateTimeKind.Utc)
+            },
+            new ServiceOrderHistoryRecord
+            {
+                CompanyId = company.Id,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = secondaryShop.Id,
+                EmployeeId = employee.Id,
+                EmployeeNameSnapshot = "First Employee",
+                EntryType = "DATE_BOUNDARY",
+                Description = "Los Angeles local March 29",
+                CreatedAt = new DateTime(2026, 3, 29, 7, 30, 0, DateTimeKind.Utc)
+            });
+        await context.SaveChangesAsync();
+
+        var boundaryRoots = await context.ServiceOrderHistory.AsNoTracking()
+            .Where(entry => entry.ServiceOrderId == serviceOrder.Id && entry.EntryType == "DATE_BOUNDARY")
+            .OrderBy(entry => entry.Id)
+            .Select(entry => new { entry.Id, entry.Description })
+            .ToListAsync();
+
+        return new RepositoryFixture(
+            company.Id,
+            serviceOrder.Id,
+            secondEmployee.Id,
+            secondaryShop.Id,
+            roots.Select(root => root.Id).ToArray(),
+            boundaryRoots.Where(root => root.Description != "Dublin local March 30").Select(root => root.Id).ToArray());
+    }
+
+    private static int CountEntries(IEnumerable<ServiceOrderHistoryEntry> roots) =>
+        roots.Sum(entry => 1 + CountEntries(entry.Corrections));
+
+    private sealed record RepositoryFixture(
+        long CompanyId,
+        long ServiceOrderId,
+        long SecondEmployeeId,
+        long SecondShopId,
+        long[] RootIds,
+        long[] DateBoundaryRootIds);
+}

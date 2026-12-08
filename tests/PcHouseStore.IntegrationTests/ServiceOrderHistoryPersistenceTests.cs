@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
@@ -20,6 +22,16 @@ public sealed class ServiceOrderHistoryPersistenceTests
         Assert.Equal("service_order_history", entity!.GetTableName());
         Assert.Equal("jsonb", entity.FindProperty(nameof(ServiceOrderHistoryRecord.MetadataJson))!.GetColumnType());
         Assert.Equal("timestamp with time zone", entity.FindProperty(nameof(ServiceOrderHistoryRecord.CreatedAt))!.GetColumnType());
+        var designTimeEntity = context.GetService<IDesignTimeModel>().Model
+            .FindEntityType(typeof(ServiceOrderHistoryRecord));
+        Assert.NotNull(designTimeEntity);
+        var checkConstraints = designTimeEntity!.GetCheckConstraints();
+        Assert.Contains(checkConstraints, constraint =>
+            constraint.Name == "ck_service_order_history_single_source" &&
+            constraint.Sql.Contains("num_nonnulls", StringComparison.Ordinal));
+        Assert.Contains(checkConstraints, constraint =>
+            constraint.Name == "ck_service_order_history_not_self_correction" &&
+            constraint.Sql.Contains("IS DISTINCT FROM id", StringComparison.Ordinal));
 
         var alternateKey = Assert.Single(entity.GetKeys(), key =>
             key.Properties.Select(property => property.Name).SequenceEqual(
@@ -142,6 +154,18 @@ public sealed class ServiceOrderHistoryPersistenceTests
         Assert.Contains(entity.GetIndexes(), index =>
             index.Properties.Select(property => property.Name).SequenceEqual(
             [
+                nameof(ServiceOrderHistoryRecord.PaymentTransactionId),
+                nameof(ServiceOrderHistoryRecord.ServiceOrderId),
+                nameof(ServiceOrderHistoryRecord.ShopId),
+                nameof(ServiceOrderHistoryRecord.CompanyId)
+            ]) &&
+            index.IsUnique &&
+            index.GetFilter() == "payment_transaction_id IS NOT NULL" &&
+            index.GetDatabaseName() == "uq_service_order_history_payment_transaction_source");
+
+        Assert.Contains(entity.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual(
+            [
                 nameof(ServiceOrderHistoryRecord.DepositApplicationId),
                 nameof(ServiceOrderHistoryRecord.ServiceOrderId),
                 nameof(ServiceOrderHistoryRecord.CompanyId),
@@ -161,7 +185,16 @@ public sealed class ServiceOrderHistoryPersistenceTests
             index.IsUnique &&
             index.GetFilter() == "service_order_transfer_event_id IS NOT NULL");
 
-        Assert.Equal(3, entity.GetIndexes().Count(index => index.IsUnique));
+        Assert.Equal(4, entity.GetIndexes().Count(index => index.IsUnique));
+
+        var correctionIndex = Assert.Single(entity.GetIndexes(), index =>
+            index.Properties.Select(property => property.Name).SequenceEqual(
+            [
+                nameof(ServiceOrderHistoryRecord.CorrectsHistoryEntryId),
+                nameof(ServiceOrderHistoryRecord.CreatedAt),
+                nameof(ServiceOrderHistoryRecord.Id)
+            ]));
+        Assert.False(correctionIndex.IsUnique);
     }
 
     [Fact]

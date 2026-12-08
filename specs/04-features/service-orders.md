@@ -1,6 +1,6 @@
 # SO-01 — Service Orders
 
-**Status:** PRODUCT DECISIONS COMPLETE — TECHNICAL RECONCILIATION IN PROGRESS (2026-11-21). No implementation is authorized. Pickup HTTP behavior, idempotency/concurrency persistence and regression coverage are specified. Current domain/database models reflect the `EMPLOYEE` / `MANAGER` / `ADMIN` profiles and direct per-operation employee credential validation; older ADRs and authentication-persistence material are explicitly marked as historical or superseded. Remaining implementation and database-migration work is not authorized by this SPEC status.  
+**Status:** PRODUCT DECISIONS COMPLETE — TECHNICAL RECONCILIATION IN PROGRESS (2026-11-21). Implementation authorization granted by the Product Owner in this conversation (2026-12-07); implementation remains subject to reconciliation against this SPEC and applicable approved contracts. Pickup HTTP behavior, idempotency/concurrency persistence and regression coverage are specified. Current domain/database models reflect the `EMPLOYEE` / `MANAGER` / `ADMIN` profiles and direct per-operation employee credential validation; older ADRs and authentication-persistence material are explicitly marked as historical or superseded.
 **Type:** Shop-scoped operational workflow.  
 **Depends on:** AUTH-01/AUTH-02, CAT-01, DATA-02, [Employee Management](employee-management.md), stock and financial policies.  
 **Related work:** Stock and Refurbishment (inventory and explicit reservations), FIN-01 (payments/deposits/refunds), SO-XFER-SPEC (cross-Shop transfer), REP-01 (documents and receipts).
@@ -962,7 +962,7 @@ The list/search, create, edit, status, notes, part-requirement, resume, payment,
 ## 14. Approval
 
 - Product approval: COMPLETE — all product-owner questions recorded in this SPEC are resolved.
-- Technical approval: PENDING — shared architecture and database model already define `ServiceOrderHistory` as the sole user-visible timeline and `ServiceOrderEvent` as internal audit evidence. Remaining reconciliation includes complete DTO/error contracts, command transactions, persistence constraints, regression coverage and consistency cleanup throughout this SPEC.
+- Technical reconciliation: IN PROGRESS — implementation authorization was granted by the Product Owner in this conversation (2026-12-07). Shared architecture and database model define `ServiceOrderHistory` as the sole user-visible timeline and `ServiceOrderEvent` as internal audit evidence. Remaining reconciliation includes complete DTO/error contracts, command transactions, persistence constraints, regression coverage and consistency cleanup throughout this SPEC.
 - Implementation authorization: NOT GRANTED — implementation remains blocked until technical approval and required legacy/architecture reconciliation are complete.
 
 

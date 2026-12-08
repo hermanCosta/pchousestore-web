@@ -103,9 +103,22 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 """);
 
             Assert.Contains(indexes, value => value.StartsWith("uq_service_order_history_event_source|", StringComparison.Ordinal));
+            Assert.Contains(indexes, value => value.StartsWith("uq_service_order_history_payment_transaction_source|", StringComparison.Ordinal));
             Assert.Contains(indexes, value => value.StartsWith("uq_service_order_history_deposit_application_source|", StringComparison.Ordinal));
             Assert.Contains(indexes, value => value.StartsWith("uq_service_order_history_transfer_event_source|", StringComparison.Ordinal));
             Assert.Contains(indexes, value => value.StartsWith("uq_transfer_event_received_per_transfer|", StringComparison.Ordinal));
+
+            var correctionForeignKey = await ReadCatalogAsync(
+                context,
+                """
+                SELECT conname || '|' || condeferrable::text
+                FROM pg_constraint
+                WHERE conrelid = 'service_order_history'::regclass
+                  AND contype = 'f'
+                  AND confrelid = 'service_order_history'::regclass
+                """);
+            Assert.Single(correctionForeignKey);
+            Assert.EndsWith("|false", correctionForeignKey[0], StringComparison.Ordinal);
 
             await AssertCheckViolationAsync(
                 context,
@@ -119,6 +132,17 @@ public sealed class PostgreSqlPersistenceConstraintTests
                      10, 20, now())
                 """,
                 "ck_service_order_history_single_source");
+
+            await AssertCheckViolationAsync(
+                context,
+                """
+                INSERT INTO service_order_history
+                    (id, company_id, service_order_id, shop_id, employee_id,
+                     employee_name_snapshot, entry_type, description,
+                     corrects_history_entry_id, created_at)
+                VALUES (4, 1, 1, 1, 1, 'Employee', 'CORRECTION', 'Self correction', 4, now())
+                """,
+                "ck_service_order_history_not_self_correction");
 
             await AssertCheckViolationAsync(
                 context,

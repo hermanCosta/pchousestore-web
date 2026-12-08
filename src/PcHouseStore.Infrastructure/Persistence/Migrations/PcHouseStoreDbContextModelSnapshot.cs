@@ -1207,6 +1207,11 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("uq_service_order_history_deposit_application_source")
                         .HasFilter("deposit_application_id IS NOT NULL");
 
+                    b.HasIndex("PaymentTransactionId", "ServiceOrderId", "ShopId", "CompanyId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_service_order_history_payment_transaction_source")
+                        .HasFilter("payment_transaction_id IS NOT NULL");
+
                     b.HasIndex("ServiceOrderEventId", "ServiceOrderId", "CompanyId", "ShopId")
                         .IsUnique()
                         .HasDatabaseName("uq_service_order_history_event_source")

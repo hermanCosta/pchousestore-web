@@ -8,6 +8,9 @@
     <Compile Include="Persistence/Configurations/ServiceOrderConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderItemConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderHistoryRecordConfiguration.cs" />
+    <Compile Include="Persistence/Queries/ServiceOrderHistoryCursor.cs" />
+    <Compile Include="Persistence/Queries/ServiceOrderHistoryQueryModels.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderHistoryRepository.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderEventRecordConfiguration.cs" />
     <Compile Include="Persistence/Configurations/ServiceDepositConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderTransferRecordConfiguration.cs" />
@@ -42,11 +45,14 @@
     <Compile Include="Persistence/PcHouseStoreDesignTimeDbContextFactory.cs" />
     <Compile Include="Persistence/Migrations/20261203021153_AddServiceOrderHistoryPersistence.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261203021153_AddServiceOrderHistoryPersistence.cs" />
+    <Compile Include="Persistence/Migrations/20261208015751_AddServiceOrderHistoryPaymentSourceIndex.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261208015751_AddServiceOrderHistoryPaymentSourceIndex.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\PcHouseStore.Application\PcHouseStore.Application.csproj" />
     <ProjectReference Include="..\PcHouseStore.Domain\PcHouseStore.Domain.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
   <ItemGroup>
