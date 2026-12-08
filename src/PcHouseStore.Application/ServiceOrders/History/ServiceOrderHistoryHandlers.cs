@@ -98,6 +98,7 @@ public sealed class ServiceOrderHistoryQueryHandler(
         entry.EmployeeName,
         entry.ShopName,
         entry.CreatedAtUtc,
+        entry.IsContextOnly,
         entry.Corrections.Select(ToDto).ToArray());
 }
 

@@ -21,6 +21,7 @@ public sealed record ServiceOrderHistoryEntryDto(
     string EmployeeName,
     string ShopName,
     DateTime CreatedAtUtc,
+    bool IsContextOnly,
     IReadOnlyList<ServiceOrderHistoryEntryDto> Corrections);
 
 public sealed record ServiceOrderHistoryPageDto(

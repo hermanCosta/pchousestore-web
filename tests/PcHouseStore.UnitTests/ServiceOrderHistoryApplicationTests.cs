@@ -37,14 +37,25 @@ public sealed class ServiceOrderHistoryApplicationTests
     }
 
     [Fact]
-    public async Task QueryHandlerUsesServerCompanyAndReturnsOnlyPublicProjection()
+    public async Task QueryHandlerPreservesContextMarkersAndUsesServerCompany()
     {
         var repository = new FakeHistoryRepository
         {
             Page = new ServiceOrderHistoryReadPage(
-                [new ServiceOrderHistoryReadEntry(
-                    6, "MANUAL_NOTE", "text", "Employee", "Shop", DateTime.SpecifyKind(new DateTime(2026, 12, 8), DateTimeKind.Utc),
-                    true, [])],
+                [
+                    new ServiceOrderHistoryReadEntry(
+                        6, "MANUAL_NOTE", "text", "Employee", "Shop", DateTime.SpecifyKind(new DateTime(2026, 12, 8), DateTimeKind.Utc),
+                        true,
+                        [new ServiceOrderHistoryReadEntry(
+                            7, "CORRECTION", "reply", "Employee", "Shop", DateTime.SpecifyKind(new DateTime(2026, 12, 9), DateTimeKind.Utc),
+                            false, [])]),
+                    new ServiceOrderHistoryReadEntry(
+                        8, "TARGET", "root match", "Employee", "Shop", DateTime.SpecifyKind(new DateTime(2026, 12, 10), DateTimeKind.Utc),
+                        false,
+                        [new ServiceOrderHistoryReadEntry(
+                            9, "CORRECTION", "descendant", "Employee", "Shop", DateTime.SpecifyKind(new DateTime(2026, 12, 11), DateTimeKind.Utc),
+                            true, [])])
+                ],
                 "opaque")
         };
         var handler = new ServiceOrderHistoryQueryHandler(repository, new FakeShopSession(42, 3), new ServiceOrderHistoryQueryValidator());
@@ -53,8 +64,17 @@ public sealed class ServiceOrderHistoryApplicationTests
 
         Assert.Equal(42, repository.LastCompanyId);
         Assert.Equal("opaque", result.NextCursor);
-        Assert.Equal("Employee", Assert.Single(result.Items).EmployeeName);
-        Assert.DoesNotContain(typeof(ServiceOrderHistoryEntryDto).GetProperties(), property => property.Name is "IsContextOnly" or "MetadataJson");
+        Assert.Equal(2, result.Items.Count);
+        var contextualParent = result.Items[0];
+        Assert.Equal("Employee", contextualParent.EmployeeName);
+        Assert.True(contextualParent.IsContextOnly);
+        var matchingCorrection = Assert.Single(contextualParent.Corrections);
+        Assert.False(matchingCorrection.IsContextOnly);
+        var directRoot = result.Items[1];
+        Assert.False(directRoot.IsContextOnly);
+        Assert.True(Assert.Single(directRoot.Corrections).IsContextOnly);
+        Assert.Contains(typeof(ServiceOrderHistoryEntryDto).GetProperties(), property => property.Name == "IsContextOnly");
+        Assert.DoesNotContain(typeof(ServiceOrderHistoryEntryDto).GetProperties(), property => property.Name == "MetadataJson");
     }
 
     [Fact]
@@ -103,6 +123,22 @@ public sealed class ServiceOrderHistoryApplicationTests
         Assert.Null(repository.Staged);
     }
 
+    [Fact]
+    public async Task AppendHandlerRejectsInvalidEmployeeCredentialsBeforeStaging()
+    {
+        var repository = new FakeHistoryRepository { OrderIsInActiveShop = true };
+        var handler = new ServiceOrderHistoryCommandHandler(
+            repository,
+            new FakeShopSession(42, 3),
+            new RejectingEmployeeValidator(),
+            new ServiceOrderHistoryAppendValidator(),
+            new FixedTimeProvider(DateTimeOffset.UtcNow));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.HandleAsync(
+            new AppendServiceOrderHistoryEntryCommand(77, "MANUAL_NOTE", "note", new EmployeeCredentialChallenge("operator", "wrong"))));
+        Assert.Null(repository.Staged);
+    }
+
     private sealed class FakeHistoryRepository : IServiceOrderHistoryRepository
     {
         public ServiceOrderHistoryReadPage Page { get; init; } = new([], null);
@@ -139,6 +175,12 @@ public sealed class ServiceOrderHistoryApplicationTests
             Operation = operation;
             return Task.FromResult(new ValidatedEmployee(8, "Employee Snapshot", "EMPLOYEE"));
         }
+    }
+
+    private sealed class RejectingEmployeeValidator : IEmployeeCredentialChallengeValidator
+    {
+        public Task<ValidatedEmployee> ValidateAsync(EmployeeCredentialChallenge challenge, long companyId, EmployeeProtectedOperation operation, CancellationToken cancellationToken = default) =>
+            throw new UnauthorizedAccessException("Invalid employee credentials.");
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset value) : TimeProvider
