@@ -21,19 +21,68 @@ public sealed class ServiceOrderHistoryApplicationTests
     }
 
     [Fact]
-    public void AppendValidatorRequiresManualTextAndLimitsItsLength()
+    public void NoteValidatorRequiresTextAndEnforcesTheDocumentedLimit()
     {
-        var validator = new ServiceOrderHistoryAppendValidator();
+        var validator = new ServiceOrderHistoryNoteValidator();
         var credentials = new EmployeeCredentialChallenge("operator", "secret");
 
-        var blankNote = validator.Validate(new AppendServiceOrderHistoryEntryCommand(10, "MANUAL_NOTE", "  ", credentials));
-        var longCorrection = validator.Validate(new AppendServiceOrderHistoryEntryCommand(
-            10, "CORRECTION", new string('x', 1001), credentials, CorrectsHistoryEntryId: 4));
+        var blankNote = validator.Validate(new AddServiceOrderHistoryNoteCommand(10, "  ", credentials));
+        var longNote = validator.Validate(new AddServiceOrderHistoryNoteCommand(10, new string('x', 1001), credentials));
 
-        Assert.Contains(blankNote, error => error.Field == nameof(AppendServiceOrderHistoryEntryCommand.Description));
-        Assert.Contains(longCorrection, error => error.Field == nameof(AppendServiceOrderHistoryEntryCommand.Description));
-        Assert.DoesNotContain(validator.Validate(new AppendServiceOrderHistoryEntryCommand(
-            10, "MANUAL_NOTE", "  note  ", credentials)), error => error.Field == nameof(AppendServiceOrderHistoryEntryCommand.Description));
+        Assert.Contains(blankNote, error => error.Field == nameof(AddServiceOrderHistoryNoteCommand.Description));
+        Assert.Contains(longNote, error => error.Field == nameof(AddServiceOrderHistoryNoteCommand.Description));
+        Assert.DoesNotContain(validator.Validate(new AddServiceOrderHistoryNoteCommand(
+            10, "  note  ", credentials)), error => error.Field == nameof(AddServiceOrderHistoryNoteCommand.Description));
+    }
+
+    [Theory]
+    [InlineData("EMPLOYEE", true)] // Current profile corresponding to the retired Technician label.
+    [InlineData("MANAGER", true)]
+    [InlineData("ADMIN", true)]
+    [InlineData("TECHNICIAN", false)]
+    [InlineData("UNKNOWN", false)]
+    public void HistoryNotePermissionUsesOnlyCurrentEmployeeProfiles(string profile, bool expected) =>
+        Assert.Equal(expected, ServiceOrderHistoryNotePermission.IsAllowedProfile(profile));
+
+    [Theory]
+    [InlineData("EMPLOYEE")]
+    [InlineData("MANAGER")]
+    [InlineData("ADMIN")]
+    public async Task AuthorizedProfileCanStageANote(string profile)
+    {
+        var repository = new FakeHistoryRepository { OrderIsInActiveShop = true };
+        var employeeValidator = new FakeEmployeeValidator(profile);
+        var handler = new ServiceOrderHistoryNoteCommandHandler(
+            repository,
+            new FakeShopSession(42, 3),
+            employeeValidator,
+            new ServiceOrderHistoryNoteValidator(),
+            new FixedTimeProvider(DateTimeOffset.UtcNow));
+
+        await handler.HandleAsync(new AddServiceOrderHistoryNoteCommand(
+            77, "Technician note", new EmployeeCredentialChallenge("operator", "secret")));
+
+        Assert.Equal(profile, employeeValidator.Profile);
+        Assert.Equal(8, repository.Staged!.EmployeeId);
+        Assert.Equal("MANUAL_NOTE", repository.Staged.EntryType);
+    }
+
+    [Fact]
+    public void ApplicationExposesNoCorrectionEditOrDeleteCommand()
+    {
+        Assert.DoesNotContain(typeof(AddServiceOrderHistoryNoteCommand).GetProperties(), property =>
+            property.Name.Contains("Correct", StringComparison.OrdinalIgnoreCase) ||
+            property.Name.Contains("EmployeeId", StringComparison.OrdinalIgnoreCase) ||
+            property.Name.Contains("CompanyId", StringComparison.OrdinalIgnoreCase) ||
+            property.Name.Contains("ShopId", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(typeof(IServiceOrderHistoryNoteCommandHandler).GetMethods(), method =>
+            method.Name.Contains("Correct", StringComparison.OrdinalIgnoreCase) ||
+            method.Name.Contains("Edit", StringComparison.OrdinalIgnoreCase) ||
+            method.Name.Contains("Delete", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(typeof(IServiceOrderHistoryRepository).GetMethods(), method =>
+            method.Name.Contains("Edit", StringComparison.OrdinalIgnoreCase) ||
+            method.Name.Contains("Delete", StringComparison.OrdinalIgnoreCase) ||
+            method.Name.Contains("Correct", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -83,27 +132,27 @@ public sealed class ServiceOrderHistoryApplicationTests
         var repository = new FakeHistoryRepository { OrderIsInActiveShop = true };
         var employeeValidator = new FakeEmployeeValidator();
         var now = new DateTimeOffset(2026, 12, 8, 12, 30, 0, TimeSpan.Zero);
-        var handler = new ServiceOrderHistoryCommandHandler(
+        var handler = new ServiceOrderHistoryNoteCommandHandler(
             repository,
             new FakeShopSession(42, 3),
             employeeValidator,
-            new ServiceOrderHistoryAppendValidator(),
+            new ServiceOrderHistoryNoteValidator(),
             new FixedTimeProvider(now));
 
-        await handler.HandleAsync(new AppendServiceOrderHistoryEntryCommand(
+        await handler.HandleAsync(new AddServiceOrderHistoryNoteCommand(
             77,
-            "MANUAL_NOTE",
             "  customer requested a call  ",
             new EmployeeCredentialChallenge("operator", "secret")));
 
         Assert.Equal(42, employeeValidator.CompanyId);
-        Assert.Equal(EmployeeProtectedOperation.ServiceOrderHistoryMutation, employeeValidator.Operation);
+        Assert.Equal(EmployeeProtectedOperation.ServiceOrderHistoryNote, employeeValidator.Operation);
         Assert.Equal(42, repository.Staged!.CompanyId);
         Assert.Equal(3, repository.Staged.ShopId);
         Assert.Equal(8, repository.Staged.EmployeeId);
         Assert.Equal("Employee Snapshot", repository.Staged.EmployeeNameSnapshot);
         Assert.Equal("customer requested a call", repository.Staged.Description);
         Assert.Equal(now.UtcDateTime, repository.Staged.CreatedAtUtc);
+        Assert.Equal("MANUAL_NOTE", repository.Staged.EntryType);
         Assert.Null(repository.Staged.Source);
     }
 
@@ -111,15 +160,15 @@ public sealed class ServiceOrderHistoryApplicationTests
     public async Task AppendHandlerRejectsOrderOutsideActiveShopBeforeStaging()
     {
         var repository = new FakeHistoryRepository { OrderIsInActiveShop = false };
-        var handler = new ServiceOrderHistoryCommandHandler(
+        var handler = new ServiceOrderHistoryNoteCommandHandler(
             repository,
             new FakeShopSession(42, 3),
             new FakeEmployeeValidator(),
-            new ServiceOrderHistoryAppendValidator(),
+            new ServiceOrderHistoryNoteValidator(),
             new FixedTimeProvider(DateTimeOffset.UtcNow));
 
         await Assert.ThrowsAsync<ServiceOrderHistoryValidationException>(() => handler.HandleAsync(
-            new AppendServiceOrderHistoryEntryCommand(77, "MANUAL_NOTE", "note", new EmployeeCredentialChallenge("operator", "secret"))));
+            new AddServiceOrderHistoryNoteCommand(77, "note", new EmployeeCredentialChallenge("operator", "secret"))));
         Assert.Null(repository.Staged);
     }
 
@@ -127,15 +176,15 @@ public sealed class ServiceOrderHistoryApplicationTests
     public async Task AppendHandlerRejectsInvalidEmployeeCredentialsBeforeStaging()
     {
         var repository = new FakeHistoryRepository { OrderIsInActiveShop = true };
-        var handler = new ServiceOrderHistoryCommandHandler(
+        var handler = new ServiceOrderHistoryNoteCommandHandler(
             repository,
             new FakeShopSession(42, 3),
             new RejectingEmployeeValidator(),
-            new ServiceOrderHistoryAppendValidator(),
+            new ServiceOrderHistoryNoteValidator(),
             new FixedTimeProvider(DateTimeOffset.UtcNow));
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.HandleAsync(
-            new AppendServiceOrderHistoryEntryCommand(77, "MANUAL_NOTE", "note", new EmployeeCredentialChallenge("operator", "wrong"))));
+            new AddServiceOrderHistoryNoteCommand(77, "note", new EmployeeCredentialChallenge("operator", "wrong"))));
         Assert.Null(repository.Staged);
     }
 
@@ -164,16 +213,19 @@ public sealed class ServiceOrderHistoryApplicationTests
         public long ShopId { get; } = shopId;
     }
 
-    private sealed class FakeEmployeeValidator : IEmployeeCredentialChallengeValidator
+    private sealed class FakeEmployeeValidator(string profile = "EMPLOYEE") : IEmployeeCredentialChallengeValidator
     {
         public long CompanyId { get; private set; }
         public EmployeeProtectedOperation Operation { get; private set; }
+        public string Profile { get; } = profile;
 
         public Task<ValidatedEmployee> ValidateAsync(EmployeeCredentialChallenge challenge, long companyId, EmployeeProtectedOperation operation, CancellationToken cancellationToken = default)
         {
+            if (!ServiceOrderHistoryNotePermission.IsAllowedProfile(Profile))
+                throw new UnauthorizedAccessException("The profile is not allowed to add a note.");
             CompanyId = companyId;
             Operation = operation;
-            return Task.FromResult(new ValidatedEmployee(8, "Employee Snapshot", "EMPLOYEE"));
+            return Task.FromResult(new ValidatedEmployee(8, "Employee Snapshot", Profile));
         }
     }
 

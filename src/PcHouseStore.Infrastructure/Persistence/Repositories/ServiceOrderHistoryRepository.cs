@@ -67,8 +67,7 @@ public sealed class ServiceOrderHistoryRepository(
             EmployeeNameSnapshot = entry.EmployeeNameSnapshot,
             EntryType = entry.EntryType,
             Description = entry.Description,
-            CreatedAt = DateTime.SpecifyKind(entry.CreatedAtUtc, DateTimeKind.Utc),
-            CorrectsHistoryEntryId = entry.CorrectsHistoryEntryId
+            CreatedAt = DateTime.SpecifyKind(entry.CreatedAtUtc, DateTimeKind.Utc)
         };
 
         if (entry.Source is { } source)

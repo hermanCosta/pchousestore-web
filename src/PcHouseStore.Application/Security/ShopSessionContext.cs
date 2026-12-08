@@ -13,7 +13,13 @@ public sealed record ValidatedEmployee(long EmployeeId, string EmployeeNameSnaps
 
 public enum EmployeeProtectedOperation
 {
-    ServiceOrderHistoryMutation
+    ServiceOrderHistoryNote
+}
+
+public static class ServiceOrderHistoryNotePermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
 }
 
 /// <summary>Delegates fresh, direct credential validation and feature permission checks to Employee Management.</summary>

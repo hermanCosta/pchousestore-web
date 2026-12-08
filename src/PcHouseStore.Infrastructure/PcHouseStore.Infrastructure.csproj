@@ -47,6 +47,7 @@
     <Compile Include="Persistence/Migrations/20261203021153_AddServiceOrderHistoryPersistence.cs" />
     <Compile Include="Persistence/Migrations/20261208015751_AddServiceOrderHistoryPaymentSourceIndex.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261208015751_AddServiceOrderHistoryPaymentSourceIndex.cs" />
+    <Compile Include="Persistence/Migrations/20261208090000_DisableNewServiceOrderHistoryCorrections.cs" />
   </ItemGroup>
 
   <ItemGroup>

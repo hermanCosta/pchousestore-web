@@ -62,15 +62,12 @@ public sealed record ServiceOrderHistoryAppendData(
     string EntryType,
     string Description,
     DateTime CreatedAtUtc,
-    ServiceOrderHistorySourceReference? Source = null,
-    long? CorrectsHistoryEntryId = null);
+    ServiceOrderHistorySourceReference? Source = null);
 
-public sealed record AppendServiceOrderHistoryEntryCommand(
+public sealed record AddServiceOrderHistoryNoteCommand(
     long ServiceOrderId,
-    string EntryType,
     string Description,
-    EmployeeCredentialChallenge EmployeeCredentials,
-    long? CorrectsHistoryEntryId = null);
+    EmployeeCredentialChallenge EmployeeCredentials);
 
 public sealed record ServiceOrderHistoryValidationError(string Field, string Code, string Message);
 
@@ -115,9 +112,9 @@ public interface IServiceOrderHistoryQueryHandler
         CancellationToken cancellationToken = default);
 }
 
-public interface IServiceOrderHistoryCommandHandler
+public interface IServiceOrderHistoryNoteCommandHandler
 {
     Task HandleAsync(
-        AppendServiceOrderHistoryEntryCommand command,
+        AddServiceOrderHistoryNoteCommand command,
         CancellationToken cancellationToken = default);
 }

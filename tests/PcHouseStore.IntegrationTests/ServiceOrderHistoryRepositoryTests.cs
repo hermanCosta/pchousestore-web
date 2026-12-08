@@ -57,8 +57,11 @@ public sealed class ServiceOrderHistoryRepositoryTests
                 .Options;
 
             await using var context = new PcHouseStoreDbContext(options);
-            await context.Database.MigrateAsync();
+            await context.Database.MigrateAsync("20261208015751_AddServiceOrderHistoryPaymentSourceIndex");
             var fixture = await SeedAsync(context);
+            await context.Database.MigrateAsync();
+            await AssertNewCorrectionIsBlockedAsync(context, fixture.ServiceOrderId, fixture.CompanyId, fixture.SecondShopId, fixture.SecondEmployeeId,
+                fixture.RootIds[0]);
             var repository = new ServiceOrderHistoryRepository(
                 context,
                 new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
@@ -351,6 +354,36 @@ public sealed class ServiceOrderHistoryRepositoryTests
             secondaryShop.Id,
             roots.Select(root => root.Id).ToArray(),
             boundaryRoots.Where(root => root.Description != "Dublin local March 30").Select(root => root.Id).ToArray());
+    }
+
+    private static async Task AssertNewCorrectionIsBlockedAsync(
+        PcHouseStoreDbContext context,
+        long serviceOrderId,
+        long companyId,
+        long shopId,
+        long employeeId,
+        long parentHistoryId)
+    {
+        var exception = await Assert.ThrowsAsync<PostgresException>(async () =>
+        {
+            await using var command = context.Database.GetDbConnection().CreateCommand();
+            command.CommandText = """
+                INSERT INTO service_order_history
+                    (company_id, service_order_id, shop_id, employee_id, employee_name_snapshot,
+                     entry_type, description, corrects_history_entry_id, created_at)
+                VALUES (@company, @order, @shop, @employee, 'Test Employee',
+                        'MANUAL_NOTE', 'correction is disabled', @parent, now())
+                """;
+            command.Parameters.Add(new NpgsqlParameter("company", companyId));
+            command.Parameters.Add(new NpgsqlParameter("order", serviceOrderId));
+            command.Parameters.Add(new NpgsqlParameter("shop", shopId));
+            command.Parameters.Add(new NpgsqlParameter("employee", employeeId));
+            command.Parameters.Add(new NpgsqlParameter("parent", parentHistoryId));
+            await command.ExecuteNonQueryAsync();
+        });
+
+        Assert.Equal("55000", exception.SqlState);
+        Assert.Contains("corrections are disabled", exception.MessageText, StringComparison.OrdinalIgnoreCase);
     }
 
     private static int CountEntries(IEnumerable<ServiceOrderHistoryEntry> roots) =>

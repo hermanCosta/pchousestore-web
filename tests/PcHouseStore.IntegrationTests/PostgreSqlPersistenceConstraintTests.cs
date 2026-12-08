@@ -47,7 +47,9 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(10, appendOnlyTriggers.Length);
+            Assert.Equal(11, appendOnlyTriggers.Length);
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_service_order_history_no_new_corrections|service_order_history", StringComparison.Ordinal));
 
             var appendOnlyFunction = await ReadCatalogAsync(
                 context,
@@ -60,6 +62,11 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 """);
 
             Assert.Equal("present", Assert.Single(appendOnlyFunction));
+
+            var correctionInsertGuard = await ReadCatalogAsync(
+                context,
+                "SELECT CASE WHEN to_regprocedure(format('%I.prevent_new_service_order_history_correction()', current_schema())) IS NOT NULL THEN 'present' ELSE 'missing' END");
+            Assert.Equal("present", Assert.Single(correctionInsertGuard));
 
             foreach (var table in new[]
             {
@@ -133,7 +140,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 """,
                 "ck_service_order_history_single_source");
 
-            await AssertCheckViolationAsync(
+            await AssertCorrectionInsertDisabledAsync(
                 context,
                 """
                 INSERT INTO service_order_history
@@ -141,8 +148,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
                      employee_name_snapshot, entry_type, description,
                      corrects_history_entry_id, created_at)
                 VALUES (4, 1, 1, 1, 1, 'Employee', 'CORRECTION', 'Self correction', 4, now())
-                """,
-                "ck_service_order_history_not_self_correction");
+                """);
 
             await AssertCheckViolationAsync(
                 context,
@@ -243,6 +249,21 @@ public sealed class PostgreSqlPersistenceConstraintTests
 
         Assert.Equal("55000", exception.SqlState);
         Assert.Contains("append-only", exception.MessageText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static async Task AssertCorrectionInsertDisabledAsync(
+        PcHouseStoreDbContext context,
+        string sql)
+    {
+        var exception = await Assert.ThrowsAsync<PostgresException>(async () =>
+        {
+            await using var command = context.Database.GetDbConnection().CreateCommand();
+            command.CommandText = sql;
+            await command.ExecuteNonQueryAsync();
+        });
+
+        Assert.Equal("55000", exception.SqlState);
+        Assert.Contains("corrections are disabled", exception.MessageText, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task AssertForeignKeyViolationAsync(

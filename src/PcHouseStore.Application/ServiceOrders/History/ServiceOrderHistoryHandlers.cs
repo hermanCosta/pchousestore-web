@@ -7,9 +7,9 @@ public interface IServiceOrderHistoryQueryValidator
     IReadOnlyList<ServiceOrderHistoryValidationError> Validate(ServiceOrderHistoryQuery query);
 }
 
-public interface IServiceOrderHistoryAppendValidator
+public interface IServiceOrderHistoryNoteValidator
 {
-    IReadOnlyList<ServiceOrderHistoryValidationError> Validate(AppendServiceOrderHistoryEntryCommand command);
+    IReadOnlyList<ServiceOrderHistoryValidationError> Validate(AddServiceOrderHistoryNoteCommand command);
 }
 
 public sealed class ServiceOrderHistoryQueryValidator : IServiceOrderHistoryQueryValidator
@@ -33,30 +33,18 @@ public sealed class ServiceOrderHistoryQueryValidator : IServiceOrderHistoryQuer
     }
 }
 
-public sealed class ServiceOrderHistoryAppendValidator : IServiceOrderHistoryAppendValidator
+public sealed class ServiceOrderHistoryNoteValidator : IServiceOrderHistoryNoteValidator
 {
-    public IReadOnlyList<ServiceOrderHistoryValidationError> Validate(AppendServiceOrderHistoryEntryCommand command)
+    public IReadOnlyList<ServiceOrderHistoryValidationError> Validate(AddServiceOrderHistoryNoteCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
         var errors = new List<ServiceOrderHistoryValidationError>();
         if (command.ServiceOrderId <= 0)
             errors.Add(new(nameof(command.ServiceOrderId), "must_be_positive", "ServiceOrderId must be positive."));
-        if (string.IsNullOrWhiteSpace(command.EntryType))
-            errors.Add(new(nameof(command.EntryType), "required", "EntryType is required."));
-        else if (command.EntryType.Trim().Length > 40)
-            errors.Add(new(nameof(command.EntryType), "too_long", "EntryType must not exceed 40 characters."));
-
-        if (command.CorrectsHistoryEntryId is <= 0)
-            errors.Add(new(nameof(command.CorrectsHistoryEntryId), "must_be_positive", "Correction target must be positive."));
-
-        var isManualNote = string.Equals(command.EntryType?.Trim(), "MANUAL_NOTE", StringComparison.OrdinalIgnoreCase);
-        if (isManualNote || command.CorrectsHistoryEntryId.HasValue)
-        {
-            if (string.IsNullOrWhiteSpace(command.Description))
-                errors.Add(new(nameof(command.Description), "required", "Manual notes and corrections require text."));
-            else if (command.Description.Trim().Length > 1000)
-                errors.Add(new(nameof(command.Description), "too_long", "Manual notes and corrections must not exceed 1000 characters."));
-        }
+        if (string.IsNullOrWhiteSpace(command.Description))
+            errors.Add(new(nameof(command.Description), "required", "A History note requires text."));
+        else if (command.Description.Trim().Length > 1000)
+            errors.Add(new(nameof(command.Description), "too_long", "History notes must not exceed 1000 characters."));
 
         if (command.EmployeeCredentials is null ||
             string.IsNullOrWhiteSpace(command.EmployeeCredentials.EmployeeCode) ||
@@ -102,15 +90,15 @@ public sealed class ServiceOrderHistoryQueryHandler(
         entry.Corrections.Select(ToDto).ToArray());
 }
 
-public sealed class ServiceOrderHistoryCommandHandler(
+public sealed class ServiceOrderHistoryNoteCommandHandler(
     IServiceOrderHistoryRepository repository,
     IShopSessionContext shopSession,
     IEmployeeCredentialChallengeValidator employeeValidator,
-    IServiceOrderHistoryAppendValidator validator,
-    TimeProvider timeProvider) : IServiceOrderHistoryCommandHandler
+    IServiceOrderHistoryNoteValidator validator,
+    TimeProvider timeProvider) : IServiceOrderHistoryNoteCommandHandler
 {
     public async Task HandleAsync(
-        AppendServiceOrderHistoryEntryCommand command,
+        AddServiceOrderHistoryNoteCommand command,
         CancellationToken cancellationToken = default)
     {
         var errors = validator.Validate(command);
@@ -121,7 +109,7 @@ public sealed class ServiceOrderHistoryCommandHandler(
         var employee = await employeeValidator.ValidateAsync(
             command.EmployeeCredentials,
             shopSession.CompanyId,
-            EmployeeProtectedOperation.ServiceOrderHistoryMutation,
+            EmployeeProtectedOperation.ServiceOrderHistoryNote,
             cancellationToken);
 
         if (!await repository.IsOrderInActiveShopAsync(
@@ -139,10 +127,9 @@ public sealed class ServiceOrderHistoryCommandHandler(
             shopSession.ShopId,
             employee.EmployeeId,
             employee.EmployeeNameSnapshot,
-            command.EntryType.Trim().ToUpperInvariant(),
+            "MANUAL_NOTE",
             description,
             timeProvider.GetUtcNow().UtcDateTime,
-            null,
-            command.CorrectsHistoryEntryId));
+            null));
     }
 }

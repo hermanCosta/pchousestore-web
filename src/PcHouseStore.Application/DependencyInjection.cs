@@ -10,9 +10,9 @@ public static class DependencyInjection
     {
         services.TryAddSingleton<TimeProvider>(TimeProvider.System);
         services.TryAddSingleton<IServiceOrderHistoryQueryValidator, ServiceOrderHistoryQueryValidator>();
-        services.TryAddSingleton<IServiceOrderHistoryAppendValidator, ServiceOrderHistoryAppendValidator>();
+        services.TryAddSingleton<IServiceOrderHistoryNoteValidator, ServiceOrderHistoryNoteValidator>();
         services.TryAddScoped<IServiceOrderHistoryQueryHandler, ServiceOrderHistoryQueryHandler>();
-        services.TryAddScoped<IServiceOrderHistoryCommandHandler, ServiceOrderHistoryCommandHandler>();
+        services.TryAddScoped<IServiceOrderHistoryNoteCommandHandler, ServiceOrderHistoryNoteCommandHandler>();
         return services;
     }
 }
