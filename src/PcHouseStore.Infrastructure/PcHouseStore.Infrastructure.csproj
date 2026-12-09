@@ -53,6 +53,8 @@
     <Compile Include="Persistence/Migrations/20261208090000_DisableNewServiceOrderHistoryCorrections.cs" />
     <Compile Include="Persistence/Migrations/20261209013307_ServiceOrderCreationWorkflow.cs" />
     <Compile Include="Persistence/Migrations/20261209013307_ServiceOrderCreationWorkflow.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261209183527_AlignServiceOrderCreationResponse.cs" />
+    <Compile Include="Persistence/Migrations/20261209183527_AlignServiceOrderCreationResponse.Designer.cs" />
   </ItemGroup>
 
   <ItemGroup>

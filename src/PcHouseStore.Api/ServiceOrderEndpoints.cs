@@ -82,7 +82,7 @@ public static class ServiceOrderEndpoints
         try
         {
             var result = await handler.HandleAsync(command, cancellationToken);
-            return Results.Created(result.Location, result.Resource);
+            return Results.Json(result.Resource, statusCode: result.StatusCode);
         }
         catch (ServiceOrderCreationException exception)
         {

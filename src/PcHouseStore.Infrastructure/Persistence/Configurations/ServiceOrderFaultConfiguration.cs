@@ -31,7 +31,7 @@ public sealed class IdempotencyRecordConfiguration : IEntityTypeConfiguration<Id
         {
             table.HasCheckConstraint(
                 "ck_idempotency_record_completion_shape",
-                "(completed_at IS NULL AND expires_at IS NULL AND response_status IS NULL AND response_body IS NULL AND response_location IS NULL) OR (completed_at IS NOT NULL AND expires_at IS NOT NULL AND response_status IS NOT NULL AND response_body IS NOT NULL)");
+                "(completed_at IS NULL AND expires_at IS NULL AND response_status IS NULL AND response_body IS NULL) OR (completed_at IS NOT NULL AND expires_at IS NOT NULL AND response_status IS NOT NULL AND response_body IS NOT NULL)");
             table.HasCheckConstraint("ck_idempotency_record_request_hash", "request_hash ~ '^[0-9a-f]{64}$'");
         });
         builder.HasKey(x => x.Id);
@@ -44,7 +44,6 @@ public sealed class IdempotencyRecordConfiguration : IEntityTypeConfiguration<Id
         builder.Property(x => x.RequestHash).HasColumnName("request_hash").HasColumnType("character(64)").IsRequired();
         builder.Property(x => x.ResponseStatus).HasColumnName("response_status");
         builder.Property(x => x.ResponseBody).HasColumnName("response_body").HasColumnType("jsonb");
-        builder.Property(x => x.ResponseLocation).HasColumnName("response_location").HasColumnType("text");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(x => x.CompletedAt).HasColumnName("completed_at").HasColumnType("timestamp with time zone");
         builder.Property(x => x.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamp with time zone");

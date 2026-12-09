@@ -20,7 +20,6 @@ public sealed class IdempotencyRecord
     public string RequestHash { get; set; } = string.Empty;
     public int? ResponseStatus { get; set; }
     public string? ResponseBody { get; set; }
-    public string? ResponseLocation { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? CompletedAt { get; set; }
     public DateTime? ExpiresAt { get; set; }

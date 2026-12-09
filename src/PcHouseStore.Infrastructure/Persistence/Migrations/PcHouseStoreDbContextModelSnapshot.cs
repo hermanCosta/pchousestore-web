@@ -895,10 +895,6 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("response_body");
 
-                    b.Property<string>("ResponseLocation")
-                        .HasColumnType("text")
-                        .HasColumnName("response_location");
-
                     b.Property<int?>("ResponseStatus")
                         .HasColumnType("integer")
                         .HasColumnName("response_status");
@@ -919,7 +915,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
 
                     b.ToTable("idempotency_record", null, t =>
                         {
-                            t.HasCheckConstraint("ck_idempotency_record_completion_shape", "(completed_at IS NULL AND expires_at IS NULL AND response_status IS NULL AND response_body IS NULL AND response_location IS NULL) OR (completed_at IS NOT NULL AND expires_at IS NOT NULL AND response_status IS NOT NULL AND response_body IS NOT NULL)");
+                            t.HasCheckConstraint("ck_idempotency_record_completion_shape", "(completed_at IS NULL AND expires_at IS NULL AND response_status IS NULL AND response_body IS NULL) OR (completed_at IS NOT NULL AND expires_at IS NOT NULL AND response_status IS NOT NULL AND response_body IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_idempotency_record_request_hash", "request_hash ~ '^[0-9a-f]{64}$'");
                         });

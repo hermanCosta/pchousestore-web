@@ -54,9 +54,9 @@ public sealed class ServiceOrderCreationRepository(
             {
                 await transaction.CommitAsync(cancellationToken);
                 return new ServiceOrderCreationResult(
+                    replay.ResponseStatus,
                     JsonSerializer.Deserialize<ServiceOrderCreatedDto>(replay.ResponseBody, JsonOptions)
-                        ?? throw new InvalidOperationException("The stored ServiceOrder response is invalid."),
-                    replay.Location);
+                        ?? throw new InvalidOperationException("The stored ServiceOrder response is invalid."));
             }
 
             var customer = await (from record in dbContext.Customers.AsNoTracking()
@@ -276,11 +276,10 @@ public sealed class ServiceOrderCreationRepository(
                 order.Total,
                 order.BalanceDue,
                 historyRows);
-            var location = $"/api/v1/service-orders/{order.Id}";
             var responseJson = JsonSerializer.Serialize(dto, JsonOptions);
-            await CompleteIdempotencyAsync(shopId, command.IdempotencyKey, responseJson, location, now, cancellationToken);
+            await CompleteIdempotencyAsync(shopId, command.IdempotencyKey, responseJson, 201, now, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return new ServiceOrderCreationResult(dto, location);
+            return new ServiceOrderCreationResult(201, dto);
         }
         catch (ServiceOrderCreationException)
         {
@@ -355,10 +354,10 @@ public sealed class ServiceOrderCreationRepository(
         if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
             throw new ServiceOrderCreationException("idempotency_key_reused",
                 "This Idempotency-Key was already used for a different ServiceOrder request.", 409);
-        if (existing.ResponseStatus != 201 || existing.ResponseBody is null || existing.ResponseLocation is null)
+        if (existing.ResponseStatus is not int responseStatus || existing.ResponseBody is null)
             throw new ServiceOrderCreationException("idempotency_request_in_progress",
                 "The request is still being processed. Retry with the same Idempotency-Key.", 409);
-        return new IdempotencyClaim.Replay(existing.ResponseBody, existing.ResponseLocation);
+        return new IdempotencyClaim.Replay(responseStatus, existing.ResponseBody);
     }
 
     private async Task<ExistingIdempotency?> LoadExistingIdempotencyAsync(
@@ -370,7 +369,7 @@ public sealed class ServiceOrderCreationRepository(
         await using var command = connection.CreateCommand();
         command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
         command.CommandText = """
-            SELECT id, request_hash, response_status, response_body::text, response_location, expires_at
+            SELECT id, request_hash, response_status, response_body::text, expires_at
             FROM idempotency_record
             WHERE shop_id = @shop_id AND operation_code = @operation_code
               AND resource_type = @resource_type AND resource_id = @resource_id
@@ -389,15 +388,14 @@ public sealed class ServiceOrderCreationRepository(
             reader.GetString(1).Trim(),
             reader.IsDBNull(2) ? null : reader.GetInt32(2),
             reader.IsDBNull(3) ? null : reader.GetString(3),
-            reader.IsDBNull(4) ? null : reader.GetString(4),
-            reader.IsDBNull(5) ? null : DateTime.SpecifyKind(reader.GetDateTime(5), DateTimeKind.Utc));
+            reader.IsDBNull(4) ? null : DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc));
     }
 
     private async Task CompleteIdempotencyAsync(
         long shopId,
         Guid key,
         string responseBody,
-        string location,
+        int responseStatus,
         DateTime completedAt,
         CancellationToken cancellationToken)
     {
@@ -406,9 +404,8 @@ public sealed class ServiceOrderCreationRepository(
         command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
         command.CommandText = """
             UPDATE idempotency_record
-            SET response_status = 201,
+            SET response_status = @response_status,
                 response_body = @response_body,
-                response_location = @response_location,
                 completed_at = @completed_at,
                 expires_at = @expires_at
             WHERE shop_id = @shop_id AND operation_code = @operation_code
@@ -416,7 +413,7 @@ public sealed class ServiceOrderCreationRepository(
               AND idempotency_key = @idempotency_key AND completed_at IS NULL
             """;
         AddParameter(command, "response_body", NpgsqlDbType.Jsonb, responseBody);
-        AddParameter(command, "response_location", NpgsqlDbType.Text, location);
+        AddParameter(command, "response_status", NpgsqlDbType.Integer, responseStatus);
         AddParameter(command, "completed_at", NpgsqlDbType.TimestampTz, completedAt);
         AddParameter(command, "expires_at", NpgsqlDbType.TimestampTz, completedAt.AddHours(24));
         AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
@@ -482,10 +479,10 @@ public sealed class ServiceOrderCreationRepository(
         new(code, message, 422, [new(field, code, message)]);
 
     private sealed record PreparedLine(CatalogItemRecord CatalogueItem, int Quantity, decimal Discount, decimal LineTotal);
-    private sealed record ExistingIdempotency(long Id, string RequestHash, int? ResponseStatus, string? ResponseBody, string? ResponseLocation, DateTime? ExpiresAt);
+    private sealed record ExistingIdempotency(long Id, string RequestHash, int? ResponseStatus, string? ResponseBody, DateTime? ExpiresAt);
     private abstract record IdempotencyClaim
     {
         public sealed record Claimed : IdempotencyClaim;
-        public sealed record Replay(string ResponseBody, string Location) : IdempotencyClaim;
+        public sealed record Replay(int ResponseStatus, string ResponseBody) : IdempotencyClaim;
     }
 }

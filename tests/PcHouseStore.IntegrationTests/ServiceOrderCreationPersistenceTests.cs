@@ -75,8 +75,9 @@ public sealed class ServiceOrderCreationPersistenceTests
             var first = await repository.CreateAsync(command with { InitialNote = "initial note" }, actor);
             var replay = await repository.CreateAsync(command with { InitialNote = "initial note" }, actor);
 
+            Assert.Equal(201, first.StatusCode);
+            Assert.Equal(first.StatusCode, replay.StatusCode);
             Assert.Equal(first.Resource.Id, replay.Resource.Id);
-            Assert.Equal(first.Location, replay.Location);
             Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first.Resource), System.Text.Json.JsonSerializer.Serialize(replay.Resource));
             Assert.Equal(1, await context.ServiceOrders.CountAsync());
             Assert.Equal(1, await context.ServiceOrderEvents.CountAsync());
@@ -90,6 +91,16 @@ public sealed class ServiceOrderCreationPersistenceTests
             Assert.Equal(seed.EmployeeId, creation.EmployeeId);
             Assert.Equal("Verified Snapshot", creation.EmployeeNameSnapshot);
             Assert.Single(entries, entry => entry.EntryType == "MANUAL_NOTE" && entry.Description == "initial note");
+            var idempotency = await context.IdempotencyRecords.SingleAsync(record => record.IdempotencyKey == command.IdempotencyKey);
+            Assert.Equal(201, idempotency.ResponseStatus);
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first.Resource),
+                System.Text.Json.JsonSerializer.Serialize(System.Text.Json.JsonSerializer.Deserialize<ServiceOrderCreatedDto>(
+                    idempotency.ResponseBody!, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))));
+            var incompleteCompletion = await Assert.ThrowsAsync<PostgresException>(() =>
+                context.Database.ExecuteSqlRawAsync(
+                    "UPDATE idempotency_record SET response_body = NULL WHERE id = {0}", idempotency.Id));
+            Assert.Equal("23514", incompleteCompletion.SqlState);
+            Assert.Equal("ck_idempotency_record_completion_shape", incompleteCompletion.ConstraintName);
             Assert.Equal("CREATED", first.Resource.Status);
             var reusedKey = await Assert.ThrowsAsync<ServiceOrderCreationException>(() => repository.CreateAsync(
                 command with { InitialNote = "different note" }, actor));
@@ -137,8 +148,11 @@ public sealed class ServiceOrderCreationPersistenceTests
             var concurrentResults = await Task.WhenAll(
                 firstConcurrentRepository.CreateAsync(concurrentCommand, actor),
                 secondConcurrentRepository.CreateAsync(concurrentCommand, actor));
+            Assert.Equal(201, concurrentResults[0].StatusCode);
+            Assert.Equal(concurrentResults[0].StatusCode, concurrentResults[1].StatusCode);
             Assert.Equal(concurrentResults[0].Resource.Id, concurrentResults[1].Resource.Id);
-            Assert.Equal(concurrentResults[0].Location, concurrentResults[1].Location);
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(concurrentResults[0].Resource),
+                System.Text.Json.JsonSerializer.Serialize(concurrentResults[1].Resource));
             Assert.Equal(3, await context.ServiceOrders.CountAsync());
             Assert.Equal(3, await context.ServiceOrderEvents.CountAsync());
             Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());

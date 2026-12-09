@@ -51,7 +51,7 @@ public sealed record ServiceOrderCreatedDto(
     decimal BalanceDue,
     IReadOnlyList<ServiceOrderCreatedHistoryEntry> History);
 
-public sealed record ServiceOrderCreationResult(ServiceOrderCreatedDto Resource, string Location);
+public sealed record ServiceOrderCreationResult(int StatusCode, ServiceOrderCreatedDto Resource);
 
 public sealed record ServiceOrderCreationValidationError(string Field, string Code, string Message);
 

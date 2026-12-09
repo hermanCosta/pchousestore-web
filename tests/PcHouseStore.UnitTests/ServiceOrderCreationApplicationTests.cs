@@ -48,6 +48,7 @@ public sealed class ServiceOrderCreationApplicationTests
         Assert.Equal("Model", repository.Command.NewDevice.Model);
         Assert.Equal("Serial", repository.Command.NewDevice.SerialNumber);
         Assert.Equal(91, repository.Actor!.EmployeeId);
+        Assert.Equal(201, result.StatusCode);
         Assert.Equal("1001", result.Resource.Id);
     }
 
@@ -119,7 +120,7 @@ public sealed class ServiceOrderCreationApplicationTests
             var dto = new ServiceOrderCreatedDto("1001", 1, "CREATED", null, DateTime.UtcNow,
                 new ServiceOrderCreatedCustomer("10", "Customer", "+353000000000"),
                 new ServiceOrderCreatedDevice("20", "Brand", "Model", "Serial"), [], [], null, 0m, 0m, []);
-            return Task.FromResult(new ServiceOrderCreationResult(dto, "/api/v1/service-orders/1001"));
+            return Task.FromResult(new ServiceOrderCreationResult(201, dto));
         }
     }
 }
