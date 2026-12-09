@@ -279,6 +279,12 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("product_category_id");
 
+                    b.Property<bool>("RequiresBadSectorCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("requires_bad_sector_count");
+
                     b.Property<string>("ServiceDescription")
                         .HasColumnType("text")
                         .HasColumnName("service_description");
@@ -315,7 +321,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_catalog_item_sku_format", "sku IS NULL OR (sku = upper(sku) AND sku ~ '^SKU-[A-Z0-9]{8}$')");
 
-                            t.HasCheckConstraint("ck_catalog_item_subtype", "(kind = 'PRODUCT' AND product_category_id IS NOT NULL AND inventory_tracking_mode IN ('QUANTITY', 'SERIALIZED_UNIT') AND service_description IS NULL) OR (kind = 'SERVICE' AND product_category_id IS NULL AND inventory_tracking_mode IS NULL AND service_description IS NOT NULL)");
+                            t.HasCheckConstraint("ck_catalog_item_subtype", "(kind = 'PRODUCT' AND product_category_id IS NOT NULL AND inventory_tracking_mode IN ('QUANTITY', 'SERIALIZED_UNIT') AND service_description IS NULL AND requires_bad_sector_count = FALSE) OR (kind = 'SERVICE' AND product_category_id IS NULL AND inventory_tracking_mode IS NULL AND service_description IS NOT NULL)");
                         });
                 });
 
@@ -839,6 +845,86 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.IdempotencyRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("IdempotencyKey")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("OperationCode")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("operation_code");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasColumnType("character(64)")
+                        .HasColumnName("request_hash");
+
+                    b.Property<long>("ResourceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("resource_type");
+
+                    b.Property<string>("ResponseBody")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("response_body");
+
+                    b.Property<string>("ResponseLocation")
+                        .HasColumnType("text")
+                        .HasColumnName("response_location");
+
+                    b.Property<int?>("ResponseStatus")
+                        .HasColumnType("integer")
+                        .HasColumnName("response_status");
+
+                    b.Property<long>("ShopId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shop_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_idempotency_record_expires_at")
+                        .HasFilter("expires_at IS NOT NULL");
+
+                    b.HasIndex("ShopId", "OperationCode", "ResourceType", "ResourceId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_idempotency_record_scope_key");
+
+                    b.ToTable("idempotency_record", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_idempotency_record_completion_shape", "(completed_at IS NULL AND expires_at IS NULL AND response_status IS NULL AND response_body IS NULL AND response_location IS NULL) OR (completed_at IS NOT NULL AND expires_at IS NOT NULL AND response_status IS NOT NULL AND response_body IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_idempotency_record_request_hash", "request_hash ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.PersonRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -1105,6 +1191,43 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_service_order_event_shop_company");
 
                     b.ToTable("service_order_event", (string)null);
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderFaultRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("DescriptionSnapshot")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("description_snapshot");
+
+                    b.Property<long>("FaultId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("fault_id");
+
+                    b.Property<DateTime?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at");
+
+                    b.Property<long>("ServiceOrderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("service_order_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FaultId");
+
+                    b.HasIndex("ServiceOrderId", "FaultId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_service_order_fault_order_fault");
+
+                    b.ToTable("service_order_fault", (string)null);
                 });
 
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderHistoryRecord", b =>
@@ -2408,6 +2531,15 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.IdempotencyRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.PersonRecord", b =>
                 {
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CompanyRecord", null)
@@ -2483,6 +2615,21 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ShopId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderFaultRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.FaultRecord", null)
+                        .WithMany()
+                        .HasForeignKey("FaultId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceOrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

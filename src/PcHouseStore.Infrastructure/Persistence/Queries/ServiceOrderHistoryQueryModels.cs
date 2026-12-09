@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace PcHouseStore.Infrastructure.Persistence.Queries;
 
 public sealed record ServiceOrderHistoryQueryFilter(
@@ -39,6 +41,7 @@ internal sealed record NormalizedServiceOrderHistoryQueryFilter(
     DateOnly? FromDate,
     DateOnly? ToDate)
 {
+    [JsonIgnore]
     public string CursorBinding => System.Text.Json.JsonSerializer.Serialize(this);
     public bool HasFilters => EntryTypes.Length > 0 || EmployeeId.HasValue || ShopId.HasValue || FromDate.HasValue || ToDate.HasValue;
 }

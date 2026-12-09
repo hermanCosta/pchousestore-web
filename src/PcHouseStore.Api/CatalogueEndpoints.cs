@@ -193,6 +193,7 @@ public static partial class CatalogueEndpoints
             ProductCategoryId = categoryId,
             InventoryTrackingMode = kind == "PRODUCT" ? NormalizeTrackingMode(request.InventoryTrackingMode) : null,
             ServiceDescription = kind == "SERVICE" ? request.Description!.Trim() : null,
+            RequiresBadSectorCount = kind == "SERVICE" && request.RequiresBadSectorCount == true,
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now
@@ -233,6 +234,7 @@ public static partial class CatalogueEndpoints
         item.Name = request.Name.Trim(); item.Sku = sku; item.ListPrice = request.ListPrice; item.ProductCategoryId = categoryId;
         item.InventoryTrackingMode = kind == "PRODUCT" ? NormalizeTrackingMode(request.InventoryTrackingMode) : null;
         item.ServiceDescription = kind == "SERVICE" ? request.Description!.Trim() : null;
+        item.RequiresBadSectorCount = kind == "SERVICE" && (request.RequiresBadSectorCount ?? item.RequiresBadSectorCount);
         item.UpdatedAt = DateTime.UtcNow;
         AddAudit(db, auth.Authorization!, "CatalogItem", item, "CATALOG_ITEM_UPDATED", item.UpdatedAt);
         await db.SaveChangesAsync(ct);
@@ -493,6 +495,8 @@ public static partial class CatalogueEndpoints
         if (kind == "SERVICE" && request.Description?.Trim().Length > 2000) return "Service description must be 2,000 characters or fewer.";
         if (kind == "PRODUCT" && request.InventoryTrackingMode is not null && NormalizeTrackingMode(request.InventoryTrackingMode) is null)
             return "Choose a valid Product stock tracking mode.";
+        if (kind == "PRODUCT" && request.RequiresBadSectorCount == true)
+            return "Only a Service can require a bad-sector count.";
         return null;
     }
 
@@ -520,7 +524,7 @@ public static partial class CatalogueEndpoints
 
     private static string? CleanOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static CustomerDto ToCustomerDto(CustomerRecord customer, PersonRecord person) => new(customer.Id.ToString(CultureInfo.InvariantCulture), person.FirstName, person.LastName, person.ContactNo, customer.PhoneE164, person.Email, customer.IsActive);
-    private static CatalogItemDto ToCatalogItemDto(CatalogItemRecord item) => new(item.Id.ToString(CultureInfo.InvariantCulture), item.Kind, item.Name, item.Sku, item.ListPrice, item.ProductCategoryId?.ToString(CultureInfo.InvariantCulture), item.InventoryTrackingMode, item.ServiceDescription, item.IsActive);
+    private static CatalogItemDto ToCatalogItemDto(CatalogItemRecord item) => new(item.Id.ToString(CultureInfo.InvariantCulture), item.Kind, item.Name, item.Sku, item.ListPrice, item.ProductCategoryId?.ToString(CultureInfo.InvariantCulture), item.InventoryTrackingMode, item.ServiceDescription, item.RequiresBadSectorCount, item.IsActive);
     private static ProductCategoryDto ToCategoryDto(ProductCategoryRecord item, ProductCategoryRecord? parent) => new(item.Id.ToString(CultureInfo.InvariantCulture), item.Name, item.Code, item.ParentCategoryId?.ToString(CultureInfo.InvariantCulture), parent?.Name, item.Description, item.IsActive);
     private static FaultDto ToFaultDto(FaultRecord item) => new(item.Id.ToString(CultureInfo.InvariantCulture), item.Code, item.Description, item.IsActive);
 
@@ -537,8 +541,8 @@ public sealed record DirectoryQuery(string? Search = null, bool IncludeInactive 
 public sealed record PageResponse<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 public sealed record CustomerWriteRequest(string FirstName, string LastName, string Phone, bool IsInternational, string? Email);
 public sealed record CustomerDto(string Id, string FirstName, string LastName, string Phone, string PhoneE164, string? Email, bool IsActive);
-public sealed record CatalogItemWriteRequest(string Kind, string Name, string? Sku, decimal ListPrice, long? ProductCategoryId, string? InventoryTrackingMode, string? Description);
-public sealed record CatalogItemDto(string Id, string Kind, string Name, string? Sku, decimal ListPrice, string? ProductCategoryId, string? InventoryTrackingMode, string? Description, bool IsActive);
+public sealed record CatalogItemWriteRequest(string Kind, string Name, string? Sku, decimal ListPrice, long? ProductCategoryId, string? InventoryTrackingMode, string? Description, bool? RequiresBadSectorCount = null);
+public sealed record CatalogItemDto(string Id, string Kind, string Name, string? Sku, decimal ListPrice, string? ProductCategoryId, string? InventoryTrackingMode, string? Description, bool RequiresBadSectorCount, bool IsActive);
 public sealed record ProductCategoryWriteRequest(string Name, string Code, long? ParentCategoryId, string? Description);
 public sealed record ProductCategoryDto(string Id, string Name, string Code, string? ParentCategoryId, string? ParentCategoryName, string? Description, bool IsActive);
 public sealed record FaultWriteRequest(string Description);

@@ -13,6 +13,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<DeviceRecord> Devices => Set<DeviceRecord>();
     public DbSet<ServiceOrderRecord> ServiceOrders => Set<ServiceOrderRecord>();
     public DbSet<ServiceOrderItemRecord> ServiceOrderItems => Set<ServiceOrderItemRecord>();
+    public DbSet<ServiceOrderFaultRecord> ServiceOrderFaults => Set<ServiceOrderFaultRecord>();
     public DbSet<ServiceOrderHistoryRecord> ServiceOrderHistory => Set<ServiceOrderHistoryRecord>();
     public DbSet<ServiceOrderEventRecord> ServiceOrderEvents => Set<ServiceOrderEventRecord>();
     public DbSet<ServiceDepositRecord> ServiceDeposits => Set<ServiceDepositRecord>();
@@ -20,6 +21,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<ServiceOrderTransferRecord> ServiceOrderTransfers => Set<ServiceOrderTransferRecord>();
     public DbSet<ServiceOrderTransferEventRecord> ServiceOrderTransferEvents => Set<ServiceOrderTransferEventRecord>();
     public DbSet<ServiceOrderTransferFinancialEventRecord> ServiceOrderTransferFinancialEvents => Set<ServiceOrderTransferFinancialEventRecord>();
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
     public DbSet<ProductCategoryRecord> ProductCategories => Set<ProductCategoryRecord>();
     public DbSet<CatalogItemRecord> CatalogItems => Set<CatalogItemRecord>();
     public DbSet<FaultRecord> Faults => Set<FaultRecord>();

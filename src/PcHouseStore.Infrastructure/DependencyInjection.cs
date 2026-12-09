@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
@@ -27,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<ServiceOrderHistoryRepository>();
         services.AddScoped<IServiceOrderHistoryRepository>(provider =>
             provider.GetRequiredService<ServiceOrderHistoryRepository>());
+        services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
         return services;
     }
 }

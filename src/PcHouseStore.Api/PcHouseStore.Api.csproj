@@ -19,6 +19,7 @@
     <Compile Include="EmployeeCredentialPolicy.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="ServiceOrderHistoryAdapters.cs" />
+    <Compile Include="ServiceOrderEndpoints.cs" />
   </ItemGroup>
 
   <ItemGroup>

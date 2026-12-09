@@ -13,10 +13,17 @@ public sealed record ValidatedEmployee(long EmployeeId, string EmployeeNameSnaps
 
 public enum EmployeeProtectedOperation
 {
-    ServiceOrderHistoryNote
+    ServiceOrderHistoryNote,
+    ServiceOrderCreate
 }
 
 public static class ServiceOrderHistoryNotePermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class ServiceOrderCreatePermission
 {
     public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
         "EMPLOYEE" or "MANAGER" or "ADMIN";

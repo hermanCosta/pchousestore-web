@@ -366,6 +366,7 @@ public sealed class ServiceOrderHistoryRepositoryTests
     {
         var exception = await Assert.ThrowsAsync<PostgresException>(async () =>
         {
+            await context.Database.OpenConnectionAsync();
             await using var command = context.Database.GetDbConnection().CreateCommand();
             command.CommandText = """
                 INSERT INTO service_order_history

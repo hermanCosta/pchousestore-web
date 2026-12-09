@@ -7,6 +7,7 @@
     <Compile Include="Persistence/Configurations/DeviceConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderItemConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/ServiceOrderFaultConfiguration.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderHistoryRecordConfiguration.cs" />
     <Compile Include="Persistence/Queries/ServiceOrderHistoryCursor.cs" />
     <Compile Include="Persistence/Queries/ServiceOrderHistoryQueryModels.cs" />
@@ -18,6 +19,7 @@
     <Compile Include="Persistence/Entities/DeviceEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderItemEntities.cs" />
+    <Compile Include="Persistence/Entities/ServiceOrderFaultEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderHistoryEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderEventEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceDepositEntities.cs" />
@@ -42,12 +44,15 @@
     <Compile Include="Persistence/Migrations/20261124233000_AddServiceOrderFoundation.cs" />
     <Compile Include="Persistence/Migrations/PcHouseStoreDbContextModelSnapshot.cs" />
     <Compile Include="Persistence/PcHouseStoreDbContext.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderCreationRepository.cs" />
     <Compile Include="Persistence/PcHouseStoreDesignTimeDbContextFactory.cs" />
     <Compile Include="Persistence/Migrations/20261203021153_AddServiceOrderHistoryPersistence.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261203021153_AddServiceOrderHistoryPersistence.cs" />
     <Compile Include="Persistence/Migrations/20261208015751_AddServiceOrderHistoryPaymentSourceIndex.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261208015751_AddServiceOrderHistoryPaymentSourceIndex.cs" />
     <Compile Include="Persistence/Migrations/20261208090000_DisableNewServiceOrderHistoryCorrections.cs" />
+    <Compile Include="Persistence/Migrations/20261209013307_ServiceOrderCreationWorkflow.cs" />
+    <Compile Include="Persistence/Migrations/20261209013307_ServiceOrderCreationWorkflow.Designer.cs" />
   </ItemGroup>
 
   <ItemGroup>
