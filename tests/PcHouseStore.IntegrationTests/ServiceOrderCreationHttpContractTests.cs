@@ -59,6 +59,35 @@ public sealed class ServiceOrderCreationHttpContractTests
         Assert.Equal(400, context.Response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("unauthorized", 401, "shop_session_required")]
+    [InlineData("not_found", 404, "service_order_history_not_found")]
+    [InlineData("cursor", 400, "invalid_cursor")]
+    public async Task HistoryEndpoint_MapsAuthorizationScopeAndCursorErrors(string failure, int status, string code)
+    {
+        Exception exception = failure switch
+        {
+            "unauthorized" => new UnauthorizedAccessException(),
+            "not_found" => new ServiceOrderHistoryNotFoundException(),
+            _ => new InvalidServiceOrderHistoryCursorException()
+        };
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var get = typeof(ServiceOrderEndpoints).GetMethod("GetHistoryAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(get.Invoke(null,
+            [77L, context, new StubHistoryHandler(new([], null), exception), loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(status, context.Response.StatusCode);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal(code, json.RootElement.GetProperty("code").GetString());
+    }
+
     [Fact]
     public async Task CreateEndpoint_Returns201WithCompleteBodyAndNoLocationHeader()
     {
@@ -100,20 +129,53 @@ public sealed class ServiceOrderCreationHttpContractTests
         Assert.Single(root.GetProperty("history").EnumerateArray());
     }
 
-    private sealed class StubCreationHandler(ServiceOrderCreationResult result) : IServiceOrderCreationCommandHandler
+    [Fact]
+    public async Task CreateEndpoint_ReturnsDocumentedBusinessErrorEnvelope()
+    {
+        var handler = new StubCreationHandler(exception: new ServiceOrderCreationException(
+            "business_rule_violation", "The ServiceOrder cannot be created.", 422,
+            [new("badSector", "required", "Bad-sector count is required.")]));
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var request = new CreateServiceOrderHttpRequest(
+            "10", "30", null, ["60"], [new CreateServiceOrderLineHttpRequest("50", 1)],
+            null, null, "EMP001", "secret");
+        var create = typeof(ServiceOrderEndpoints).GetMethod("CreateAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(create.Invoke(null,
+            [request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(422, context.Response.StatusCode);
+        Assert.False(context.Response.Headers.ContainsKey("Location"));
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("business_rule_violation", json.RootElement.GetProperty("code").GetString());
+        Assert.Equal("badSector", json.RootElement.GetProperty("errors")[0].GetProperty("field").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    private sealed class StubCreationHandler(ServiceOrderCreationResult? result = null, Exception? exception = null) : IServiceOrderCreationCommandHandler
     {
         public Task<ServiceOrderCreationResult> HandleAsync(
             CreateServiceOrderCommand command,
-            CancellationToken cancellationToken = default) => Task.FromResult(result);
+            CancellationToken cancellationToken = default) => exception is not null
+                ? Task.FromException<ServiceOrderCreationResult>(exception)
+                : Task.FromResult(result!);
     }
 
-    private sealed class StubHistoryHandler(ServiceOrderHistoryPageDto result) : IServiceOrderHistoryQueryHandler
+    private sealed class StubHistoryHandler(ServiceOrderHistoryPageDto result, Exception? exception = null) : IServiceOrderHistoryQueryHandler
     {
         public ServiceOrderHistoryQuery? Query { get; private set; }
         public Task<ServiceOrderHistoryPageDto> HandleAsync(ServiceOrderHistoryQuery query, CancellationToken cancellationToken = default)
         {
             Query = query;
-            return Task.FromResult(result);
+            return exception is not null
+                ? Task.FromException<ServiceOrderHistoryPageDto>(exception)
+                : Task.FromResult(result);
         }
     }
 }
