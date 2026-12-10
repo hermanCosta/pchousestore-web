@@ -112,6 +112,7 @@ public sealed class ServiceOrderHistoryApplicationTests
         var result = await handler.HandleAsync(new ServiceOrderHistoryQuery(77));
 
         Assert.Equal(42, repository.LastCompanyId);
+        Assert.Equal(3, repository.LastActiveShopId);
         Assert.Equal("opaque", result.NextCursor);
         Assert.Equal(2, result.Items.Count);
         var contextualParent = result.Items[0];
@@ -192,12 +193,14 @@ public sealed class ServiceOrderHistoryApplicationTests
     {
         public ServiceOrderHistoryReadPage Page { get; init; } = new([], null);
         public long LastCompanyId { get; private set; }
+        public long LastActiveShopId { get; private set; }
         public bool OrderIsInActiveShop { get; init; }
         public ServiceOrderHistoryAppendData? Staged { get; private set; }
 
-        public Task<ServiceOrderHistoryReadPage> GetPageAsync(long serviceOrderId, long companyId, ServiceOrderHistoryFilter? filters = null, string? cursor = null, CancellationToken cancellationToken = default)
+        public Task<ServiceOrderHistoryReadPage> GetPageAsync(long serviceOrderId, long companyId, long activeShopId, ServiceOrderHistoryFilter? filters = null, string? cursor = null, CancellationToken cancellationToken = default)
         {
             LastCompanyId = companyId;
+            LastActiveShopId = activeShopId;
             return Task.FromResult(Page);
         }
 

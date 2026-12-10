@@ -6,11 +6,59 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PcHouseStore.Api;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.History;
 
 namespace PcHouseStore.IntegrationTests;
 
 public sealed class ServiceOrderCreationHttpContractTests
 {
+    [Fact]
+    public async Task HistoryEndpoint_UsesFiltersAndReturnsContextOnlyMarker()
+    {
+        var dto = new ServiceOrderHistoryPageDto(
+            [new ServiceOrderHistoryEntryDto(1, "MANUAL_NOTE", "note", "Employee", "Shop", DateTime.UtcNow, true, [])], "cursor");
+        var handler = new StubHistoryHandler(dto);
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?historyCursor=cursor&entryType=manual_note&entryType=creation&employeeId=8&shopId=9&fromDate=2026-12-01&toDate=2026-12-09");
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var get = typeof(ServiceOrderEndpoints).GetMethod("GetHistoryAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(get);
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(get!.Invoke(null,
+            [77L, context, handler, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(77, handler.Query!.ServiceOrderId);
+        Assert.Equal(["manual_note", "creation"], handler.Query.Filters!.EntryTypes);
+        Assert.Equal(8, handler.Query.Filters.EmployeeId);
+        Assert.Equal(9, handler.Query.Filters.ShopId);
+        Assert.Equal("cursor", handler.Query.Cursor);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.True(json.RootElement.GetProperty("items")[0].GetProperty("isContextOnly").GetBoolean());
+    }
+
+    [Fact]
+    public async Task HistoryEndpoint_RejectsMalformedDate()
+    {
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?fromDate=12-01-2026");
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var get = typeof(ServiceOrderEndpoints).GetMethod("GetHistoryAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(get.Invoke(null,
+            [77L, context, new StubHistoryHandler(new([], null)), loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+        Assert.Equal(400, context.Response.StatusCode);
+    }
+
     [Fact]
     public async Task CreateEndpoint_Returns201WithCompleteBodyAndNoLocationHeader()
     {
@@ -57,5 +105,15 @@ public sealed class ServiceOrderCreationHttpContractTests
         public Task<ServiceOrderCreationResult> HandleAsync(
             CreateServiceOrderCommand command,
             CancellationToken cancellationToken = default) => Task.FromResult(result);
+    }
+
+    private sealed class StubHistoryHandler(ServiceOrderHistoryPageDto result) : IServiceOrderHistoryQueryHandler
+    {
+        public ServiceOrderHistoryQuery? Query { get; private set; }
+        public Task<ServiceOrderHistoryPageDto> HandleAsync(ServiceOrderHistoryQuery query, CancellationToken cancellationToken = default)
+        {
+            Query = query;
+            return Task.FromResult(result);
+        }
     }
 }

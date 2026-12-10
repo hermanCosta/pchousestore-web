@@ -66,12 +66,13 @@ public sealed class ServiceOrderHistoryQueryHandler(
     {
         var errors = validator.Validate(query);
         if (errors.Count > 0) throw new ServiceOrderHistoryValidationException(errors);
-        if (shopSession.CompanyId <= 0)
-            throw new InvalidOperationException("The authenticated ShopSession Company context is invalid.");
+        if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
+            throw new UnauthorizedAccessException("The authenticated ShopSession context is invalid.");
 
         var page = await repository.GetPageAsync(
             query.ServiceOrderId,
             shopSession.CompanyId,
+            shopSession.ShopId,
             query.Filters,
             query.Cursor,
             cancellationToken);

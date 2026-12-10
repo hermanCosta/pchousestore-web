@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.History;
+using System.Globalization;
 
 namespace PcHouseStore.Api;
 
@@ -9,7 +11,107 @@ public static class ServiceOrderEndpoints
     {
         var serviceOrders = routes.MapGroup("/api/v1/service-orders").RequireAuthorization("ShopApi");
         serviceOrders.MapPost("", CreateAsync);
+        serviceOrders.MapGet("/{serviceOrderId:long}/history", GetHistoryAsync);
         return routes;
+    }
+
+    private static async Task<IResult> GetHistoryAsync(
+        long serviceOrderId,
+        HttpContext context,
+        IServiceOrderHistoryQueryHandler handler,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        var query = context.Request.Query;
+        var errors = new List<ServiceOrderHistoryValidationError>();
+        if (!TryParseOptionalPositiveId(query["employeeId"], "employeeId", errors, out var employeeId) ||
+            !TryParseOptionalPositiveId(query["shopId"], "shopId", errors, out var shopId))
+            return Error(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        if (!TryParseDate(query["fromDate"], "fromDate", errors, out var fromDate) ||
+            !TryParseDate(query["toDate"], "toDate", errors, out var toDate))
+            return Error(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        var cursorValues = query["historyCursor"];
+        if (cursorValues.Count > 1)
+            errors.Add(new("historyCursor", "single_value_required", "historyCursor must be supplied once."));
+        var cursor = cursorValues.Count == 1 ? cursorValues[0] : null;
+        if (errors.Count > 0)
+            return Error(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        var filters = new ServiceOrderHistoryFilter(
+            query["entryType"].Where(value => value is not null).Select(value => value!).ToArray(),
+            employeeId,
+            shopId,
+            fromDate,
+            toDate);
+        try
+        {
+            var result = await handler.HandleAsync(new ServiceOrderHistoryQuery(serviceOrderId, filters, cursor), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (ServiceOrderHistoryValidationException exception)
+        {
+            return Error(context, 400, "validation_failed", "One or more query parameters are invalid.", exception.Errors);
+        }
+        catch (InvalidServiceOrderHistoryCursorException)
+        {
+            return Error(context, 400, "invalid_cursor", "The historyCursor is invalid or incompatible with these filters.",
+                new[] { new ServiceOrderHistoryValidationError("historyCursor", "invalid_cursor", "The cursor is invalid or incompatible with these filters.") });
+        }
+        catch (ServiceOrderHistoryNotFoundException)
+        {
+            return Error(context, 404, "service_order_history_not_found", "The ServiceOrder History was not found.");
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Error(context, 401, "shop_session_required", "An authenticated ShopSession is required.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderHistoryQuery").LogError(exception,
+                "ServiceOrder History query failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The ServiceOrder History could not be retrieved.");
+        }
+    }
+
+    private static bool TryParseOptionalPositiveId(
+        Microsoft.Extensions.Primitives.StringValues value,
+        string field,
+        ICollection<ServiceOrderHistoryValidationError> errors,
+        out long? result)
+    {
+        result = null;
+        if (value.Count == 0) return true;
+        if (value.Count == 1 && TryParseId(value[0], out var parsed))
+        {
+            result = parsed;
+            return true;
+        }
+        errors.Add(new(field, "invalid_format", $"{field} must be a single positive decimal identifier."));
+        return false;
+    }
+
+    private static bool TryParseDate(
+        Microsoft.Extensions.Primitives.StringValues value,
+        string field,
+        ICollection<ServiceOrderHistoryValidationError> errors,
+        out DateOnly? result)
+    {
+        result = null;
+        if (value.Count == 0) return true;
+        if (value.Count == 1 && DateOnly.TryParseExact(value[0], "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out var parsed))
+        {
+            result = parsed;
+            return true;
+        }
+        errors.Add(new(field, "invalid_format", $"{field} must use yyyy-MM-dd format."));
+        return false;
     }
 
     private static async Task<IResult> CreateAsync(
@@ -116,6 +218,24 @@ public static class ServiceOrderEndpoints
             ["message"] = message
         };
         if (errors is { Count: > 0 })
+            body["errors"] = errors.Select(error => new { field = error.Field, code = error.Code, message = error.Message }).ToArray();
+        if (statusCode == 500) body["traceId"] = context.TraceIdentifier;
+        return Results.Json(body, statusCode: statusCode);
+    }
+
+    private static IResult Error(
+        HttpContext context,
+        int statusCode,
+        string code,
+        string message,
+        IReadOnlyList<ServiceOrderHistoryValidationError> errors)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["code"] = code,
+            ["message"] = message
+        };
+        if (errors.Count > 0)
             body["errors"] = errors.Select(error => new { field = error.Field, code = error.Code, message = error.Message }).ToArray();
         if (statusCode == 500) body["traceId"] = context.TraceIdentifier;
         return Results.Json(body, statusCode: statusCode);

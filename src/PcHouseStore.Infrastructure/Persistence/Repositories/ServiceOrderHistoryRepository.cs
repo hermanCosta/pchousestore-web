@@ -19,6 +19,7 @@ public sealed class ServiceOrderHistoryRepository(
     async Task<ServiceOrderHistoryReadPage> IServiceOrderHistoryRepository.GetPageAsync(
         long serviceOrderId,
         long companyId,
+        long activeShopId,
         ServiceOrderHistoryFilter? filters,
         string? cursor,
         CancellationToken cancellationToken)
@@ -28,6 +29,7 @@ public sealed class ServiceOrderHistoryRepository(
             var page = await GetPageAsync(
                 serviceOrderId,
                 companyId,
+                activeShopId,
                 filters is null
                     ? null
                     : new ServiceOrderHistoryQueryFilter(
@@ -107,12 +109,14 @@ public sealed class ServiceOrderHistoryRepository(
     public async Task<ServiceOrderHistoryPage> GetPageAsync(
         long serviceOrderId,
         long companyId,
+        long activeShopId,
         ServiceOrderHistoryQueryFilter? filters = null,
         string? cursor = null,
         CancellationToken cancellationToken = default)
     {
         if (serviceOrderId <= 0) throw new ArgumentOutOfRangeException(nameof(serviceOrderId));
         if (companyId <= 0) throw new ArgumentOutOfRangeException(nameof(companyId));
+        if (activeShopId <= 0) throw new ArgumentOutOfRangeException(nameof(activeShopId));
 
         var normalizedFilters = (filters ?? new ServiceOrderHistoryQueryFilter()).Normalize();
         CursorBoundary? boundary = cursor is null
@@ -122,6 +126,15 @@ public sealed class ServiceOrderHistoryRepository(
         await using var ownedTransaction = dbContext.Database.CurrentTransaction is null
             ? await dbContext.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, cancellationToken)
             : null;
+
+        var visible = await dbContext.ServiceOrders.AsNoTracking().AnyAsync(order =>
+            order.Id == serviceOrderId && order.CompanyId == companyId &&
+            (order.ShopId == activeShopId || dbContext.ServiceOrderTransferEvents.Any(transferEvent =>
+                transferEvent.ServiceOrderId == serviceOrderId &&
+                transferEvent.CompanyId == companyId &&
+                transferEvent.EventType == "TRANSFER_RECEIVED")), cancellationToken);
+        if (!visible)
+            throw new ServiceOrderHistoryNotFoundException();
 
         var dateWindows = normalizedFilters.FromDate.HasValue || normalizedFilters.ToDate.HasValue
             ? await GetDateWindowsAsync(serviceOrderId, companyId, normalizedFilters, cancellationToken)

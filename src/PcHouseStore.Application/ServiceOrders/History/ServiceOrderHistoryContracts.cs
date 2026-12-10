@@ -86,11 +86,18 @@ public sealed class InvalidServiceOrderHistoryCursorException : Exception
     }
 }
 
+public sealed class ServiceOrderHistoryNotFoundException : Exception
+{
+    public ServiceOrderHistoryNotFoundException()
+        : base("The ServiceOrder History is not available in the active Shop.") { }
+}
+
 public interface IServiceOrderHistoryRepository
 {
     Task<ServiceOrderHistoryReadPage> GetPageAsync(
         long serviceOrderId,
         long companyId,
+        long activeShopId,
         ServiceOrderHistoryFilter? filters = null,
         string? cursor = null,
         CancellationToken cancellationToken = default);

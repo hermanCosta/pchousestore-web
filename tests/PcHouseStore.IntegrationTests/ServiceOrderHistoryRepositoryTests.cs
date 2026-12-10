@@ -22,13 +22,13 @@ public sealed class ServiceOrderHistoryRepositoryTests
             new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
 
         await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
-            repository.GetPageAsync(1, 1, cursor: "tampered-cursor"));
+            repository.GetPageAsync(1, 1, 1, cursor: "tampered-cursor"));
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            repository.GetPageAsync(1, 1, new ServiceOrderHistoryQueryFilter(
+            repository.GetPageAsync(1, 1, 1, new ServiceOrderHistoryQueryFilter(
                 FromDate: new DateOnly(2026, 3, 30),
                 ToDate: new DateOnly(2026, 3, 29))));
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            repository.GetPageAsync(1, 1, new ServiceOrderHistoryQueryFilter(EmployeeId: 0)));
+            repository.GetPageAsync(1, 1, 1, new ServiceOrderHistoryQueryFilter(EmployeeId: 0)));
     }
 
     [PostgreSqlFact]
@@ -66,7 +66,18 @@ public sealed class ServiceOrderHistoryRepositoryTests
                 context,
                 new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
 
-            var firstPage = await repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId);
+            await Assert.ThrowsAsync<PcHouseStore.Application.ServiceOrders.History.ServiceOrderHistoryNotFoundException>(() =>
+                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId, fixture.SecondShopId));
+            await Assert.ThrowsAsync<PcHouseStore.Application.ServiceOrders.History.ServiceOrderHistoryNotFoundException>(() =>
+                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId + 1, fixture.PrimaryShopId));
+            await Assert.ThrowsAsync<PcHouseStore.Application.ServiceOrders.History.ServiceOrderHistoryNotFoundException>(() =>
+                repository.GetPageAsync(fixture.ServiceOrderId + 1, fixture.CompanyId, fixture.PrimaryShopId));
+            await AddReceivedTransferEvidenceAsync(context, fixture);
+            var transferredShopPage = await repository.GetPageAsync(
+                fixture.ServiceOrderId, fixture.CompanyId, fixture.SecondShopId);
+            Assert.NotEmpty(transferredShopPage.Items);
+
+            var firstPage = await repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId, fixture.PrimaryShopId);
             Assert.Equal(50, firstPage.Items.Count);
             Assert.NotNull(firstPage.NextCursor);
             Assert.Equal(fixture.RootIds.Take(50), firstPage.Items.Select(entry => entry.Id));
@@ -75,6 +86,7 @@ public sealed class ServiceOrderHistoryRepositoryTests
             var nextPage = await repository.GetPageAsync(
                 fixture.ServiceOrderId,
                 fixture.CompanyId,
+                fixture.PrimaryShopId,
                 cursor: firstPage.NextCursor);
             Assert.Equal(fixture.RootIds[50], nextPage.Items[0].Id);
             Assert.Equal(4, nextPage.Items.Count);
@@ -82,6 +94,7 @@ public sealed class ServiceOrderHistoryRepositoryTests
             var filtered = await repository.GetPageAsync(
                 fixture.ServiceOrderId,
                 fixture.CompanyId,
+                fixture.PrimaryShopId,
                 new ServiceOrderHistoryQueryFilter(EntryTypes: [" target ", "CORRECTION_MATCH"]));
             Assert.Equal(fixture.RootIds.Take(2), filtered.Items.Select(entry => entry.Id));
             Assert.True(filtered.Items[0].IsContextOnly);
@@ -96,18 +109,21 @@ public sealed class ServiceOrderHistoryRepositoryTests
             var employeeFiltered = await repository.GetPageAsync(
                 fixture.ServiceOrderId,
                 fixture.CompanyId,
+                fixture.PrimaryShopId,
                 new ServiceOrderHistoryQueryFilter(EmployeeId: fixture.SecondEmployeeId));
             Assert.Equal(fixture.RootIds[0], Assert.Single(employeeFiltered.Items).Id);
 
             var shopFiltered = await repository.GetPageAsync(
                 fixture.ServiceOrderId,
                 fixture.CompanyId,
+                fixture.PrimaryShopId,
                 new ServiceOrderHistoryQueryFilter(ShopId: fixture.SecondShopId));
             Assert.Equal("Los Angeles Shop", Assert.Single(shopFiltered.Items).ShopName);
 
             var combinedFiltered = await repository.GetPageAsync(
                 fixture.ServiceOrderId,
                 fixture.CompanyId,
+                fixture.PrimaryShopId,
                 new ServiceOrderHistoryQueryFilter(
                     EntryTypes: ["CORRECTION_MATCH"],
                     EmployeeId: fixture.SecondEmployeeId));
@@ -116,21 +132,22 @@ public sealed class ServiceOrderHistoryRepositoryTests
             var dateFiltered = await repository.GetPageAsync(
                 fixture.ServiceOrderId,
                 fixture.CompanyId,
+                fixture.PrimaryShopId,
                 new ServiceOrderHistoryQueryFilter(
                     FromDate: new DateOnly(2026, 3, 29),
                     ToDate: new DateOnly(2026, 3, 29)));
             Assert.Equal(fixture.DateBoundaryRootIds, dateFiltered.Items.Select(entry => entry.Id));
 
             await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
-                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId,
+                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId, fixture.PrimaryShopId,
                     cursor: (firstPage.NextCursor![0] == 'A' ? "B" : "A") + firstPage.NextCursor[1..]));
             await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
-                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId,
+                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId, fixture.PrimaryShopId,
                     new ServiceOrderHistoryQueryFilter(EmployeeId: fixture.SecondEmployeeId), firstPage.NextCursor));
             await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
-                repository.GetPageAsync(fixture.ServiceOrderId + 1, fixture.CompanyId, cursor: firstPage.NextCursor));
+                repository.GetPageAsync(fixture.ServiceOrderId + 1, fixture.CompanyId, fixture.PrimaryShopId, cursor: firstPage.NextCursor));
             await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
-                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId + 1, cursor: firstPage.NextCursor));
+                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId + 1, fixture.PrimaryShopId, cursor: firstPage.NextCursor));
         }
         finally
         {
@@ -352,8 +369,57 @@ public sealed class ServiceOrderHistoryRepositoryTests
             serviceOrder.Id,
             secondEmployee.Id,
             secondaryShop.Id,
+            primaryShop.Id,
             roots.Select(root => root.Id).ToArray(),
             boundaryRoots.Where(root => root.Description != "Dublin local March 30").Select(root => root.Id).ToArray());
+    }
+
+    private static async Task AddReceivedTransferEvidenceAsync(PcHouseStoreDbContext context, RepositoryFixture fixture)
+    {
+        var order = await context.ServiceOrders.SingleAsync(item => item.Id == fixture.ServiceOrderId);
+        var transfer = new ServiceOrderTransferRecord
+        {
+            CompanyId = fixture.CompanyId,
+            ServiceOrderId = fixture.ServiceOrderId,
+            SourceShopId = fixture.PrimaryShopId,
+            DestinationShopId = fixture.SecondShopId,
+            Status = "RETURNED_TO_SOURCE",
+            CreatedByEmployeeId = order.CreatedByEmployeeId,
+            CreatedAt = DateTime.UtcNow
+        };
+        context.ServiceOrderTransfers.Add(transfer);
+        await context.SaveChangesAsync();
+
+        var financialEvent = new ServiceOrderTransferFinancialEventRecord
+        {
+            CompanyId = fixture.CompanyId,
+            ServiceOrderTransferId = transfer.Id,
+            ServiceOrderId = fixture.ServiceOrderId,
+            SourceShopId = fixture.PrimaryShopId,
+            DestinationShopId = fixture.SecondShopId,
+            EmployeeId = order.CreatedByEmployeeId,
+            EmployeeNameSnapshot = "First Employee",
+            OccurredAt = DateTime.UtcNow,
+            CreatedAt = DateTime.UtcNow,
+            CurrencyCode = "EUR"
+        };
+        context.ServiceOrderTransferFinancialEvents.Add(financialEvent);
+        await context.SaveChangesAsync();
+        context.ServiceOrderTransferEvents.Add(new ServiceOrderTransferEventRecord
+        {
+            CompanyId = fixture.CompanyId,
+            ServiceOrderTransferId = transfer.Id,
+            ServiceOrderId = fixture.ServiceOrderId,
+            SourceShopId = fixture.PrimaryShopId,
+            DestinationShopId = fixture.SecondShopId,
+            ActorShopId = fixture.SecondShopId,
+            EventType = "TRANSFER_RECEIVED",
+            EmployeeId = order.CreatedByEmployeeId,
+            EmployeeNameSnapshot = "First Employee",
+            FinancialEventId = financialEvent.Id,
+            OccurredAt = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync();
     }
 
     private static async Task AssertNewCorrectionIsBlockedAsync(
@@ -395,6 +461,7 @@ public sealed class ServiceOrderHistoryRepositoryTests
         long ServiceOrderId,
         long SecondEmployeeId,
         long SecondShopId,
+        long PrimaryShopId,
         long[] RootIds,
         long[] DateBoundaryRootIds);
 }
