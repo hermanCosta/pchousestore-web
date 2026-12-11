@@ -306,25 +306,25 @@ describe("Application shell navigation", () => {
   it(
     "updates the hamburger expanded state when the menu is toggled",
     async () => {
-    const user = userEvent.setup();
-    await renderAuthenticatedApp();
+      const user = userEvent.setup();
+      await renderAuthenticatedApp();
 
-    const trigger = screen.getByRole("button", {
-      name: "Open administration menu",
-    });
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
+      const trigger = screen.getByRole("button", {
+        name: "Open administration menu",
+      });
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
 
-    await user.click(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    expect(
-      screen.getByRole("navigation", { name: "Administration" }),
-    ).toBeInTheDocument();
+      await user.click(trigger);
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
+      expect(
+        screen.getByRole("navigation", { name: "Administration" }),
+      ).toBeInTheDocument();
 
-    await user.click(trigger);
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(
-      screen.queryByRole("navigation", { name: "Administration" }),
-    ).not.toBeInTheDocument();
+      await user.click(trigger);
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+      expect(
+        screen.queryByRole("navigation", { name: "Administration" }),
+      ).not.toBeInTheDocument();
     },
   );
 });
