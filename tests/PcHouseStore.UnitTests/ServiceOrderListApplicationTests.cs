@@ -40,10 +40,11 @@ public sealed class ServiceOrderListApplicationTests
 
         Assert.Equal(71, repository.CompanyId);
         Assert.Equal(82, repository.ShopId);
-        Assert.Equal("John", repository.Query!.Search);
-        Assert.Equal(["IN_PROGRESS", "CREATED"], repository.Query.Statuses);
-        Assert.Equal("displayNumber", repository.Query.SortBy);
-        Assert.Equal("asc", repository.Query.SortDirection);
+        var normalizedQuery = Assert.IsType<ServiceOrderListQuery>(repository.Query);
+        Assert.Equal("John", normalizedQuery.Search);
+        Assert.Equal(["IN_PROGRESS", "CREATED"], normalizedQuery.Statuses);
+        Assert.Equal("displayNumber", normalizedQuery.SortBy);
+        Assert.Equal("asc", normalizedQuery.SortDirection);
     }
 
     [Fact]

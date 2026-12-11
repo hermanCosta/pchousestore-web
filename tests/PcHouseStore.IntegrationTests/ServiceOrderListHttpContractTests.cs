@@ -20,14 +20,15 @@ public sealed class ServiceOrderListHttpContractTests
         await ExecuteListAsync(context, handler);
 
         Assert.Equal(200, context.Response.StatusCode);
-        Assert.Equal(" John ", handler.Query!.Search);
-        Assert.Equal(["created", "in_progress"], handler.Query.Statuses);
-        Assert.Equal(DateTimeOffset.Parse("2026-12-01T00:00:00+01:00"), handler.Query.CreatedFrom);
-        Assert.Equal(DateTimeOffset.Parse("2026-12-10T00:00:00Z"), handler.Query.CreatedTo);
-        Assert.Equal(2, handler.Query.Page);
-        Assert.Equal(25, handler.Query.PageSize);
-        Assert.Equal("displayNumber", handler.Query.SortBy);
-        Assert.Equal("asc", handler.Query.SortDirection);
+        var parsedQuery = Assert.IsType<ServiceOrderListQuery>(handler.Query);
+        Assert.Equal(" John ", parsedQuery.Search);
+        Assert.Equal(["created", "in_progress"], parsedQuery.Statuses);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-01T00:00:00+01:00"), parsedQuery.CreatedFrom);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-10T00:00:00Z"), parsedQuery.CreatedTo);
+        Assert.Equal(2, parsedQuery.Page);
+        Assert.Equal(25, parsedQuery.PageSize);
+        Assert.Equal("displayNumber", parsedQuery.SortBy);
+        Assert.Equal("asc", parsedQuery.SortDirection);
         context.Response.Body.Position = 0;
         using var json = await JsonDocument.ParseAsync(context.Response.Body);
         Assert.Equal(0, json.RootElement.GetProperty("totalItems").GetInt64());
@@ -53,10 +54,11 @@ public sealed class ServiceOrderListHttpContractTests
 
         await ExecuteListAsync(context, handler);
 
-        Assert.Equal(1, handler.Query!.Page);
-        Assert.Equal(20, handler.Query.PageSize);
-        Assert.Equal("createdAt", handler.Query.SortBy);
-        Assert.Equal("desc", handler.Query.SortDirection);
+        var parsedQuery = Assert.IsType<ServiceOrderListQuery>(handler.Query);
+        Assert.Equal(1, parsedQuery.Page);
+        Assert.Equal(20, parsedQuery.PageSize);
+        Assert.Equal("createdAt", parsedQuery.SortBy);
+        Assert.Equal("desc", parsedQuery.SortDirection);
     }
 
     private static DefaultHttpContext CreateContext(string query)
