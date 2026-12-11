@@ -61,8 +61,13 @@ public sealed class ServiceOrderCreationPersistenceTests
             await context.SaveChangesAsync();
             var foreignFault = new FaultRecord
             {
-                CompanyId = foreignCompany.Id, SequenceNumber = 1, Code = "FOREIGN", Description = "Foreign fault",
-                IsActive = true, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow
+                CompanyId = foreignCompany.Id,
+                SequenceNumber = 1,
+                Code = "FOREIGN",
+                Description = "Foreign fault",
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
             };
             context.Faults.Add(foreignFault);
             await context.SaveChangesAsync();

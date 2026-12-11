@@ -65,7 +65,7 @@ public sealed class ServiceOrderListHttpContractTests
     {
         var context = new DefaultHttpContext();
         context.Request.QueryString = new QueryString(query);
-        var services = new ServiceCollection().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
         context.RequestServices = services;
         context.Response.Body = new MemoryStream();
         return context;
