@@ -961,22 +961,141 @@ button:disabled {
 }
 
 /* Service Order History timeline */
-.service-order-history { margin-top: 1.25rem; }
-.service-order-history-list, .service-order-history-corrections { display: grid; gap: 1rem; margin: 0; padding: 0; list-style: none; }
-.service-order-history-item { position: relative; min-width: 0; }
-.service-order-history-entry { display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: 0.8rem; }
-.service-order-history-marker { position: relative; width: 0.7rem; height: 0.7rem; margin: 0.35rem auto 0; border: 2px solid var(--app-primary); border-radius: 50%; background: var(--app-card); }
-.service-order-history-item:not(:last-child) > .service-order-history-entry > .service-order-history-marker::after { position: absolute; top: 0.55rem; bottom: -1.55rem; left: 0.18rem; width: 1px; background: var(--app-border); content: ""; }
-.service-order-history-content { min-width: 0; padding: 0 0 0.25rem; }
-.service-order-history-entry-header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.35rem 1rem; }
-.service-order-history-entry-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
-.service-order-history-entry-title h3 { margin: 0; color: var(--pc-navy-900); font-size: 0.98rem; }
-.service-order-history-timestamp { color: var(--app-text-muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; }
-.service-order-history-description { margin: 0.45rem 0 0; color: var(--app-text); line-height: 1.5; overflow-wrap: anywhere; white-space: pre-wrap; }
-.service-order-history-attribution { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.55rem 0 0; color: var(--app-text-muted); font-size: 0.82rem; }
-.service-order-history-context-label { padding: 0.15rem 0.45rem; border: 1px solid var(--app-border); border-radius: 99px; color: var(--app-text-muted); font-size: 0.7rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; }
-.service-order-history-item.context-only > .service-order-history-entry .service-order-history-marker { border-color: var(--app-text-muted); background: var(--pc-surface-50); }
-.service-order-history-corrections { margin: 0.9rem 0 0 0.35rem; padding-left: 0.8rem; border-left: 2px solid var(--app-border); }
-.service-order-history-corrections .service-order-history-entry { grid-template-columns: 0.75rem minmax(0, 1fr); gap: 0.6rem; }
-.service-order-history-corrections .service-order-history-marker { width: 0.55rem; height: 0.55rem; border-color: var(--app-text-muted); }
-.service-order-history-empty { margin: 0; padding: 1.1rem; border: 1px dashed var(--app-border); border-radius: 0.65rem; color: var(--app-text-muted); text-align: center; }
+.service-order-history {
+  margin-top: 1.25rem;
+}
+
+.service-order-history-list,
+.service-order-history-corrections {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.service-order-history-item {
+  position: relative;
+  min-width: 0;
+}
+
+.service-order-history-entry {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  gap: 0.8rem;
+}
+
+.service-order-history-marker {
+  position: relative;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin: 0.35rem auto 0;
+  border: 2px solid var(--app-primary);
+  border-radius: 50%;
+  background: var(--app-card);
+}
+
+.service-order-history-item:not(:last-child)
+  > .service-order-history-entry
+  > .service-order-history-marker::after {
+  position: absolute;
+  top: 0.55rem;
+  bottom: -1.55rem;
+  left: 0.18rem;
+  width: 1px;
+  background: var(--app-border);
+  content: "";
+}
+
+.service-order-history-content {
+  min-width: 0;
+  padding: 0 0 0.25rem;
+}
+
+.service-order-history-entry-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+}
+
+.service-order-history-entry-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.service-order-history-entry-title h3 {
+  margin: 0;
+  color: var(--pc-navy-900);
+  font-size: 0.98rem;
+}
+
+.service-order-history-timestamp {
+  color: var(--app-text-muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.service-order-history-description {
+  margin: 0.45rem 0 0;
+  color: var(--app-text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.service-order-history-attribution {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.55rem 0 0;
+  color: var(--app-text-muted);
+  font-size: 0.82rem;
+}
+
+.service-order-history-context-label {
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--app-border);
+  border-radius: 99px;
+  color: var(--app-text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.service-order-history-item.context-only
+  > .service-order-history-entry
+  .service-order-history-marker {
+  border-color: var(--app-text-muted);
+  background: var(--pc-surface-50);
+}
+
+.service-order-history-corrections {
+  margin: 0.9rem 0 0 0.35rem;
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--app-border);
+}
+
+.service-order-history-corrections .service-order-history-entry {
+  grid-template-columns: 0.75rem minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.service-order-history-corrections .service-order-history-marker {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-color: var(--app-text-muted);
+}
+
+.service-order-history-empty {
+  margin: 0;
+  padding: 1.1rem;
+  border: 1px dashed var(--app-border);
+  border-radius: 0.65rem;
+  color: var(--app-text-muted);
+  text-align: center;
+}
