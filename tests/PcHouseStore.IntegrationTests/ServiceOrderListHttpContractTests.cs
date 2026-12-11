@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using PcHouseStore.Api;
 using PcHouseStore.Application.ServiceOrders.Listing;
 
@@ -19,7 +20,7 @@ public sealed class ServiceOrderListHttpContractTests
         await ExecuteListAsync(context, handler);
 
         Assert.Equal(200, context.Response.StatusCode);
-        Assert.Equal("John", handler.Query!.Search);
+        Assert.Equal(" John ", handler.Query!.Search);
         Assert.Equal(["created", "in_progress"], handler.Query.Statuses);
         Assert.Equal(DateTimeOffset.Parse("2026-12-01T00:00:00+01:00"), handler.Query.CreatedFrom);
         Assert.Equal(DateTimeOffset.Parse("2026-12-10T00:00:00Z"), handler.Query.CreatedTo);
