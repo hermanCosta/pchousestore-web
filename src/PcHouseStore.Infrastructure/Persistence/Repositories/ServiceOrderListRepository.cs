@@ -68,7 +68,7 @@ public sealed class ServiceOrderListRepository(PcHouseStoreDbContext dbContext) 
                     row.Order.DisplayNumber,
                     row.Order.Status,
                     row.Order.TechnicalOutcome,
-                    DateTime.SpecifyKind(row.Order.CreatedAt, DateTimeKind.Utc),
+                    row.Order.CreatedAt,
                     new ServiceOrderListCustomerDto(
                         row.Customer.Id.ToString(),
                         (row.Person.FirstName + " " + row.Person.LastName).Trim(),
