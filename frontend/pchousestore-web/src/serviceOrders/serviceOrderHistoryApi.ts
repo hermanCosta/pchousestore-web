@@ -119,7 +119,9 @@ function appendOptionalQueryValue(
   key: string,
   value: string | null | undefined,
 ) {
-  if (value != null && value.trim()) query.set(key, value.trim());
+  if (value != null && value.trim()) {
+    query.set(key, value.trim());
+  }
 }
 
 async function createHistoryApiError(
@@ -143,7 +145,12 @@ async function createHistoryApiError(
     ? payload.errors.filter(isHistoryFieldError)
     : [];
 
-  return new ServiceOrderHistoryApiError(message, response.status, code, errors);
+  return new ServiceOrderHistoryApiError(
+    message,
+    response.status,
+    code,
+    errors,
+  );
 }
 
 function isHistoryFieldError(

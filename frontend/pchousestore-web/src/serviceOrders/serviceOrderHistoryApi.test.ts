@@ -131,12 +131,14 @@ describe("getServiceOrderHistoryPage", () => {
       jsonResponse(
         {
           code: "invalid_cursor",
-          message: "The historyCursor is invalid or incompatible with these filters.",
+          message:
+            "The historyCursor is invalid or incompatible with these filters.",
           errors: [
             {
               field: "historyCursor",
               code: "invalid_cursor",
-              message: "The cursor is invalid or incompatible with these filters.",
+              message:
+                "The cursor is invalid or incompatible with these filters.",
             },
           ],
         },

@@ -62,7 +62,9 @@ function HistoryEntry({ entry }: { entry: ServiceOrderHistoryEntry }) {
               {formatTimestamp(entry.createdAtUtc)}
             </time>
           </header>
-          <p className="service-order-history-description">{entry.description}</p>
+          <p className="service-order-history-description">
+            {entry.description}
+          </p>
           <p className="service-order-history-attribution">
             <span>{entry.employeeName}</span>
             <span aria-hidden="true">·</span>
