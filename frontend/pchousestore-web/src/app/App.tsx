@@ -9,6 +9,7 @@ import CatalogueAdministration, {
 import ManagerCredentialsDialog, {
   type ManagerCredentials,
 } from "./ManagerCredentialsDialog";
+import ServiceOrderList from "../serviceOrders/ServiceOrderList";
 import { apiBaseUrl, getShopAccessToken, userManager } from "../auth/oidc";
 
 let callbackProcessing: Promise<void> | undefined;
@@ -24,12 +25,14 @@ type ShopSession = {
   companyEmail: string | null;
 };
 type AdminPage =
+  | "service-orders"
   | "shop-profile"
   | "shop-access-credential"
   | EmployeeAdminPage
   | CatalogueAdminPage;
 
 const adminPageTitles: Record<AdminPage, string> = {
+  "service-orders": "Service orders",
   "shop-profile": "Shop profile",
   "shop-access-credential": "Shop access credential",
   "employee-password-change": "Change my employee password",
@@ -42,6 +45,7 @@ const adminPageTitles: Record<AdminPage, string> = {
   "fault-catalogue": "Fault catalogue",
 };
 const adminPageDescriptions: Record<AdminPage, string> = {
+  "service-orders": "Search and review service orders for this Shop.",
   "shop-profile": "Your active Shop details.",
   "shop-access-credential": "Manage this Shop's sign-in credential.",
   "employee-password-change":
@@ -433,6 +437,19 @@ export default function App() {
             <nav className="primary-nav" aria-label="Main navigation">
               <button
                 className={
+                  activePage === "service-orders"
+                    ? "primary-nav-item active"
+                    : "primary-nav-item"
+                }
+                aria-current={
+                  activePage === "service-orders" ? "page" : undefined
+                }
+                onClick={() => navigateAdmin("service-orders")}
+              >
+                Service orders
+              </button>
+              <button
+                className={
                   activePage === "customer-directory"
                     ? "primary-nav-item active"
                     : "primary-nav-item"
@@ -530,6 +547,7 @@ export default function App() {
               {notice}
             </p>
           )}
+          {shop && activePage === "service-orders" && <ServiceOrderList />}
           {shop && activePage === "shop-access-credential" && (
             <form
               id="shop-access-credential"

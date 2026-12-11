@@ -12,7 +12,7 @@ public sealed record ServiceOrderListQuery(
 
 public sealed record ServiceOrderListCustomerDto(
     string Id,
-    string DisplayName,
+    string Name,
     string Phone,
     string? Email);
 
