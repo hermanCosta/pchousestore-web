@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Mvc;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Listing;
+using PcHouseStore.Application.ServiceOrders.StartWork;
 using System.Globalization;
 
 namespace PcHouseStore.Api;
@@ -13,6 +14,7 @@ public static class ServiceOrderEndpoints
         var serviceOrders = routes.MapGroup("/api/v1/service-orders").RequireAuthorization("ShopApi");
         serviceOrders.MapGet("", ListAsync);
         serviceOrders.MapPost("", CreateAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapGet("/{serviceOrderId:long}/history", GetHistoryAsync);
         return routes;
     }
@@ -326,6 +328,49 @@ public static class ServiceOrderEndpoints
         }
     }
 
+
+    private static async Task<IResult> StartWorkAsync(
+        long serviceOrderId,
+        StartServiceOrderWorkHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceOrderStartWorkCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Results.Json(new { code = "invalid_request", message = "A request body is required." }, statusCode: 400);
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Results.Json(new { code = "invalid_request", message = "A valid UUID Idempotency-Key header is required." }, statusCode: 400);
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new PcHouseStore.Application.Security.EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.HandleAsync(new StartServiceOrderWorkCommand(serviceOrderId, credentials, key), cancellationToken);
+            return Results.Json(result.Resource, statusCode: result.StatusCode);
+        }
+        catch (ServiceOrderStartWorkException exception)
+        {
+            var body = new Dictionary<string, object?> { ["code"] = exception.Code, ["message"] = exception.Message };
+            if (exception.Errors.Count > 0)
+                body["errors"] = exception.Errors.Select(error => new { field = error.Field, code = error.Code, message = error.Message }).ToArray();
+            if (exception.StatusCode == 500) body["traceId"] = context.TraceIdentifier;
+            return Results.Json(body, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderStartWork").LogError(exception,
+                "ServiceOrder Start Work failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Results.Json(new { code = "internal_error", message = "The ServiceOrder could not start work.", traceId = context.TraceIdentifier }, statusCode: 500);
+        }
+    }
+
     private static bool TryParseId(string? value, out long id) =>
         long.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out id) && id > 0;
 
@@ -379,3 +424,5 @@ public sealed record CreateServiceOrderHttpRequest(
 
 public sealed record NewServiceOrderDeviceHttpRequest(string? Brand, string? Model, string? SerialNumber);
 public sealed record CreateServiceOrderLineHttpRequest(string? CatalogueItemId, int Quantity, decimal Discount = 0m);
+
+public sealed record StartServiceOrderWorkHttpRequest(string? EmployeeCode, string? EmployeePassword);
