@@ -98,7 +98,5 @@ function formatEntryType(entryType: string): string {
 
 function formatTimestamp(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : timestampFormatter.format(date);
+  return Number.isNaN(date.getTime()) ? value : timestampFormatter.format(date);
 }

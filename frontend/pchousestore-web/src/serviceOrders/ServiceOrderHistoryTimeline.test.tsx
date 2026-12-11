@@ -61,9 +61,9 @@ describe("ServiceOrderHistoryTimeline", () => {
     );
 
     expect(screen.getByText("Context")).toBeInTheDocument();
-    expect(
-      screen.getByRole("listitem").getAttribute("data-context-only"),
-    ).toBe("true");
+    expect(screen.getByRole("listitem").getAttribute("data-context-only")).toBe(
+      "true",
+    );
   });
 
   it("renders legacy corrections beneath their parent with their own metadata", () => {
