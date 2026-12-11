@@ -54,7 +54,7 @@ describe("ServiceOrderList", () => {
 
     expect(await screen.findByText("#125")).toBeInTheDocument();
     expect(screen.getByText("John Smith")).toBeInTheDocument();
-    expect(screen.getByText("ABC123")).toBeInTheDocument();
+    expect(screen.getByText(/SN: ABC123/)).toBeInTheDocument();
     expect(screen.getByText("€50.00")).toBeInTheDocument();
     expect(getPageMock).toHaveBeenCalledWith(
       expect.objectContaining({
