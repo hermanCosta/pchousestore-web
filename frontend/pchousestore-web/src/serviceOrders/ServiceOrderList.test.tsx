@@ -71,9 +71,6 @@ describe("ServiceOrderList", () => {
     getPageMock.mockResolvedValue(page([sampleItem], 25, 2));
     render(<ServiceOrderList />);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
     const search = screen.getByRole("searchbox", {
       name: "Search service orders",
     });
@@ -87,10 +84,8 @@ describe("ServiceOrderList", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
     });
-    await waitFor(() =>
-      expect(getPageMock).toHaveBeenLastCalledWith(
-        expect.objectContaining({ search: "john", page: 1 }),
-      ),
+    expect(getPageMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "john", page: 1 }),
     );
   });
 

@@ -246,6 +246,7 @@ export default function ServiceOrderList() {
                 <tr>
                   <th scope="col">Order</th>
                   <th scope="col">Status</th>
+                  <th scope="col">Outcome</th>
                   <th scope="col">Created</th>
                   <th scope="col">Customer</th>
                   <th scope="col">Contact</th>
@@ -295,6 +296,7 @@ function ServiceOrderRow({ item }: { item: ServiceOrderListItem }) {
       <td>
         <span className="service-order-status">{formatStatus(item.status)}</span>
       </td>
+      <td>{item.technicalOutcome ? formatStatus(item.technicalOutcome) : "—"}</td>
       <td>{formatDate(item.createdAtUtc)}</td>
       <td>
         <strong>{item.customer.name}</strong>

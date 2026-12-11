@@ -1237,7 +1237,7 @@ button:disabled {
   display: inline-block;
   padding: 0.22rem 0.5rem;
   border-radius: 99px;
-  background: var(--pc-surface-100);
+  background: var(--pc-surface-50);
   color: var(--pc-navy-800);
   font-size: 0.78rem;
   font-weight: 700;
