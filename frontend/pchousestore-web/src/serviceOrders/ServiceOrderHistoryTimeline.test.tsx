@@ -1,7 +1,11 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import ServiceOrderHistoryTimeline from "./ServiceOrderHistoryTimeline";
 import type { ServiceOrderHistoryEntry } from "./serviceOrderHistoryApi";
+
+afterEach(() => {
+  cleanup();
+});
 
 function historyEntry(
   overrides: Partial<ServiceOrderHistoryEntry> = {},
@@ -83,8 +87,12 @@ describe("ServiceOrderHistoryTimeline", () => {
     expect(correctionList).toContainElement(
       screen.getByText("Clarification: the part is expected tomorrow."),
     );
-    expect(within(correctionList).getByText("Morgan Manager")).toBeInTheDocument();
-    expect(within(correctionList).getByText("Dublin Central")).toBeInTheDocument();
+    expect(
+      within(correctionList).getByText("Morgan Manager"),
+    ).toBeInTheDocument();
+    expect(
+      within(correctionList).getByText("Dublin Central"),
+    ).toBeInTheDocument();
     expect(within(correctionList).getByText("Correction")).toBeInTheDocument();
   });
 
