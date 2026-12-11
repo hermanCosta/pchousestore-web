@@ -38,7 +38,9 @@ vi.mock("./ManagerCredentialsDialog", () => ({
 }));
 
 vi.mock("../serviceOrders/ServiceOrderList", () => ({
-  default: () => <div data-testid="service-order-list">Service order list</div>,
+  default: () => (
+    <div data-testid="service-order-list">Service order list</div>
+  ),
 }));
 
 const shopSession = {
@@ -174,10 +176,9 @@ describe("Application shell navigation", () => {
 
     await user.click(screen.getByRole("button", { name: "Service orders" }));
 
-    expect(screen.getByRole("button", { name: "Service orders" })).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    expect(
+      screen.getByRole("button", { name: "Service orders" }),
+    ).toHaveAttribute("aria-current", "page");
     expect(screen.getByTestId("service-order-list")).toBeInTheDocument();
   });
 

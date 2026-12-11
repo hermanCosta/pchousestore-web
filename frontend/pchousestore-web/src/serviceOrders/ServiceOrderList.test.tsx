@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import ServiceOrderList from "./ServiceOrderList";
 import { getServiceOrdersPage } from "./serviceOrderListApi";
 
@@ -29,7 +36,11 @@ const sampleItem = {
   balanceDue: 50,
 };
 
-function page(items = [sampleItem], totalItems = items.length, totalPages = 1) {
+function page(
+  items = [sampleItem],
+  totalItems = items.length,
+  totalPages = 1,
+) {
   return {
     items,
     page: 1,

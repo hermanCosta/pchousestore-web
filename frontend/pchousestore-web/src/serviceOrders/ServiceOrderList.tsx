@@ -203,7 +203,9 @@ export default function ServiceOrderList() {
             <select
               value={sortDirection}
               onChange={(event) => {
-                setSortDirection(event.currentTarget.value as typeof sortDirection);
+                setSortDirection(
+                  event.currentTarget.value as typeof sortDirection,
+                );
                 setPage(1);
               }}
             >
@@ -215,7 +217,9 @@ export default function ServiceOrderList() {
             className="secondary"
             type="button"
             onClick={clearFilters}
-            disabled={!hasFilters && sortBy === "createdAt" && sortDirection === "desc"}
+            disabled={
+              !hasFilters && sortBy === "createdAt" && sortDirection === "desc"
+            }
           >
             Clear filters
           </button>
@@ -307,7 +311,9 @@ function ServiceOrderRow({ item }: { item: ServiceOrderListItem }) {
         <strong>{item.device.brand} {item.device.model}</strong>
         <span>SN: {item.device.serialNumber}</span>
       </td>
-      <td className="service-order-balance">{moneyFormatter.format(item.balanceDue)}</td>
+      <td className="service-order-balance">
+        {moneyFormatter.format(item.balanceDue)}
+      </td>
     </tr>
   );
 }
