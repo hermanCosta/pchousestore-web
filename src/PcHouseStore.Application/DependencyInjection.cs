@@ -1,0 +1,24 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.Listing;
+
+namespace PcHouseStore.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services)
+    {
+        services.TryAddSingleton<TimeProvider>(TimeProvider.System);
+        services.TryAddSingleton<IServiceOrderHistoryQueryValidator, ServiceOrderHistoryQueryValidator>();
+        services.TryAddSingleton<IServiceOrderHistoryNoteValidator, ServiceOrderHistoryNoteValidator>();
+        services.TryAddScoped<IServiceOrderHistoryQueryHandler, ServiceOrderHistoryQueryHandler>();
+        services.TryAddScoped<IServiceOrderHistoryNoteCommandHandler, ServiceOrderHistoryNoteCommandHandler>();
+        services.TryAddSingleton<IServiceOrderCreationValidator, ServiceOrderCreationValidator>();
+        services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();
+        services.TryAddSingleton<IServiceOrderListQueryValidator, ServiceOrderListQueryValidator>();
+        services.TryAddScoped<IServiceOrderListQueryHandler, ServiceOrderListQueryHandler>();
+        return services;
+    }
+}

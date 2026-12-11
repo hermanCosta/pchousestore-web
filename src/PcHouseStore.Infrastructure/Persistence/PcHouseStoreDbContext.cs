@@ -1,0 +1,77 @@
+using Microsoft.EntityFrameworkCore;
+using PcHouseStore.Infrastructure.Persistence.Entities;
+
+namespace PcHouseStore.Infrastructure.Persistence;
+
+public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext> options)
+    : DbContext(options)
+{
+    public DbSet<CompanyRecord> Companies => Set<CompanyRecord>();
+    public DbSet<ShopRecord> Shops => Set<ShopRecord>();
+    public DbSet<PersonRecord> People => Set<PersonRecord>();
+    public DbSet<CustomerRecord> Customers => Set<CustomerRecord>();
+    public DbSet<DeviceRecord> Devices => Set<DeviceRecord>();
+    public DbSet<ServiceOrderRecord> ServiceOrders => Set<ServiceOrderRecord>();
+    public DbSet<ServiceOrderItemRecord> ServiceOrderItems => Set<ServiceOrderItemRecord>();
+    public DbSet<ServiceOrderFaultRecord> ServiceOrderFaults => Set<ServiceOrderFaultRecord>();
+    public DbSet<ServiceOrderHistoryRecord> ServiceOrderHistory => Set<ServiceOrderHistoryRecord>();
+    public DbSet<ServiceOrderEventRecord> ServiceOrderEvents => Set<ServiceOrderEventRecord>();
+    public DbSet<ServiceDepositRecord> ServiceDeposits => Set<ServiceDepositRecord>();
+    public DbSet<DepositApplicationRecord> DepositApplications => Set<DepositApplicationRecord>();
+    public DbSet<ServiceOrderTransferRecord> ServiceOrderTransfers => Set<ServiceOrderTransferRecord>();
+    public DbSet<ServiceOrderTransferEventRecord> ServiceOrderTransferEvents => Set<ServiceOrderTransferEventRecord>();
+    public DbSet<ServiceOrderTransferFinancialEventRecord> ServiceOrderTransferFinancialEvents => Set<ServiceOrderTransferFinancialEventRecord>();
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+    public DbSet<ProductCategoryRecord> ProductCategories => Set<ProductCategoryRecord>();
+    public DbSet<CatalogItemRecord> CatalogItems => Set<CatalogItemRecord>();
+    public DbSet<FaultRecord> Faults => Set<FaultRecord>();
+    public DbSet<CatalogueAuditEventRecord> CatalogueAuditEvents => Set<CatalogueAuditEventRecord>();
+    public DbSet<EmployeeRecord> Employees => Set<EmployeeRecord>();
+    public DbSet<EmployeeRoleAssignmentRecord> EmployeeRoleAssignments => Set<EmployeeRoleAssignmentRecord>();
+    public DbSet<ShopAccessCredentialRecord> ShopAccessCredentials => Set<ShopAccessCredentialRecord>();
+    public DbSet<ShopAccessCredentialEventRecord> ShopAccessCredentialEvents => Set<ShopAccessCredentialEventRecord>();
+    public DbSet<ShopSessionRecord> ShopSessions => Set<ShopSessionRecord>();
+    public DbSet<SystemServiceSigningKeyRecord> SystemServices => Set<SystemServiceSigningKeyRecord>();
+    public DbSet<SystemServiceKeyEventRecord> SystemServiceKeyEvents => Set<SystemServiceKeyEventRecord>();
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        EnsureAuditRecordsAreAppendOnly();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureAuditRecordsAreAppendOnly();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void EnsureAuditRecordsAreAppendOnly()
+    {
+        var historyChanged = ChangeTracker.Entries<ServiceOrderHistoryRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var eventChanged = ChangeTracker.Entries<ServiceOrderEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var depositApplicationChanged = ChangeTracker.Entries<DepositApplicationRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var transferEventChanged = ChangeTracker.Entries<ServiceOrderTransferEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var transferFinancialEventChanged = ChangeTracker.Entries<ServiceOrderTransferFinancialEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+
+        if (historyChanged || eventChanged || depositApplicationChanged || transferEventChanged || transferFinancialEventChanged)
+        {
+            throw new InvalidOperationException(
+                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication and transfer audit/financial event records are append-only.");
+        }
+    }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(PcHouseStoreDbContext).Assembly);
+        modelBuilder.UseOpenIddict();
+        base.OnModelCreating(modelBuilder);
+    }
+}
