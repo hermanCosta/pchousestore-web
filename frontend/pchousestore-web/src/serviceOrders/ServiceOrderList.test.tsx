@@ -123,7 +123,9 @@ describe("ServiceOrderList", () => {
     );
   });
 
-  it("converts inclusive local date filters to an exclusive UTC upper bound", async () => {
+  it(
+    "converts inclusive local date filters to an exclusive UTC upper bound",
+    async () => {
     render(<ServiceOrderList />);
 
     await screen.findByText("#125");
@@ -142,8 +144,8 @@ describe("ServiceOrderList", () => {
       expect(lastQuery?.createdTo).toBe(
         new Date(2026, 11, 11, 0, 0, 0, 0).toISOString(),
       );
-    });
-  });
+    },
+  );
 
   it("shows the empty state for an empty page", async () => {
     getPageMock.mockResolvedValue(page([], 0, 0));
