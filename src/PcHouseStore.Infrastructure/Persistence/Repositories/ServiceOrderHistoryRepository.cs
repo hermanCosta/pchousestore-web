@@ -223,7 +223,7 @@ public sealed class ServiceOrderHistoryRepository(
     {
         var cursorPredicate = boundary is null
             ? string.Empty
-            : "AND (candidate.created_at, candidate.id) > (@cursor_created_at, @cursor_id)";
+            : "AND (candidate.created_at, candidate.id) < (@cursor_created_at, @cursor_id)";
         var sql = $"""
             WITH RECURSIVE matching AS (
                 SELECT h.id, h.corrects_history_entry_id
@@ -246,7 +246,7 @@ public sealed class ServiceOrderHistoryRepository(
             INNER JOIN service_order_history AS candidate ON candidate.id = root.id
             WHERE candidate.corrects_history_entry_id IS NULL
               {cursorPredicate}
-            ORDER BY candidate.created_at ASC, candidate.id ASC
+            ORDER BY candidate.created_at DESC, candidate.id DESC
             LIMIT {PageSize + 1}
             """;
 

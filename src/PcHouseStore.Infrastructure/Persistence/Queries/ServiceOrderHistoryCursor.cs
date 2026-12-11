@@ -7,10 +7,10 @@ namespace PcHouseStore.Infrastructure.Persistence.Queries;
 
 public sealed class ServiceOrderHistoryCursor(IDataProtectionProvider protectionProvider)
 {
-    private const string Ordering = "createdAtUtc:asc,id:asc";
-    private const int CurrentVersion = 1;
+    private const string Ordering = "createdAtUtc:desc,id:desc";
+    private const int CurrentVersion = 2;
     private readonly IDataProtector protector = protectionProvider.CreateProtector(
-        "PcHouseStore.ServiceOrderHistory.KeysetCursor.v1");
+        "PcHouseStore.ServiceOrderHistory.KeysetCursor.v2");
 
     internal string Protect(
         long companyId,

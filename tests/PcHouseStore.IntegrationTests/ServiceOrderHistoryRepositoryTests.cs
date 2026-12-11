@@ -62,9 +62,10 @@ public sealed class ServiceOrderHistoryRepositoryTests
             await context.Database.MigrateAsync();
             await AssertNewCorrectionIsBlockedAsync(context, fixture.ServiceOrderId, fixture.CompanyId, fixture.SecondShopId, fixture.SecondEmployeeId,
                 fixture.RootIds[0]);
+            var dataProtectionProvider = new EphemeralDataProtectionProvider();
             var repository = new ServiceOrderHistoryRepository(
                 context,
-                new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+                new ServiceOrderHistoryCursor(dataProtectionProvider));
 
             await Assert.ThrowsAsync<PcHouseStore.Application.ServiceOrders.History.ServiceOrderHistoryNotFoundException>(() =>
                 repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId, fixture.SecondShopId));
@@ -80,31 +81,36 @@ public sealed class ServiceOrderHistoryRepositoryTests
             var firstPage = await repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId, fixture.PrimaryShopId);
             Assert.Equal(50, firstPage.Items.Count);
             Assert.NotNull(firstPage.NextCursor);
-            Assert.Equal(fixture.RootIds.Take(50), firstPage.Items.Select(entry => entry.Id));
-            Assert.True(CountEntries(firstPage.Items) > 50);
+            Assert.Equal(fixture.RootIdsDescending.Take(50), firstPage.Items.Select(entry => entry.Id));
+            Assert.Equal(fixture.RootIds.OrderByDescending(id => id).Take(47),
+                firstPage.Items.Skip(3).Select(entry => entry.Id));
 
             var nextPage = await repository.GetPageAsync(
                 fixture.ServiceOrderId,
                 fixture.CompanyId,
                 fixture.PrimaryShopId,
                 cursor: firstPage.NextCursor);
-            Assert.Equal(fixture.RootIds[50], nextPage.Items[0].Id);
+            Assert.Equal(fixture.RootIdsDescending.Skip(50), nextPage.Items.Select(entry => entry.Id));
             Assert.Equal(4, nextPage.Items.Count);
+            Assert.True(CountEntries(nextPage.Items) > nextPage.Items.Count);
+            var allPages = firstPage.Items.Concat(nextPage.Items).Select(entry => entry.Id).ToArray();
+            Assert.Equal(fixture.RootIdsDescending, allPages);
+            Assert.Equal(allPages.Length, allPages.Distinct().Count());
 
             var filtered = await repository.GetPageAsync(
                 fixture.ServiceOrderId,
                 fixture.CompanyId,
                 fixture.PrimaryShopId,
                 new ServiceOrderHistoryQueryFilter(EntryTypes: [" target ", "CORRECTION_MATCH"]));
-            Assert.Equal(fixture.RootIds.Take(2), filtered.Items.Select(entry => entry.Id));
-            Assert.True(filtered.Items[0].IsContextOnly);
-            var matchedCorrection = Assert.Single(filtered.Items[0].Corrections, correction =>
+            Assert.Equal(fixture.RootIds.Take(2).Reverse(), filtered.Items.Select(entry => entry.Id));
+            Assert.False(filtered.Items[0].IsContextOnly);
+            Assert.True(Assert.Single(filtered.Items[0].Corrections).IsContextOnly);
+            Assert.True(filtered.Items[1].IsContextOnly);
+            var matchedCorrection = Assert.Single(filtered.Items[1].Corrections, correction =>
                 correction.EntryType == "CORRECTION_MATCH");
             Assert.False(matchedCorrection.IsContextOnly);
             Assert.True(Assert.Single(matchedCorrection.Corrections).IsContextOnly);
-            Assert.Contains(filtered.Items[0].Corrections, correction => correction.IsContextOnly);
-            Assert.False(filtered.Items[1].IsContextOnly);
-            Assert.True(Assert.Single(filtered.Items[1].Corrections).IsContextOnly);
+            Assert.Contains(filtered.Items[1].Corrections, correction => correction.IsContextOnly);
 
             var employeeFiltered = await repository.GetPageAsync(
                 fixture.ServiceOrderId,
@@ -141,6 +147,16 @@ public sealed class ServiceOrderHistoryRepositoryTests
             await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
                 repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId, fixture.PrimaryShopId,
                     cursor: (firstPage.NextCursor![0] == 'A' ? "B" : "A") + firstPage.NextCursor[1..]));
+            var legacyProtectedBytes = dataProtectionProvider
+                .CreateProtector("PcHouseStore.ServiceOrderHistory.KeysetCursor.v1")
+                .Protect(System.Text.Encoding.UTF8.GetBytes("{}"));
+            var legacyCursor = Convert.ToBase64String(legacyProtectedBytes)
+                .TrimEnd('=')
+                .Replace('+', '-')
+                .Replace('/', '_');
+            await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
+                repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId, fixture.PrimaryShopId,
+                    cursor: legacyCursor));
             await Assert.ThrowsAsync<InvalidServiceOrderHistoryCursorException>(() =>
                 repository.GetPageAsync(fixture.ServiceOrderId, fixture.CompanyId, fixture.PrimaryShopId,
                     new ServiceOrderHistoryQueryFilter(EmployeeId: fixture.SecondEmployeeId), firstPage.NextCursor));
@@ -360,9 +376,17 @@ public sealed class ServiceOrderHistoryRepositoryTests
 
         var boundaryRoots = await context.ServiceOrderHistory.AsNoTracking()
             .Where(entry => entry.ServiceOrderId == serviceOrder.Id && entry.EntryType == "DATE_BOUNDARY")
-            .OrderBy(entry => entry.Id)
+            .OrderByDescending(entry => entry.CreatedAt)
+            .ThenByDescending(entry => entry.Id)
             .Select(entry => new { entry.Id, entry.Description })
             .ToListAsync();
+
+        var rootsDescending = await context.ServiceOrderHistory.AsNoTracking()
+            .Where(entry => entry.ServiceOrderId == serviceOrder.Id && entry.CorrectsHistoryEntryId == null)
+            .OrderByDescending(entry => entry.CreatedAt)
+            .ThenByDescending(entry => entry.Id)
+            .Select(entry => entry.Id)
+            .ToArrayAsync();
 
         return new RepositoryFixture(
             company.Id,
@@ -371,6 +395,7 @@ public sealed class ServiceOrderHistoryRepositoryTests
             secondaryShop.Id,
             primaryShop.Id,
             roots.Select(root => root.Id).ToArray(),
+            rootsDescending,
             boundaryRoots.Where(root => root.Description != "Dublin local March 30").Select(root => root.Id).ToArray());
     }
 
@@ -463,5 +488,6 @@ public sealed class ServiceOrderHistoryRepositoryTests
         long SecondShopId,
         long PrimaryShopId,
         long[] RootIds,
+        long[] RootIdsDescending,
         long[] DateBoundaryRootIds);
 }
