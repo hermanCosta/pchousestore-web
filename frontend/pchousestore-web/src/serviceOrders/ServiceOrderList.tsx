@@ -268,7 +268,10 @@ export default function ServiceOrderList() {
         )}
       </div>
 
-      <nav className="service-order-pagination" aria-label="Service order pages">
+      <nav
+        className="service-order-pagination"
+        aria-label="Service order pages"
+      >
         <button
           className="secondary"
           type="button"
@@ -298,9 +301,13 @@ function ServiceOrderRow({ item }: { item: ServiceOrderListItem }) {
     <tr>
       <td className="service-order-number">#{item.displayNumber}</td>
       <td>
-        <span className="service-order-status">{formatStatus(item.status)}</span>
+        <span className="service-order-status">
+          {formatStatus(item.status)}
+        </span>
       </td>
-      <td>{item.technicalOutcome ? formatStatus(item.technicalOutcome) : "—"}</td>
+      <td>
+        {item.technicalOutcome ? formatStatus(item.technicalOutcome) : "—"}
+      </td>
       <td>{formatDate(item.createdAtUtc)}</td>
       <td>
         <strong>{item.customer.name}</strong>
@@ -308,7 +315,9 @@ function ServiceOrderRow({ item }: { item: ServiceOrderListItem }) {
       </td>
       <td>{item.customer.phone}</td>
       <td>
-        <strong>{item.device.brand} {item.device.model}</strong>
+        <strong>
+          {item.device.brand} {item.device.model}
+        </strong>
         <span>SN: {item.device.serialNumber}</span>
       </td>
       <td className="service-order-balance">

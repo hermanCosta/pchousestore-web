@@ -40,7 +40,9 @@ describe("getServiceOrdersPage", () => {
     vi.unstubAllGlobals();
   });
 
-  it("sends filters, sorting and pagination with the authenticated Shop token", async () => {
+  it(
+    "sends filters, sorting and pagination with the authenticated Shop token",
+    async () => {
     fetchMock.mockResolvedValue(jsonResponse(page));
     const controller = new AbortController();
 
@@ -79,8 +81,9 @@ describe("getServiceOrdersPage", () => {
       Accept: "application/json",
       Authorization: "Bearer shop-token",
     });
-    expect(requestInit?.signal).toBe(controller.signal);
-  });
+      expect(requestInit?.signal).toBe(controller.signal);
+    },
+  );
 
   it("does not request the API without a Shop token", async () => {
     getShopAccessTokenMock.mockResolvedValue(null);
@@ -88,7 +91,8 @@ describe("getServiceOrdersPage", () => {
       "Your Shop session has expired. Sign in again.",
     );
     expect(fetchMock).not.toHaveBeenCalled();
-  });
+  },
+  );
 
   it("exposes the stable API error code and message", async () => {
     fetchMock.mockResolvedValue(

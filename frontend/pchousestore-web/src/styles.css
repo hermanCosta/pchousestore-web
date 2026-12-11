@@ -1099,7 +1099,6 @@ button:disabled {
   color: var(--app-text-muted);
   text-align: center;
 }
-
 .service-order-list {
   display: grid;
   gap: 1.25rem;
