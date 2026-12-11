@@ -18,6 +18,7 @@ public sealed class ServiceOrderListRepository(PcHouseStoreDbContext dbContext) 
 
         await using var transaction = await dbContext.Database.BeginTransactionAsync(
             IsolationLevel.RepeatableRead, cancellationToken);
+        await dbContext.Database.ExecuteSqlRawAsync("SET TRANSACTION READ ONLY;", cancellationToken);
 
         var rows =
             from order in dbContext.ServiceOrders.AsNoTracking()
@@ -40,8 +41,7 @@ public sealed class ServiceOrderListRepository(PcHouseStoreDbContext dbContext) 
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
-            var term = EscapeLikePattern(query.Search.Trim());
-            var pattern = $"%{term}%";
+            var pattern = $"%{EscapeLikePattern(query.Search.Trim())}%";
             rows = rows.Where(row =>
                 EF.Functions.ILike(row.Order.Id.ToString(), pattern, "\\") ||
                 EF.Functions.ILike(row.Order.DisplayNumber.ToString(), pattern, "\\") ||
@@ -55,47 +55,48 @@ public sealed class ServiceOrderListRepository(PcHouseStoreDbContext dbContext) 
                 EF.Functions.ILike(row.Device.SerialNumber, pattern, "\\"));
         }
 
-        var totalItems = await rows.LongCountAsync(cancellationToken);
+        var projected = rows.Select(row => new ServiceOrderListProjection(
+            row.Order.Id,
+            row.Order.DisplayNumber,
+            row.Order.Status,
+            row.Order.TechnicalOutcome,
+            row.Order.CreatedAt,
+            row.Customer.Id,
+            (row.Person.FirstName + " " + row.Person.LastName).Trim(),
+            row.Customer.PhoneE164,
+            row.Person.Email,
+            row.Device.Brand,
+            row.Device.Model,
+            row.Device.SerialNumber,
+            row.Order.BalanceDue));
+
+        var totalItems = await projected.LongCountAsync(cancellationToken);
         var descending = query.SortDirection == "desc";
-        var pageRows = query.SortBy.Equals("displayNumber", StringComparison.OrdinalIgnoreCase)
-            ? await (descending
-                ? rows.OrderByDescending(row => row.Order.DisplayNumber).ThenByDescending(row => row.Order.Id)
-                : rows.OrderBy(row => row.Order.DisplayNumber).ThenBy(row => row.Order.Id))
-                .Skip((query.Page - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .Select(row => new ServiceOrderListItemDto(
-                    row.Order.Id.ToString(),
-                    row.Order.DisplayNumber,
-                    row.Order.Status,
-                    row.Order.TechnicalOutcome,
-                    row.Order.CreatedAt,
-                    new ServiceOrderListCustomerDto(
-                        row.Customer.Id.ToString(),
-                        (row.Person.FirstName + " " + row.Person.LastName).Trim(),
-                        row.Customer.PhoneE164,
-                        row.Person.Email),
-                    new ServiceOrderListDeviceDto(row.Device.Brand, row.Device.Model, row.Device.SerialNumber),
-                    row.Order.BalanceDue))
-                .ToListAsync(cancellationToken)
-            : await (descending
-                ? rows.OrderByDescending(row => row.Order.CreatedAt).ThenByDescending(row => row.Order.Id)
-                : rows.OrderBy(row => row.Order.CreatedAt).ThenBy(row => row.Order.Id))
-                .Skip((query.Page - 1) * query.PageSize)
-                .Take(query.PageSize)
-                .Select(row => new ServiceOrderListItemDto(
-                    row.Order.Id.ToString(),
-                    row.Order.DisplayNumber,
-                    row.Order.Status,
-                    row.Order.TechnicalOutcome,
-                    DateTime.SpecifyKind(row.Order.CreatedAt, DateTimeKind.Utc),
-                    new ServiceOrderListCustomerDto(
-                        row.Customer.Id.ToString(),
-                        (row.Person.FirstName + " " + row.Person.LastName).Trim(),
-                        row.Customer.PhoneE164,
-                        row.Person.Email),
-                    new ServiceOrderListDeviceDto(row.Device.Brand, row.Device.Model, row.Device.SerialNumber),
-                    row.Order.BalanceDue))
-                .ToListAsync(cancellationToken);
+        var ordered = query.SortBy.Equals("displayNumber", StringComparison.OrdinalIgnoreCase)
+            ? descending
+                ? projected.OrderByDescending(row => row.DisplayNumber).ThenByDescending(row => row.Id)
+                : projected.OrderBy(row => row.DisplayNumber).ThenBy(row => row.Id)
+            : descending
+                ? projected.OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id)
+                : projected.OrderBy(row => row.CreatedAtUtc).ThenBy(row => row.Id);
+
+        var pageRows = await ordered
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .Select(row => new ServiceOrderListItemDto(
+                row.Id.ToString(),
+                row.DisplayNumber,
+                row.Status,
+                row.TechnicalOutcome,
+                row.CreatedAtUtc,
+                new ServiceOrderListCustomerDto(
+                    row.CustomerId.ToString(),
+                    row.CustomerDisplayName,
+                    row.CustomerPhone,
+                    row.CustomerEmail),
+                new ServiceOrderListDeviceDto(row.DeviceBrand, row.DeviceModel, row.DeviceSerialNumber),
+                row.BalanceDue))
+            .ToListAsync(cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         var totalPages = totalItems == 0 ? 0 : (int)Math.Ceiling(totalItems / (double)query.PageSize);
@@ -106,4 +107,19 @@ public sealed class ServiceOrderListRepository(PcHouseStoreDbContext dbContext) 
         value.Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("%", "\\%", StringComparison.Ordinal)
             .Replace("_", "\\_", StringComparison.Ordinal);
+
+    private sealed record ServiceOrderListProjection(
+        long Id,
+        long DisplayNumber,
+        string Status,
+        string? TechnicalOutcome,
+        DateTime CreatedAtUtc,
+        long CustomerId,
+        string CustomerDisplayName,
+        string CustomerPhone,
+        string? CustomerEmail,
+        string DeviceBrand,
+        string DeviceModel,
+        string DeviceSerialNumber,
+        decimal BalanceDue);
 }
