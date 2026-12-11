@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.ServiceOrders.Listing;
 using System.Globalization;
 
 namespace PcHouseStore.Api;
@@ -10,9 +11,132 @@ public static class ServiceOrderEndpoints
     public static IEndpointRouteBuilder MapServiceOrderEndpoints(this IEndpointRouteBuilder routes)
     {
         var serviceOrders = routes.MapGroup("/api/v1/service-orders").RequireAuthorization("ShopApi");
+        serviceOrders.MapGet("", ListAsync);
         serviceOrders.MapPost("", CreateAsync);
         serviceOrders.MapGet("/{serviceOrderId:long}/history", GetHistoryAsync);
         return routes;
+    }
+
+    private static async Task<IResult> ListAsync(
+        HttpContext context,
+        IServiceOrderListQueryHandler handler,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        var query = context.Request.Query;
+        var errors = new List<ServiceOrderListValidationError>();
+
+        string? search = null;
+        if (query["search"].Count > 1)
+            errors.Add(new("search", "single_value_required", "search must be supplied once."));
+        else if (query["search"].Count == 1)
+            search = query["search"][0];
+
+        IReadOnlyList<string>? statuses = null;
+        if (query["status"].Count > 1)
+            errors.Add(new("status", "single_value_required", "status must be supplied once as a comma-separated list."));
+        else if (query["status"].Count == 1)
+            statuses = query["status"][0]!.Split(',', StringSplitOptions.TrimEntries);
+
+        if (!TryParseOptionalPositiveInt(query["page"], "page", 1, errors, out var page) ||
+            !TryParseOptionalPositiveInt(query["pageSize"], "pageSize", 20, errors, out var pageSize))
+            return ListError(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        if (!TryParseOptionalOffsetDate(query["createdFrom"], "createdFrom", errors, out var createdFrom) ||
+            !TryParseOptionalOffsetDate(query["createdTo"], "createdTo", errors, out var createdTo))
+            return ListError(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        var sortBy = query["sortBy"].Count == 0 ? "createdAt" : query["sortBy"].ToString();
+        var sortDirection = query["sortDirection"].Count == 0 ? "desc" : query["sortDirection"].ToString();
+        if (query["sortBy"].Count > 1)
+            errors.Add(new("sortBy", "single_value_required", "sortBy must be supplied once."));
+        if (query["sortDirection"].Count > 1)
+            errors.Add(new("sortDirection", "single_value_required", "sortDirection must be supplied once."));
+        if (errors.Count > 0)
+            return ListError(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        try
+        {
+            var result = await handler.HandleAsync(new ServiceOrderListQuery(
+                search, statuses, createdFrom, createdTo, page, pageSize, sortBy, sortDirection), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (ServiceOrderListValidationException exception)
+        {
+            return ListError(context, 400, "validation_failed", "One or more query parameters are invalid.", exception.Errors);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return ListError(context, 401, "shop_session_required", "An authenticated ShopSession is required.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderListQuery").LogError(exception,
+                "ServiceOrder list query failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return ListError(context, 500, "internal_error", "ServiceOrders could not be retrieved.");
+        }
+    }
+
+    private static bool TryParseOptionalPositiveInt(
+        Microsoft.Extensions.Primitives.StringValues value,
+        string field,
+        int defaultValue,
+        ICollection<ServiceOrderListValidationError> errors,
+        out int result)
+    {
+        result = defaultValue;
+        if (value.Count == 0) return true;
+        if (value.Count == 1 && int.TryParse(value[0], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+        {
+            result = parsed;
+            return true;
+        }
+        errors.Add(new(field, "invalid_format", $"{field} must be a single positive integer."));
+        return false;
+    }
+
+    private static bool TryParseOptionalOffsetDate(
+        Microsoft.Extensions.Primitives.StringValues value,
+        string field,
+        ICollection<ServiceOrderListValidationError> errors,
+        out DateTimeOffset? result)
+    {
+        result = null;
+        if (value.Count == 0) return true;
+        if (value.Count == 1 &&
+            HasExplicitOffset(value[0]!) &&
+            DateTimeOffset.TryParse(value[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            result = parsed;
+            return true;
+        }
+        errors.Add(new(field, "invalid_format", $"{field} must be an ISO 8601 timestamp with an explicit offset."));
+        return false;
+    }
+
+    private static bool HasExplicitOffset(string value) =>
+        value.EndsWith("Z", StringComparison.OrdinalIgnoreCase) ||
+        (value.Length >= 6 &&
+         (value[^6] == '+' || value[^6] == '-') &&
+         char.IsDigit(value[^5]) && char.IsDigit(value[^4]) &&
+         value[^3] == ':' && char.IsDigit(value[^2]) && char.IsDigit(value[^1]));
+
+    private static IResult ListError(
+        HttpContext context,
+        int statusCode,
+        string code,
+        string message,
+        IReadOnlyList<ServiceOrderListValidationError>? errors = null)
+    {
+        var body = new Dictionary<string, object?> { ["code"] = code, ["message"] = message };
+        if (errors is { Count: > 0 })
+            body["errors"] = errors.Select(error => new { field = error.Field, code = error.Code, message = error.Message }).ToArray();
+        if (statusCode == 500) body["traceId"] = context.TraceIdentifier;
+        return Results.Json(body, statusCode: statusCode);
     }
 
     private static async Task<IResult> GetHistoryAsync(
