@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import ServiceOrderList from "./ServiceOrderList";
+import { getServiceOrdersPage } from "./serviceOrderListApi";
+
+vi.mock("./serviceOrderListApi", () => ({
+  getServiceOrdersPage: vi.fn(),
+}));
+
+const getPageMock = vi.mocked(getServiceOrdersPage);
+
+const sampleItem = {
+  id: "123",
+  displayNumber: 125,
+  status: "IN_PROGRESS",
+  technicalOutcome: null,
+  createdAtUtc: "2026-12-10T14:30:00Z",
+  customer: {
+    id: "42",
+    name: "John Smith",
+    phone: "+3531234567",
+    email: "john@example.ie",
+  },
+  device: {
+    brand: "Dell",
+    model: "Inspiron 15",
+    serialNumber: "ABC123",
+  },
+  balanceDue: 50,
+};
+
+function page(items = [sampleItem], totalItems = items.length, totalPages = 1) {
+  return {
+    items,
+    page: 1,
+    pageSize: 20,
+    totalItems,
+    totalPages,
+  };
+}
+
+describe("ServiceOrderList", () => {
+  beforeEach(() => {
+    getPageMock.mockReset().mockResolvedValue(page());
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("loads and displays the Shop-scoped list projection", async () => {
+    render(<ServiceOrderList />);
+
+    expect(await screen.findByText("#125")).toBeInTheDocument();
+    expect(screen.getByText("John Smith")).toBeInTheDocument();
+    expect(screen.getByText(/SN: ABC123/)).toBeInTheDocument();
+    expect(screen.getByText("€50.00")).toBeInTheDocument();
+    expect(getPageMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 1,
+        pageSize: 20,
+        sortBy: "createdAt",
+        sortDirection: "desc",
+      }),
+    );
+  });
+
+  it("debounces search input by 300 ms and resets pagination", async () => {
+    vi.useFakeTimers();
+    getPageMock.mockResolvedValue(page([sampleItem], 25, 2));
+    render(<ServiceOrderList />);
+
+    const search = screen.getByRole("searchbox", {
+      name: "Search service orders",
+    });
+    fireEvent.change(search, { target: { value: "john" } });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(299);
+    });
+    expect(getPageMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(getPageMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "john", page: 1 }),
+    );
+  });
+
+  it("resets to the first page when a status filter changes", async () => {
+    getPageMock.mockResolvedValue(page([sampleItem], 25, 2));
+    render(<ServiceOrderList />);
+
+    await screen.findByText("#125");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() =>
+      expect(getPageMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 2 }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "In Progress" }));
+    await waitFor(() =>
+      expect(getPageMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          statuses: ["IN_PROGRESS"],
+          page: 1,
+        }),
+      ),
+    );
+  });
+
+  it("converts inclusive local date filters to an exclusive UTC upper bound", async () => {
+    render(<ServiceOrderList />);
+
+    await screen.findByText("#125");
+    fireEvent.change(screen.getByLabelText("Created from"), {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.change(screen.getByLabelText("Created to"), {
+      target: { value: "2026-12-10" },
+    });
+
+    await waitFor(() => {
+      const lastQuery = getPageMock.mock.calls.at(-1)?.[0];
+      expect(lastQuery?.createdFrom).toBe(
+        new Date(2026, 11, 1, 0, 0, 0, 0).toISOString(),
+      );
+      expect(lastQuery?.createdTo).toBe(
+        new Date(2026, 11, 11, 0, 0, 0, 0).toISOString(),
+      );
+    });
+  });
+
+  it("shows the empty state for an empty page", async () => {
+    getPageMock.mockResolvedValue(page([], 0, 0));
+    render(<ServiceOrderList />);
+
+    expect(
+      await screen.findByText("No service orders found."),
+    ).toBeInTheDocument();
+  });
+
+  it("reports API errors without hiding the filter controls", async () => {
+    getPageMock.mockRejectedValue(new Error("Service orders are unavailable."));
+    render(<ServiceOrderList />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Service orders are unavailable.",
+    );
+    expect(
+      screen.getByRole("searchbox", { name: "Search service orders" }),
+    ).toBeInTheDocument();
+  });
+});

@@ -74,6 +74,7 @@ public sealed class CatalogItemRecord
     public long? ProductCategoryId { get; set; }
     public string? InventoryTrackingMode { get; set; }
     public string? ServiceDescription { get; set; }
+    public bool RequiresBadSectorCount { get; set; }
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }

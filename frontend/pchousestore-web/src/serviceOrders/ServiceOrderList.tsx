@@ -1,0 +1,351 @@
+import { useEffect, useMemo, useState } from "react";
+import type { ChangeEvent } from "react";
+import {
+  getServiceOrdersPage,
+  type ServiceOrderListItem,
+  type ServiceOrderListPage,
+} from "./serviceOrderListApi";
+
+const pageSize = 20;
+const statuses = [
+  "CREATED",
+  "IN_PROGRESS",
+  "AWAITING_PARTS",
+  "FIXED",
+  "NOT_FIXED",
+  "PICKED",
+  "CANCELLED",
+] as const;
+
+const dateTimeFormatter = new Intl.DateTimeFormat("en-IE", {
+  dateStyle: "medium",
+  timeStyle: "short",
+});
+const moneyFormatter = new Intl.NumberFormat("en-IE", {
+  style: "currency",
+  currency: "EUR",
+});
+
+export default function ServiceOrderList() {
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>([]);
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
+  const [sortBy, setSortBy] = useState<"createdAt" | "displayNumber">(
+    "createdAt",
+  );
+  const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<ServiceOrderListPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const createdFromUtc = useMemo(
+    () => (createdFrom ? localDateStartUtc(createdFrom) : undefined),
+    [createdFrom],
+  );
+  const createdToExclusiveUtc = useMemo(
+    () => (createdTo ? nextLocalDateStartUtc(createdTo) : undefined),
+    [createdTo],
+  );
+
+  useEffect(() => {
+    const timeout = window.setTimeout(
+      () => setDebouncedSearch(search.trim()),
+      300,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+
+    void getServiceOrdersPage({
+      search: debouncedSearch,
+      statuses: selectedStatuses,
+      createdFrom: createdFromUtc,
+      createdTo: createdToExclusiveUtc,
+      page,
+      pageSize,
+      sortBy,
+      sortDirection,
+      signal: controller.signal,
+    })
+      .then((response) => {
+        setResult(response);
+      })
+      .catch((cause: unknown) => {
+        if (cause instanceof Error && cause.name === "AbortError") return;
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Service orders could not be retrieved.",
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [
+    debouncedSearch,
+    selectedStatuses,
+    createdFromUtc,
+    createdToExclusiveUtc,
+    page,
+    sortBy,
+    sortDirection,
+  ]);
+
+  function updateStatus(status: string, checked: boolean) {
+    setSelectedStatuses((current) =>
+      checked
+        ? [...current, status]
+        : current.filter((value) => value !== status),
+    );
+    setPage(1);
+  }
+
+  function updateDate(
+    event: ChangeEvent<HTMLInputElement>,
+    setter: (value: string) => void,
+  ) {
+    setter(event.currentTarget.value);
+    setPage(1);
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setDebouncedSearch("");
+    setSelectedStatuses([]);
+    setCreatedFrom("");
+    setCreatedTo("");
+    setSortBy("createdAt");
+    setSortDirection("desc");
+    setPage(1);
+  }
+
+  const hasFilters =
+    search.trim().length > 0 ||
+    selectedStatuses.length > 0 ||
+    createdFrom.length > 0 ||
+    createdTo.length > 0;
+
+  return (
+    <section className="service-order-list" aria-label="Service orders">
+      <div className="service-order-list-toolbar">
+        <label className="auth-field service-order-search">
+          Search service orders
+          <input
+            type="search"
+            value={search}
+            placeholder="Order number, customer, phone, email or device"
+            onChange={(event) => {
+              setSearch(event.currentTarget.value);
+              setPage(1);
+            }}
+          />
+        </label>
+        <label className="auth-field">
+          Created from
+          <input
+            type="date"
+            value={createdFrom}
+            onChange={(event) => updateDate(event, setCreatedFrom)}
+          />
+        </label>
+        <label className="auth-field">
+          Created to
+          <input
+            type="date"
+            value={createdTo}
+            onChange={(event) => updateDate(event, setCreatedTo)}
+          />
+        </label>
+      </div>
+
+      <div className="service-order-list-controls">
+        <fieldset className="service-order-status-filters">
+          <legend>Filter by status</legend>
+          {statuses.map((status) => (
+            <label key={status}>
+              <input
+                type="checkbox"
+                checked={selectedStatuses.includes(status)}
+                onChange={(event) =>
+                  updateStatus(status, event.currentTarget.checked)
+                }
+              />
+              {formatStatus(status)}
+            </label>
+          ))}
+        </fieldset>
+
+        <div className="service-order-sort">
+          <label className="auth-field">
+            Sort by
+            <select
+              value={sortBy}
+              onChange={(event) => {
+                setSortBy(event.currentTarget.value as typeof sortBy);
+                setPage(1);
+              }}
+            >
+              <option value="createdAt">Created date</option>
+              <option value="displayNumber">Order number</option>
+            </select>
+          </label>
+          <label className="auth-field">
+            Direction
+            <select
+              value={sortDirection}
+              onChange={(event) => {
+                setSortDirection(
+                  event.currentTarget.value as typeof sortDirection,
+                );
+                setPage(1);
+              }}
+            >
+              <option value="desc">Descending</option>
+              <option value="asc">Ascending</option>
+            </select>
+          </label>
+          <button
+            className="secondary"
+            type="button"
+            onClick={clearFilters}
+            disabled={
+              !hasFilters && sortBy === "createdAt" && sortDirection === "desc"
+            }
+          >
+            Clear filters
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <p className="service-order-list-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      <div className="service-order-list-results" aria-busy={loading}>
+        <div className="service-order-list-summary" aria-live="polite">
+          {loading
+            ? "Loading service orders…"
+            : `${result?.totalItems ?? 0} service order(s) found`}
+        </div>
+
+        {!loading && !error && result?.items.length === 0 && (
+          <p className="service-order-list-empty">No service orders found.</p>
+        )}
+
+        {result && result.items.length > 0 && (
+          <div className="service-order-table-scroll">
+            <table className="service-order-table">
+              <thead>
+                <tr>
+                  <th scope="col">Order</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Outcome</th>
+                  <th scope="col">Created</th>
+                  <th scope="col">Customer</th>
+                  <th scope="col">Contact</th>
+                  <th scope="col">Device</th>
+                  <th scope="col">Balance due</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.items.map((item) => (
+                  <ServiceOrderRow key={item.id} item={item} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <nav
+        className="service-order-pagination"
+        aria-label="Service order pages"
+      >
+        <button
+          className="secondary"
+          type="button"
+          disabled={loading || page <= 1}
+          onClick={() => setPage((current) => Math.max(1, current - 1))}
+        >
+          Previous
+        </button>
+        <span>
+          Page {page} of {Math.max(result?.totalPages ?? 0, 1)}
+        </span>
+        <button
+          className="secondary"
+          type="button"
+          disabled={loading || page >= (result?.totalPages ?? 0)}
+          onClick={() => setPage((current) => current + 1)}
+        >
+          Next
+        </button>
+      </nav>
+    </section>
+  );
+}
+
+function ServiceOrderRow({ item }: { item: ServiceOrderListItem }) {
+  return (
+    <tr>
+      <td className="service-order-number">#{item.displayNumber}</td>
+      <td>
+        <span className="service-order-status">
+          {formatStatus(item.status)}
+        </span>
+      </td>
+      <td>
+        {item.technicalOutcome ? formatStatus(item.technicalOutcome) : "—"}
+      </td>
+      <td>{formatDate(item.createdAtUtc)}</td>
+      <td>
+        <strong>{item.customer.name}</strong>
+        {item.customer.email && <span>{item.customer.email}</span>}
+      </td>
+      <td>{item.customer.phone}</td>
+      <td>
+        <strong>
+          {item.device.brand} {item.device.model}
+        </strong>
+        <span>SN: {item.device.serialNumber}</span>
+      </td>
+      <td className="service-order-balance">
+        {moneyFormatter.format(item.balanceDue)}
+      </td>
+    </tr>
+  );
+}
+
+function formatStatus(status: string): string {
+  return status
+    .toLocaleLowerCase("en-IE")
+    .split("_")
+    .map((part) => part.charAt(0).toLocaleUpperCase("en-IE") + part.slice(1))
+    .join(" ");
+}
+
+function formatDate(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
+}
+
+function localDateStartUtc(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year!, month! - 1, day!, 0, 0, 0, 0).toISOString();
+}
+
+function nextLocalDateStartUtc(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(year!, month! - 1, day! + 1, 0, 0, 0, 0).toISOString();
+}

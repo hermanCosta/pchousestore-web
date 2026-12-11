@@ -959,3 +959,318 @@ button:disabled {
     flex: 1;
   }
 }
+
+/* Service Order History timeline */
+.service-order-history {
+  margin-top: 1.25rem;
+}
+
+.service-order-history-list,
+.service-order-history-corrections {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.service-order-history-item {
+  position: relative;
+  min-width: 0;
+}
+
+.service-order-history-entry {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  gap: 0.8rem;
+}
+
+.service-order-history-marker {
+  position: relative;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin: 0.35rem auto 0;
+  border: 2px solid var(--app-primary);
+  border-radius: 50%;
+  background: var(--app-card);
+}
+
+.service-order-history-item:not(:last-child)
+  > .service-order-history-entry
+  > .service-order-history-marker::after {
+  position: absolute;
+  top: 0.55rem;
+  bottom: -1.55rem;
+  left: 0.18rem;
+  width: 1px;
+  background: var(--app-border);
+  content: "";
+}
+
+.service-order-history-content {
+  min-width: 0;
+  padding: 0 0 0.25rem;
+}
+
+.service-order-history-entry-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+}
+
+.service-order-history-entry-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.service-order-history-entry-title h3 {
+  margin: 0;
+  color: var(--pc-navy-900);
+  font-size: 0.98rem;
+}
+
+.service-order-history-timestamp {
+  color: var(--app-text-muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.service-order-history-description {
+  margin: 0.45rem 0 0;
+  color: var(--app-text);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.service-order-history-attribution {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.55rem 0 0;
+  color: var(--app-text-muted);
+  font-size: 0.82rem;
+}
+
+.service-order-history-context-label {
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--app-border);
+  border-radius: 99px;
+  color: var(--app-text-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.service-order-history-item.context-only
+  > .service-order-history-entry
+  .service-order-history-marker {
+  border-color: var(--app-text-muted);
+  background: var(--pc-surface-50);
+}
+
+.service-order-history-corrections {
+  margin: 0.9rem 0 0 0.35rem;
+  padding-left: 0.8rem;
+  border-left: 2px solid var(--app-border);
+}
+
+.service-order-history-corrections .service-order-history-entry {
+  grid-template-columns: 0.75rem minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.service-order-history-corrections .service-order-history-marker {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-color: var(--app-text-muted);
+}
+
+.service-order-history-empty {
+  margin: 0;
+  padding: 1.1rem;
+  border: 1px dashed var(--app-border);
+  border-radius: 0.65rem;
+  color: var(--app-text-muted);
+  text-align: center;
+}
+.service-order-list {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 1.5rem;
+}
+.service-order-list-toolbar {
+  display: grid;
+  grid-template-columns: minmax(16rem, 2fr) repeat(2, minmax(10rem, 1fr));
+  gap: 0.85rem;
+  align-items: end;
+}
+.service-order-list-toolbar .auth-field input,
+.service-order-sort .auth-field select {
+  width: 100%;
+  min-height: 2.8rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.5rem;
+  background: var(--pc-surface-0);
+  color: var(--app-text);
+}
+.service-order-list-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(18rem, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+.service-order-status-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  margin: 0;
+  padding: 0.85rem 1rem 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.65rem;
+}
+.service-order-status-filters legend {
+  padding: 0 0.35rem;
+  color: var(--app-text-muted);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.service-order-status-filters label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--app-text);
+  font-size: 0.86rem;
+}
+.service-order-status-filters input {
+  accent-color: var(--app-primary);
+}
+.service-order-sort {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  align-items: end;
+}
+.service-order-sort .secondary,
+.service-order-pagination .secondary {
+  min-height: 2.8rem;
+  border: 1px solid var(--app-border);
+  background: var(--pc-surface-0);
+  color: var(--pc-navy-900);
+}
+.service-order-sort .secondary:hover,
+.service-order-pagination .secondary:hover {
+  background: var(--pc-surface-50);
+}
+.service-order-list-results {
+  display: grid;
+  gap: 0.75rem;
+}
+.service-order-list-summary {
+  color: var(--app-text-muted);
+  font-size: 0.9rem;
+}
+.service-order-list-empty,
+.service-order-list-error {
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.65rem;
+  background: var(--app-card);
+}
+.service-order-list-error {
+  border-color: #d7a1a1;
+  color: #8a2929;
+}
+.service-order-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--app-border);
+  border-radius: 0.65rem;
+}
+.service-order-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--app-card);
+  font-size: 0.88rem;
+  text-align: left;
+}
+.service-order-table th,
+.service-order-table td {
+  padding: 0.8rem 0.85rem;
+  border-bottom: 1px solid var(--app-border);
+  vertical-align: top;
+}
+.service-order-table th {
+  background: var(--pc-surface-50);
+  color: var(--pc-navy-900);
+  font-size: 0.78rem;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+}
+.service-order-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.service-order-table td > strong,
+.service-order-table td > span {
+  display: block;
+}
+.service-order-table td > span {
+  margin-top: 0.2rem;
+  color: var(--app-text-muted);
+  font-size: 0.82rem;
+}
+.service-order-number,
+.service-order-balance {
+  color: var(--pc-navy-900);
+  font-weight: 750;
+  white-space: nowrap;
+}
+.service-order-status {
+  display: inline-block;
+  padding: 0.22rem 0.5rem;
+  border-radius: 99px;
+  background: var(--pc-surface-50);
+  color: var(--pc-navy-800);
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.service-order-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.85rem;
+  color: var(--app-text-muted);
+  font-size: 0.9rem;
+}
+.service-order-pagination button {
+  min-width: 6.5rem;
+}
+@media (max-width: 760px) {
+  .service-order-list-toolbar,
+  .service-order-list-controls {
+    grid-template-columns: 1fr;
+  }
+  .service-order-sort {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .service-order-sort {
+    grid-template-columns: 1fr;
+  }
+  .service-order-pagination {
+    justify-content: space-between;
+    gap: 0.4rem;
+  }
+  .service-order-pagination button {
+    min-width: 5.5rem;
+    padding-inline: 0.7rem;
+  }
+}

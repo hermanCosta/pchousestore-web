@@ -37,6 +37,10 @@ vi.mock("./ManagerCredentialsDialog", () => ({
   default: () => null,
 }));
 
+vi.mock("../serviceOrders/ServiceOrderList", () => ({
+  default: () => <div data-testid="service-order-list">Service order list</div>,
+}));
+
 const shopSession = {
   companyId: "1",
   shopId: "10",
@@ -163,6 +167,18 @@ describe("Application shell navigation", () => {
       );
     },
   );
+
+  it("navigates to the Service orders workspace", async () => {
+    const user = userEvent.setup();
+    await renderAuthenticatedApp();
+
+    await user.click(screen.getByRole("button", { name: "Service orders" }));
+
+    expect(
+      screen.getByRole("button", { name: "Service orders" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("service-order-list")).toBeInTheDocument();
+  });
 
   it("closes menu after selecting a settings destination", async () => {
     const user = userEvent.setup();

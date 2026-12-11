@@ -27,6 +27,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddAntiforgery(options => options.FormFieldName = "__RequestVerificationToken");
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddServiceOrderHistoryAdapters();
 var issuer = builder.Configuration["Authentication:Issuer"] ?? throw new InvalidOperationException("Authentication:Issuer is required.");
 var spaOrigin = builder.Configuration["Authentication:SpaOrigin"] ?? throw new InvalidOperationException("Authentication:SpaOrigin is required.");
 var spaClientId = builder.Configuration["Authentication:SpaClientId"] ?? "pchousestore-spa";
@@ -413,6 +414,7 @@ app.MapPatch("/api/v1/shops/{shopId:long}/access-credential", async (
 
 app.MapEmployeeAdministrationEndpoints();
 app.MapCatalogueEndpoints();
+app.MapServiceOrderEndpoints();
 
 app.MapGet("/connect/logout", async (HttpContext context, PcHouseStoreDbContext db) =>
 {

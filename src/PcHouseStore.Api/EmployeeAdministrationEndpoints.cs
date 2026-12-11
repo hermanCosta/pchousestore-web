@@ -354,7 +354,7 @@ public static class EmployeeAdministrationEndpoints
         AuthenticateEmployeeAsync(challenge, principal, db, hasher, context, cancellationToken,
             managerOnly: true, allowMandatoryPasswordChange: false);
 
-    private static async Task<EmployeeAuthenticationResult> AuthenticateEmployeeAsync(
+    internal static async Task<EmployeeAuthenticationResult> AuthenticateEmployeeAsync(
         EmployeeChallengeRequest challenge,
         ClaimsPrincipal principal,
         PcHouseStoreDbContext db,

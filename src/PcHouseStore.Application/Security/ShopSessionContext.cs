@@ -1,0 +1,40 @@
+namespace PcHouseStore.Application.Security;
+
+/// <summary>Server-resolved identity of the validated persistent ShopSession. It never contains an employee.</summary>
+public interface IShopSessionContext
+{
+    long CompanyId { get; }
+    long ShopId { get; }
+}
+
+public sealed record EmployeeCredentialChallenge(string EmployeeCode, string Password);
+
+public sealed record ValidatedEmployee(long EmployeeId, string EmployeeNameSnapshot, string Profile);
+
+public enum EmployeeProtectedOperation
+{
+    ServiceOrderHistoryNote,
+    ServiceOrderCreate
+}
+
+public static class ServiceOrderHistoryNotePermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class ServiceOrderCreatePermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+/// <summary>Delegates fresh, direct credential validation and feature permission checks to Employee Management.</summary>
+public interface IEmployeeCredentialChallengeValidator
+{
+    Task<ValidatedEmployee> ValidateAsync(
+        EmployeeCredentialChallenge challenge,
+        long companyId,
+        EmployeeProtectedOperation operation,
+        CancellationToken cancellationToken = default);
+}

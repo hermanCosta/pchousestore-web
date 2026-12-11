@@ -1,6 +1,6 @@
 # Product-owner Decisions and Remaining Questions — pcHouseStore Web
 
-**Revision:** v50 · 21 November 2026
+**Revision:** v51 · 8 December 2026
 **Status:** Confirmed product decisions are incorporated. A small set of commercial/legal details remains explicitly proposed or deferred; the model is not a production-approved DDL.
 
 ## Confirmed decisions
@@ -16,6 +16,7 @@
 | Employee administration | `MANAGER` and `ADMIN` administer employee accounts according to `specs/04-features/employee-management.md`. Use deactivation rather than hard deletion. The immutable account identifier is not editable. |
 | Shop sign-in identifier | Stable Shop code + Shop credential password. |
 | Employee identity | One Company-wide employee identity works in every Shop. Each feature-defined protected operation requires fresh direct backend validation of the acting employee's own password; no employee authorization token is issued or reused. |
+| ServiceOrderHistory notes and immutability | `EMPLOYEE` (the current profile corresponding to the former Technician label), `MANAGER` and inherited `ADMIN` may append a `MANUAL_NOTE` after a fresh direct credential challenge. History cannot be corrected, edited or deleted; clarify inaccurate information with a new note. Preserve existing correction rows, relationships and read-tree behavior for compatibility, but reject new correction references. |
 | Customer/catalogue operations | Customer, Product, Service, product-category and Fault create/edit/deactivate/reactivate operations require an active Shop session and Company scope, but no individual employee credential challenge. Attribute their audit events to the authenticated ShopSession. |
 | Customer duplicates and phone entry | A Company must not contain duplicate customer records for the same phone number. A match is a hard block on create, not a warning or automatic merge. Phone entry defaults to Ireland; an “International number” checkbox switches the text field to international input. Store/compare the canonical phone in E.164 format. A customer's phone remains reserved while its soft-deleted record exists. |
 | Customer directory and email | Employee customer-directory access is defined by the approved Customer/Catalogue feature SPEC and Employee Management; do not use the retired TECHNICIAN profile. Customer email is optional and may repeat; do not enforce a unique email constraint. |

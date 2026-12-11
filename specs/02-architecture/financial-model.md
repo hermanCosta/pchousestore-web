@@ -18,6 +18,18 @@ The model supports one Company with multiple Shops, a persistent Shop session an
 | VAT feature | Company-level `vat_enabled` flag; initial behavior is OFF (no VAT amount is added by the application) | NO-CHARGE SOFTWARE SETTING DECIDED; legal status/reason still OPEN |
 | Reconciliation formula | Ledger-derived per Shop/day; external accounting reconciliation deferred | Operational close defined; accountant mapping deferred |
 
+
+### Financial source evidence for cross-Shop transfer (DATA-05)
+
+The transfer financial snapshot retains an immutable, normalized reference to every source record used in its calculation. Source-reference rows are evidence, not additional financial postings.
+
+- `ORDER_PAYMENT` identifies a settled `PAYMENT` transaction credited to the exact ServiceOrder.
+- `ORDER_DEPOSIT_APPLICATION` identifies a committed `DepositApplication` and must also carry the exact `service_deposit_id`; the application, deposit and ServiceOrder must match in Company and identity.
+- `DEPOSIT_LEDGER_EVENT` identifies a `ServiceDepositEvent` and its exact `service_deposit_id`; the event and deposit must match in Company and ServiceOrder.
+- Source rows carry Company, ServiceOrder and currency scope and reference their component line through `(financial_event_line_id, company_id, service_order_id, currency_code)`. The component line exposes the matching candidate key and references its financial-event header and, for deposit-liability rows, the exact ServiceDeposit through composite keys that include Company and currency. Immutable processing-Shop attribution remains on the original transaction/application/event and is never rewritten or compared with the current Shop after transfer.
+- Unique source indexes prevent duplicate references but do not establish completeness. Deferred validation must compare the entire persisted source-reference set against all eligible settled payments and committed applications used by `balance_due`, and all qualifying ledger events for each deposit liability. It must reject omitted, extra, wrong or ineligible source records even if totals match.
+- A payment/application represented by a deposit event must not be counted twice. Source references prove which immutable ledger facts support the snapshot; they do not create another monetary component.
+
 ### Approved financial reconciliation controls (technical review 3 — decision 5)
 
 The Product Owner approved on 2026-11-22 a read-only reconciliation capability, executable on demand and on a scheduled daily basis.
@@ -95,7 +107,7 @@ cash_refundable_remaining =
 - The signed adjustment is the rounded cash amount minus the unrounded amount applied to the customer balance. Example: €10.02 applied, -€0.02 cash-rounding adjustment, €10.00 physically received.
 - In that example, the maximum cumulative cash refund is €10.00, not €10.02. The €0.02 rounding concession is not money received and cannot be refunded.
 - For CARD, the refundable cap is the amount actually approved/settled on the original card allocation, less PENDING and SETTLED refund allocations linked to that allocation. CARD has no cash-rounding adjustment.
-- For a transaction split across CASH and CARD, enforce each tender's remaining refundable amount independently; no refund may exceed the original allocation's actual received/settled amount. Mixed-tender cash rounding remains disabled in v1.
+- For a transaction split across CASH and CARD, enforce each original allocation's remaining refundable amount independently; no refund may exceed that allocation's actual received/settled amount. Multiple allocations using the same tender method remain separate capacity buckets. Mixed-tender cash rounding remains disabled in v1.
 - Apply the same original-tender cap to `REFUND` and `DEPOSIT_REFUND`. A refund must reference the original transaction and allocation; alternative tender is not allowed in v1.
 - Calculate the cap under the ServiceOrder-first lock order (when ServiceOrder-linked), then lock original transaction/allocation rows in stable ID order. Concurrent refunds must not over-refund any tender allocation.
 - The original `amount_applied`, order total, tax base and deposit/order ledger credits are not rewritten by a refund. Refunds remain separate outgoing-funds transactions.
@@ -109,9 +121,25 @@ This rule governs the maximum refundable cash/card received. Consumer-law or con
 
 **Payment processor clarification:** a processor/acquirer is the provider behind a card terminal that authorizes the card payment and later settles funds to the merchant. It is not the tender type. In v1 the employee uses an external card terminal and records `CARD` only after the terminal shows approval. No processor API integration, automated settlement matching or fee reconciliation is implemented. The external terminal's transaction/reference code may be recorded when available.
 
-Every `PaymentAllocation` records method, amount applied, amount tendered, change and optional external terminal reference. Never persist card PAN, CVV, PIN, magnetic-stripe data or reusable payment credentials. A mixed CASH/CARD payment is one `PaymentTransaction` with multiple allocations.
+Every `PaymentAllocation` records one tender operation independently; multiple allocations may use the same method within one `PaymentTransaction` and are never automatically consolidated. Each allocation retains its own record and, for CARD, its own terminal reference. A mixed CASH/CARD payment is one `PaymentTransaction` with multiple allocations. `amount_applied` is positive and allocation amounts sum to the transaction amount.
 
-Only a transaction in `SETTLED` state contributes to the paid balance or till. For CARD, the employee may mark the allocation `SETTLED` only after confirming approval on the external terminal. `PENDING`, `FAILED`, `VOIDED` and `REVERSED` do not count as collected money.
+For incoming CASH, `amount_tendered` and `change_amount` are required and change cannot exceed tendered; physical cash received is `amount_tendered - change_amount`. For incoming CARD, both fields are NULL. For all refund allocations, both fields are NULL. `cash_paid_out` is NULL except for a SETTLED CASH refund, where it is required and equals `amount_applied`. `card_refunded_amount` is NULL except for a SETTLED CARD refund, where it is required and equals `amount_applied`. These actual-outflow fields remain NULL while a refund is PENDING; a PENDING refund reserves capacity but has no cash-drawer effect. A refund allocation is not partially settled: if the actual return is less than requested, record a separate refund operation for the amount actually returned.
+
+`provider_reference` is optional for CASH and may be NULL while a CARD allocation is PENDING; it is mandatory for every SETTLED CARD allocation, including refunds. Never persist card PAN, CVV, PIN, magnetic-stripe data or reusable payment credentials. The Company uses EUR only: `currency_code` remains on the transaction as a self-describing invariant and must equal `EUR`; allocations inherit that currency and do not duplicate the column.
+
+Only a transaction in `SETTLED` state contributes to the paid balance or till. For CARD, mark the transaction `SETTLED` only after confirming approval on the external terminal. `PENDING`, `FAILED`, `VOIDED` and `REVERSED` do not count as collected money.
+
+
+
+### Payment transaction Company and Shop attribution (approved 2026-12-02)
+
+Every PaymentTransaction is explicitly scoped to the owning Company and to the Shop that processed that particular financial operation. The transaction's `company_id` is immutable and must match the Company of its Shop, employee actor and financial target.
+
+The transaction's `shop_id` is an immutable historical attribution to the Shop in whose authenticated ShopSession the operation was executed. At creation, the target must belong to that same Company and be operationally assigned to the processing Shop. This creation-time validation does not become a permanent equality with the target's mutable current Shop.
+
+A later ServiceOrder or ServiceDeposit Shop transfer must never rewrite existing PaymentTransaction Shop attribution, including settled receipts and payments. A later refund is a new financial operation: its `shop_id` identifies the Shop processing the refund, while `original_transaction_id` continues to identify the original settled incoming transaction at its original Shop. Original tender, target aggregate, Company and currency rules remain mandatory; the original transaction's Shop is not rewritten or copied onto the refund.
+
+These rules preserve historical drawer/report attribution while allowing the transferred ServiceOrder or deposit to be operated by its current Shop. They do not authorize a refund or transfer by themselves; all existing role, fresh-credential, target-state and original-tender rules continue to apply.
 
 ## 4. Service deposits at booking
 
@@ -123,6 +151,18 @@ A `ServiceDeposit` is created against a `ServiceOrder`. Its incoming receipt is 
 - `OTHER`: purpose must be described in notes/terms.
 
 The deposit record contains the agreed target amount, currency, purpose, terms snapshot and lifecycle status. One or more receipt transactions can contribute to the deposit.
+
+### Approved ServiceDeposit Company and Shop attribution (2026-12-02)
+
+Every ServiceDeposit has an immutable company_id identifying its owning Company. It also has an immutable origin_shop_id, preserving the Shop where the deposit was created, and a mutable current shop_id identifying the Shop currently responsible for its held/unapplied liability and operational handling. The Company must match the ServiceOrder, origin Shop, current Shop and creator employee.
+
+At creation, the deposit's origin and current Shop are the authenticated processing Shop and the ServiceOrder's current Shop. These relationships are validated at creation; after an approved ServiceOrder transfer, the deposit's current shop_id follows the ServiceOrder's new responsible Shop, while origin_shop_id, company_id, receipt transactions and all historical events remain unchanged. Both origin and current Shops must belong to the same Company as the deposit and ServiceOrder.
+
+A DepositApplication is an immutable non-cash operation with its own required company_id and shop_id. The Company must match the deposit and ServiceOrder. Its shop_id records the Shop whose authenticated ShopSession processed that application and is never rewritten by a later transfer. At application time, validate that the processing Shop is the current Shop responsible for both the ServiceOrder and the deposit; this is a creation-time rule, not a permanent FK to the deposit's mutable current Shop. Historical applications remain linked to their original deposit and ServiceOrder and retain their processing-Shop attribution after transfer.
+
+Every ServiceDepositEvent also persists required company_id and service_order_id plus immutable shop_id. The event Shop records the authenticated ShopSession that processed that specific event: for RECEIVED/REFUNDED it must match the linked PaymentTransaction's immutable processing Shop; for APPLIED it must match the linked DepositApplication's immutable processing Shop; for FORFEITED/RELEASED it is the Shop that processed the command. This attribution is never rewritten by a later transfer. Event Company and ServiceOrder must match the exact deposit; its actor is resolved server-side and must belong to the same Company. The event's currency is inherited from the EUR deposit/ServiceOrder and is not duplicated.
+
+All deposit and ServiceOrder financial amounts use EUR. The deposit and ServiceOrder each persist currency_code = 'EUR'; DepositApplication inherits that currency through its exact deposit/ServiceOrder relationship and does not duplicate a currency column. Composite candidate keys and foreign keys must prove Company, ServiceOrder, deposit, Shop and employee scope; application-side checks alone are insufficient.
 
 ### Deposit lifecycle
 
@@ -181,7 +221,7 @@ available_held = settled_receipts
 - Before deposit receipt/refund/application/forfeiture or transfer acceptance, recalculate under the ServiceOrder-first and deposit-row lock strategy. If the calculated result differs from any materialized held balance, block the command and require explicit reconciliation.
 - Materialized deposit balance is a cache/projection only. A read-only reconciliation process reports mismatches; it must not auto-correct or create compensating ledger events.
 
-**Deposit event source integrity (approved 2026-11-22):** Each `RECEIVED`, `APPLIED` or `REFUNDED` event must reference exactly one source record of the matching type: respectively a settled `DEPOSIT_RECEIPT` transaction, a committed `DepositApplication`, or a settled `DEPOSIT_REFUND` transaction. `FORFEITED` and `RELEASED` events have no payment/application reference. A source transaction or application can back only one event. Composite relational constraints must ensure the source belongs to the exact deposit. Event amount must equal its source amount for receipt, application and refund; those amounts are positive. A forfeiture amount is positive, cannot exceed the authoritative available-held amount, and requires a reason plus fresh `MANAGER` credential validation. A release amount is exactly zero. Every event has a server-resolved employee actor and is append-only. Cross-table type, settlement/commitment and amount checks must be enforced atomically, using PostgreSQL constraint triggers or an equivalently strong mechanism where ordinary constraints cannot express them. The event is the audit trail for its referenced source and is never added as a second liability amount.
+**Deposit event source integrity (approved 2026-11-22):** Each `RECEIVED`, `APPLIED` or `REFUNDED` event must reference exactly one source record of the matching type: respectively a settled `DEPOSIT_RECEIPT` transaction, a committed `DepositApplication`, or a settled `DEPOSIT_REFUND` transaction. `FORFEITED` and `RELEASED` events have no payment/application reference. A source transaction or application can back only one event. Each event also records required Company and ServiceOrder scope plus the immutable Shop whose authenticated session processed that event. Composite relational constraints must ensure the event, source and exact deposit share Company/ServiceOrder; for `RECEIVED`/`REFUNDED`, event Shop matches the source PaymentTransaction's immutable processing Shop; for `APPLIED`, it matches the DepositApplication's immutable processing Shop. `FORFEITED`/`RELEASED` record the Shop processing the command. Event amount must equal its source amount for receipt, application and refund; those amounts are positive. A forfeiture amount is positive, cannot exceed the authoritative available-held amount, and requires a reason plus fresh `MANAGER` credential validation. A release amount is exactly zero. Every event has a server-resolved employee actor belonging to the same Company and is append-only. Cross-table type, settlement/commitment and amount checks must be enforced atomically, using PostgreSQL constraint triggers or an equivalently strong mechanism where ordinary constraints cannot express them. The event is the audit trail for its referenced source and is never added as a second liability amount.
 
 A ServiceOrder transfer may move only this per-deposit `available_held` value. It must preserve all historical receipt, application, refund, forfeiture and RELEASED records and must not treat a released deposit as extinguished.
 
@@ -252,7 +292,7 @@ No interest, APR, setup fee, late fee, default charge, repossession, title reten
 
 ## 6. Partial and total refunds
 
-Every refund is a separate positive-magnitude `PaymentTransaction` with kind `REFUND` and a reference to the original settled incoming `PAYMENT`. Multiple partial refunds are allowed until the amount remaining refundable reaches zero.
+Every refund is a separate positive-magnitude `PaymentTransaction` with kind `REFUND` and a reference to the original settled incoming `PAYMENT`. Multiple partial refunds are allowed until the amount remaining refundable reaches zero. Each original allocation remains a separate capacity bucket, including when multiple original allocations use the same tender method.
 
 `refundable_remaining(original, allocation) = original_allocation_received_amount - sum(PENDING and SETTLED refund allocations referencing that original allocation)`; the original transaction's overall cap is the sum of its per-allocation remaining caps. PENDING refunds reserve capacity immediately; FAILED and VOIDED refunds release it; REVERSED refunds keep capacity blocked pending explicit reconciliation/correction.
 
@@ -265,8 +305,8 @@ Validation must lock the original transaction and affected original `PaymentAllo
 - Partial refunds can be linked to one or more SaleItems/ServiceOrderItems and a reason. A total refund is the residual refundable amount after prior settled refunds.
 
 - Refund header integrity: `REFUND` must reference an original settled incoming `PAYMENT`; `DEPOSIT_REFUND` must reference an original settled incoming `DEPOSIT_RECEIPT`. Original and refund must target the same aggregate and use the same currency.
-- Allocation integrity: every refund allocation references the exact original `PaymentAllocation` from the transaction named by the refund header, with the same tender and currency. Each refund allocation is positive, and allocation totals must equal the transaction amount. Non-refund allocations must not carry an original-allocation reference.
-- Refund capacity is calculated independently for each original allocation. CASH capacity is based on actual physical cash received (`amount_tendered - change_amount)); CARD capacity is based on the approved/settled original allocation amount. Prior linked PENDING and SETTLED refunds reserve/consume capacity; FAILED and VOIDED refunds release it. A REVERSED refund blocks further refunds until explicit reconciliation/correction and does not automatically release capacity.
+- Allocation integrity: every refund allocation references the exact original `PaymentAllocation` from the transaction named by the refund header, with the same tender and EUR currency. Each refund allocation is positive, and allocation totals must equal the transaction amount. Non-refund allocations must not carry an original-allocation reference. Multiple allocations with the same tender remain distinct and are not consolidated.
+- Refund capacity is calculated independently for each original allocation. CASH capacity is based on actual physical cash received (`amount_tendered - change_amount`) CARD capacity is based on the approved/settled original allocation amount. Prior linked PENDING and SETTLED refunds reserve/consume capacity; FAILED and VOIDED refunds release it. A REVERSED refund blocks further refunds until explicit reconciliation/correction and does not automatically release capacity.
 - Lock the original transaction before calculating refund capacity, then lock affected original allocation rows in deterministic ID order and recalculate after locks. For ServiceOrder refunds, lock the ServiceOrder first according to the shared lock order. No cross-tender substitution, cross-allocation offset or reallocation is allowed.
 - Persist the refund transaction and allocations, idempotency record, and required ServiceOrder `ServiceOrderHistory` entry atomically. A pending refund has no cash-drawer effect; only a settled cash refund reduces physical cash.
 
