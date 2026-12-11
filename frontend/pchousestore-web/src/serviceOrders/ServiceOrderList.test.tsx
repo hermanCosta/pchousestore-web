@@ -126,24 +126,25 @@ describe("ServiceOrderList", () => {
   it(
     "converts inclusive local date filters to an exclusive UTC upper bound",
     async () => {
-    render(<ServiceOrderList />);
+      render(<ServiceOrderList />);
 
-    await screen.findByText("#125");
-    fireEvent.change(screen.getByLabelText("Created from"), {
-      target: { value: "2026-12-01" },
-    });
-    fireEvent.change(screen.getByLabelText("Created to"), {
-      target: { value: "2026-12-10" },
-    });
+      await screen.findByText("#125");
+      fireEvent.change(screen.getByLabelText("Created from"), {
+        target: { value: "2026-12-01" },
+      });
+      fireEvent.change(screen.getByLabelText("Created to"), {
+        target: { value: "2026-12-10" },
+      });
 
-    await waitFor(() => {
-      const lastQuery = getPageMock.mock.calls.at(-1)?.[0];
-      expect(lastQuery?.createdFrom).toBe(
-        new Date(2026, 11, 1, 0, 0, 0, 0).toISOString(),
-      );
-      expect(lastQuery?.createdTo).toBe(
-        new Date(2026, 11, 11, 0, 0, 0, 0).toISOString(),
-      );
+      await waitFor(() => {
+        const lastQuery = getPageMock.mock.calls.at(-1)?.[0];
+        expect(lastQuery?.createdFrom).toBe(
+          new Date(2026, 11, 1, 0, 0, 0, 0).toISOString(),
+        );
+        expect(lastQuery?.createdTo).toBe(
+          new Date(2026, 11, 11, 0, 0, 0, 0).toISOString(),
+        );
+      });
     },
   );
 
