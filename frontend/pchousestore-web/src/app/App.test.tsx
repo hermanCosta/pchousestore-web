@@ -303,7 +303,9 @@ describe("Application shell navigation", () => {
     );
   });
 
-  it("updates the hamburger expanded state when the menu is toggled", async () => {
+  it(
+    "updates the hamburger expanded state when the menu is toggled",
+    async () => {
     const user = userEvent.setup();
     await renderAuthenticatedApp();
 
@@ -323,5 +325,6 @@ describe("Application shell navigation", () => {
     expect(
       screen.queryByRole("navigation", { name: "Administration" }),
     ).not.toBeInTheDocument();
-  });
+    },
+  );
 });
