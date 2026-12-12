@@ -201,6 +201,7 @@ Money uses C# decimal and PostgreSQL NUMERIC(19,2) in EUR. Store event timestamp
 | PUT /api/v1/service-orders/{serviceOrderId} | Update permitted order/device/line data (never Customer master data) | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN, subject to edit-state rules |
 | POST /api/v1/service-orders/{serviceOrderId}/status-transitions | Execute an allowed status command | Fresh employee code/password; action-specific profile |
 | POST /api/v1/service-orders/{serviceOrderId}/start-work | Explicitly start work: CREATED → IN_PROGRESS | ShopSession plus fresh employee code/password in the request; EMPLOYEE, MANAGER or ADMIN; `Idempotency-Key` header required |
+| POST /api/v1/service-orders/{serviceOrderId}/mark-not-fixed | Record the NOT_FIXED technical outcome: IN_PROGRESS → NOT_FIXED | ShopSession plus fresh employee code/password in the request; EMPLOYEE, MANAGER or ADMIN; `Idempotency-Key` header required |
 | POST /api/v1/service-orders/{serviceOrderId}/notes | Add a technical/operational note | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN |
 | POST /api/v1/service-orders/{serviceOrderId}/diagnosis | Append a technical diagnosis observation while IN_PROGRESS | ShopSession plus fresh employee code/password in the request; EMPLOYEE, MANAGER or ADMIN; `Idempotency-Key` header required |
 | POST /api/v1/service-orders/{serviceOrderId}/part-requirements | Add/update required Product parts | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN |
@@ -801,6 +802,57 @@ The client refreshes the History query after a successful response. No response 
 - `500 Internal Server Error` — unexpected persistence failure; no partial History entry may remain.
 
 Manual notes are append-only. Incorrect information is clarified with a new note; no correction, edit or delete endpoint is available. Each separate accepted POST creates a separate History entry.
+
+### 7.21 Mark Not Fixed command — implemented
+
+**Endpoint**
+`POST /api/v1/service-orders/{serviceOrderId}/mark-not-fixed`
+
+This command records the explicit technical outcome that the device could not be fixed. It is accepted only when the ServiceOrder is currently `IN_PROGRESS`. It changes both lifecycle `status` and `technicalOutcome` to `NOT_FIXED`; it does not hand the device over to the customer.
+
+**Headers**
+- `Authorization`: authenticated ShopSession, required.
+- `Idempotency-Key`: required UUID, scoped to the active Shop, Mark Not Fixed operation and target ServiceOrder.
+
+**Request body**
+```json
+{
+  "employeeCode": "EMP001",
+  "employeePassword": "employee-secret"
+}
+```
+
+- Every attempt, including an idempotent replay, requires fresh employee code/password credentials.
+- The backend resolves the employee and validates active status, Company membership and permission. `EMPLOYEE`, `MANAGER` and `ADMIN` are allowed.
+- Do not accept client-supplied actor identity, timestamp, status, technical outcome, ShopId or CompanyId.
+
+**Successful response — HTTP 200 OK**
+
+Return a dedicated response with:
+- `id`: ServiceOrder identifier.
+- `status`: `NOT_FIXED`.
+- `technicalOutcome`: `NOT_FIXED`.
+- `markedNotFixedAtUtc`: server-generated UTC timestamp.
+- `employeeName`: server-resolved employee display-name snapshot.
+
+The status update, technical outcome, immutable `SERVICE_ORDER_MARKED_NOT_FIXED` event, one `STATUS_CHANGE` ServiceOrderHistory entry and completed idempotency response commit atomically. The event records `fromStatus = IN_PROGRESS` and `toStatus = NOT_FIXED`. The History entry references that exact event.
+
+**Idempotency and concurrency**
+- Same key and same operation/resource returns the original HTTP status and response without repeating side effects.
+- A different key cannot repeat the transition after the order is already `NOT_FIXED`; return `409 service_order_status_conflict`.
+- The command locks the same-Shop ServiceOrder row before checking and changing its state. Concurrent distinct commands cannot both commit.
+- Retain the committed idempotency response for 24 hours. Employee credentials are excluded from the request hash and persisted snapshot.
+- A failed or rolled-back attempt leaves no status/outcome change, event, History entry or committed idempotency record and may be retried with the same key.
+
+**Error contract**
+- `400 Bad Request` — missing body or missing/invalid UUID Idempotency-Key.
+- `401 Unauthorized` — invalid/missing employee credentials or invalid ShopSession.
+- `403 Forbidden` — valid employee is not authorized or is not a member of the active Company.
+- `404 Not Found` — ServiceOrder does not exist in the active Shop; do not disclose out-of-scope existence.
+- `409 Conflict` — order is not `IN_PROGRESS`, a distinct command won the concurrency race, or the idempotency key was reused with an incompatible scope.
+- `500 Internal Server Error` — unexpected failure; no partial transition may remain.
+
+This command does not modify Faults, ServiceOrder lines, Customer, Device, financial records, deposits, stock, reservations or pickup timestamp. Pickup remains a separate explicit handover command.
 
 ### 7.1 Pickup HTTP contract — approved
 
