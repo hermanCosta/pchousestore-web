@@ -48,6 +48,7 @@
     <Compile Include="Persistence/Repositories/ServiceOrderCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderStartWorkRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderDiagnosisRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderMarkNotFixedRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderListRepository.cs" />
     <Compile Include="Persistence/PcHouseStoreDesignTimeDbContextFactory.cs" />
     <Compile Include="Persistence/Migrations/20261203021153_AddServiceOrderHistoryPersistence.Designer.cs" />
