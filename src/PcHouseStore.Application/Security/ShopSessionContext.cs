@@ -15,7 +15,8 @@ public enum EmployeeProtectedOperation
 {
     ServiceOrderHistoryNote,
     ServiceOrderCreate,
-    ServiceOrderStartWork
+    ServiceOrderStartWork,
+    ServiceOrderDiagnosis
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -44,4 +45,10 @@ public interface IEmployeeCredentialChallengeValidator
         long companyId,
         EmployeeProtectedOperation operation,
         CancellationToken cancellationToken = default);
+}
+
+public static class ServiceOrderDiagnosisPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
 }
