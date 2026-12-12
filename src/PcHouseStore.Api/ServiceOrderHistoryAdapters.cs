@@ -40,7 +40,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         EmployeeProtectedOperation operation,
         CancellationToken cancellationToken = default)
     {
-        if (operation is not (EmployeeProtectedOperation.ServiceOrderHistoryNote or EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork))
+        if (operation is not (EmployeeProtectedOperation.ServiceOrderHistoryNote or EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork or EmployeeProtectedOperation.ServiceOrderDiagnosis))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -86,6 +86,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.ServiceOrderHistoryNote => ServiceOrderHistoryNotePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderCreate => ServiceOrderCreatePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderStartWork => ServiceOrderStartWorkPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderDiagnosis => ServiceOrderDiagnosisPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)
