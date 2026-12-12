@@ -794,8 +794,8 @@ The client refreshes the History query after a successful response. No response 
 
 **Error contract**
 - `400 Bad Request` — missing body or invalid/non-positive ServiceOrder identifier.
-- `401 Unauthorized` — missing/invalid ShopSession or missing/invalid employee credentials.
-- `403 Forbidden` — valid employee is inactive for the operation, belongs to another Company, or lacks EMPLOYEE/MANAGER/ADMIN permission.
+- `401 Unauthorized` — missing/invalid ShopSession or missing/invalid employee credentials, including an employee code that cannot be resolved within the active Company.
+- `403 Forbidden` — valid employee lacks EMPLOYEE/MANAGER/ADMIN permission for this action.
 - `404 Not Found` — ServiceOrder does not exist in the active Shop; do not disclose cross-Shop existence.
 - `422 Unprocessable Entity` — description is blank after trimming or exceeds 1,000 characters.
 - `500 Internal Server Error` — unexpected persistence failure; no partial History entry may remain.
