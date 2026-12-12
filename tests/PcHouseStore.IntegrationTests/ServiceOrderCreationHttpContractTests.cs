@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using PcHouseStore.Api;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.ServiceOrders.StartWork;
 
 namespace PcHouseStore.IntegrationTests;
 
@@ -156,6 +157,63 @@ public sealed class ServiceOrderCreationHttpContractTests
         Assert.Equal("business_rule_violation", json.RootElement.GetProperty("code").GetString());
         Assert.Equal("badSector", json.RootElement.GetProperty("errors")[0].GetProperty("field").GetString());
         Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+
+    [Fact]
+    public async Task StartWorkEndpoint_Returns200AndDoesNotExposeEmployeeCredentials()
+    {
+        var dto = new ServiceOrderStartedDto("123", "IN_PROGRESS", DateTime.UtcNow, "Verified Employee");
+        var handler = new StubStartWorkHandler(new ServiceOrderStartWorkResult(200, dto));
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var request = new StartServiceOrderWorkHttpRequest("EMP001", "secret");
+        var method = typeof(ServiceOrderEndpoints).GetMethod("StartWorkAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(method.Invoke(null,
+            [123L, request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(123, handler.Command!.ServiceOrderId);
+        Assert.Equal("EMP001", handler.Command.EmployeeCredentials!.EmployeeCode);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("IN_PROGRESS", json.RootElement.GetProperty("status").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StartWorkEndpoint_RejectsInvalidIdempotencyKeyBeforeHandler()
+    {
+        var handler = new StubStartWorkHandler(new ServiceOrderStartWorkResult(200,
+            new ServiceOrderStartedDto("123", "IN_PROGRESS", DateTime.UtcNow, "Employee")));
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var method = typeof(ServiceOrderEndpoints).GetMethod("StartWorkAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(method.Invoke(null,
+            [123L, new StartServiceOrderWorkHttpRequest("EMP001", "secret"), "not-a-guid", handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Command);
+    }
+
+    private sealed class StubStartWorkHandler(ServiceOrderStartWorkResult? result = null, Exception? exception = null) : IServiceOrderStartWorkCommandHandler
+    {
+        public StartServiceOrderWorkCommand? Command { get; private set; }
+        public Task<ServiceOrderStartWorkResult> HandleAsync(StartServiceOrderWorkCommand command, CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            return exception is not null ? Task.FromException<ServiceOrderStartWorkResult>(exception) : Task.FromResult(result!);
+        }
     }
 
     private sealed class StubCreationHandler(ServiceOrderCreationResult? result = null, Exception? exception = null) : IServiceOrderCreationCommandHandler
