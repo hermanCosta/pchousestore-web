@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using PcHouseStore.Api;
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
