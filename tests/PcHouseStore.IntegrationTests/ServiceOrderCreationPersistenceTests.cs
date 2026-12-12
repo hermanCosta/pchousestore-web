@@ -293,7 +293,7 @@ public sealed class ServiceOrderCreationPersistenceTests
             Assert.Equal(first.Resource, replay.Resource);
             Assert.Equal("SERVICE_ORDER_DIAGNOSIS_RECORDED", first.Resource.EventType);
             Assert.Equal("HDD health is degraded.", first.Resource.Description);
-            Assert.Equal("Diagnosis recorded by Verified Diagnosis Actor.", first.Resource.Note.Description);
+            Assert.Equal("Diagnosis recorded by Verified Diagnosis Actor.", first.Resource.Note.Text);
             Assert.Equal(2, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
             var diagnosisEvent = await context.ServiceOrderEvents.SingleAsync(orderEvent =>
                 orderEvent.ServiceOrderId == orderId && orderEvent.EventType == "SERVICE_ORDER_DIAGNOSIS_RECORDED");
