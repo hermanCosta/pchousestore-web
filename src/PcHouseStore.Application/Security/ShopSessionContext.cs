@@ -16,7 +16,8 @@ public enum EmployeeProtectedOperation
     ServiceOrderHistoryNote,
     ServiceOrderCreate,
     ServiceOrderStartWork,
-    ServiceOrderDiagnosis
+    ServiceOrderDiagnosis,
+    ServiceOrderMarkNotFixed
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -48,6 +49,12 @@ public interface IEmployeeCredentialChallengeValidator
 }
 
 public static class ServiceOrderDiagnosisPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class ServiceOrderMarkNotFixedPermission
 {
     public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
         "EMPLOYEE" or "MANAGER" or "ADMIN";
