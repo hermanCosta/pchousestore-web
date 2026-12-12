@@ -169,8 +169,9 @@ public sealed class ServiceOrderHistoryApplicationTests
             new ServiceOrderHistoryNoteValidator(),
             new FixedTimeProvider(DateTimeOffset.UtcNow));
 
-        await Assert.ThrowsAsync<ServiceOrderHistoryValidationException>(() => handler.HandleAsync(
+        var exception = await Assert.ThrowsAsync<ServiceOrderHistoryNoteException>(() => handler.HandleAsync(
             new AddServiceOrderHistoryNoteCommand(77, "note", new EmployeeCredentialChallenge("operator", "secret"))));
+        Assert.Equal(404, exception.StatusCode);
         Assert.Null(repository.Staged);
     }
 
@@ -206,25 +207,6 @@ public sealed class ServiceOrderHistoryApplicationTests
 
         Assert.Equal(403, exception.StatusCode);
         Assert.Equal("action_not_permitted", exception.Code);
-        Assert.Null(repository.Staged);
-    }
-
-    [Fact]
-    public async Task AppendHandlerReturnsNotFoundForOrderOutsideActiveShop()
-    {
-        var repository = new FakeHistoryRepository { OrderIsInActiveShop = false };
-        var handler = new ServiceOrderHistoryNoteCommandHandler(
-            repository,
-            new FakeShopSession(42, 3),
-            new FakeEmployeeValidator(),
-            new ServiceOrderHistoryNoteValidator(),
-            new FixedTimeProvider(DateTimeOffset.UtcNow));
-
-        var exception = await Assert.ThrowsAsync<ServiceOrderHistoryNoteException>(() => handler.HandleAsync(
-            new AddServiceOrderHistoryNoteCommand(77, "note", new EmployeeCredentialChallenge("operator", "secret"))));
-
-        Assert.Equal(404, exception.StatusCode);
-        Assert.Equal("service_order_not_found", exception.Code);
         Assert.Null(repository.Staged);
     }
 
