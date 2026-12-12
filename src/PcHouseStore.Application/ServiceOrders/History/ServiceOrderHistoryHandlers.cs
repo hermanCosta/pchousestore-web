@@ -103,23 +103,42 @@ public sealed class ServiceOrderHistoryNoteCommandHandler(
         CancellationToken cancellationToken = default)
     {
         var errors = validator.Validate(command);
-        if (errors.Count > 0) throw new ServiceOrderHistoryValidationException(errors);
-        if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
-            throw new InvalidOperationException("The authenticated ShopSession context is invalid.");
+        if (errors.Count > 0)
+        {
+            var missingCredentials = errors.Any(error => error.Field == nameof(command.EmployeeCredentials));
+            throw new ServiceOrderHistoryNoteException(
+                missingCredentials ? "invalid_employee_credentials" : "invalid_request",
+                missingCredentials ? "Fresh employee credentials are required." : "The History note request is invalid.",
+                missingCredentials ? 401 : 422,
+                errors);
+        }
 
-        var employee = await employeeValidator.ValidateAsync(
-            command.EmployeeCredentials,
-            shopSession.CompanyId,
-            EmployeeProtectedOperation.ServiceOrderHistoryNote,
-            cancellationToken);
+        if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
+            throw new ServiceOrderHistoryNoteException("shop_session_required", "An active ShopSession is required.", 401);
+
+        ValidatedEmployee employee;
+        try
+        {
+            employee = await employeeValidator.ValidateAsync(
+                command.EmployeeCredentials!,
+                shopSession.CompanyId,
+                EmployeeProtectedOperation.ServiceOrderHistoryNote,
+                cancellationToken);
+        }
+        catch (EmployeeCredentialChallengeException exception)
+        {
+            throw new ServiceOrderHistoryNoteException(exception.Code, exception.Message, exception.StatusCode);
+        }
 
         if (!await repository.IsOrderInActiveShopAsync(
                 command.ServiceOrderId,
                 shopSession.CompanyId,
                 shopSession.ShopId,
                 cancellationToken))
-            throw new ServiceOrderHistoryValidationException(
-            [new("serviceOrderId", "not_found", "The ServiceOrder is not available in the active Shop.")]);
+            throw new ServiceOrderHistoryNoteException(
+                "service_order_not_found",
+                "The ServiceOrder is not available in the active Shop.",
+                404);
 
         var description = command.Description.Trim();
         repository.StageAppend(new ServiceOrderHistoryAppendData(
