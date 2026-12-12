@@ -54,8 +54,3 @@ public static class ServiceOrderDiagnosisPermission
         "EMPLOYEE" or "MANAGER" or "ADMIN";
 }
 
-public static class ServiceOrderMarkNotFixedPermission
-{
-    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
-        "EMPLOYEE" or "MANAGER" or "ADMIN";
-}
