@@ -12,6 +12,7 @@
     <Compile Include="Persistence/Queries/ServiceOrderHistoryCursor.cs" />
     <Compile Include="Persistence/Queries/ServiceOrderHistoryQueryModels.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderHistoryRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderHistoryCommitter.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderEventRecordConfiguration.cs" />
     <Compile Include="Persistence/Configurations/ServiceDepositConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderTransferRecordConfiguration.cs" />
