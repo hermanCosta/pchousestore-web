@@ -138,6 +138,42 @@ public sealed class ServiceOrderDiagnosisRepository(
         long shopId, long serviceOrderId, Guid key, string requestHash, CancellationToken cancellationToken)
     {
         var connection = dbContext.Database.GetDbConnection();
+        await using (var scopeLock = connection.CreateCommand())
+        {
+            scopeLock.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+            scopeLock.CommandText = "SELECT pg_advisory_xact_lock(hashtextextended(@lock_key, 0))";
+            AddParameter(scopeLock, "lock_key", NpgsqlDbType.Text, $"{shopId}:{OperationCode}:{key:D}");
+            await scopeLock.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var existing = await LoadExistingIdempotencyAsync(shopId, key, cancellationToken);
+        if (existing is not null)
+        {
+            if (!string.Equals(existing.ResourceType, ResourceType, StringComparison.Ordinal) ||
+                existing.ResourceId != serviceOrderId)
+                throw new ServiceOrderDiagnosisException("idempotency_key_reused",
+                    "This Idempotency-Key was already used for a different diagnosis resource.", 409);
+            if (existing.ExpiresAt is DateTime expiresAt && expiresAt <= timeProvider.GetUtcNow().UtcDateTime)
+            {
+                await using var delete = connection.CreateCommand();
+                delete.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+                delete.CommandText = "DELETE FROM idempotency_record WHERE id = @id AND expires_at <= @now";
+                AddParameter(delete, "id", NpgsqlDbType.Bigint, existing.Id);
+                AddParameter(delete, "now", NpgsqlDbType.TimestampTz, timeProvider.GetUtcNow().UtcDateTime);
+                await delete.ExecuteNonQueryAsync(cancellationToken);
+            }
+            else
+            {
+                if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
+                    throw new ServiceOrderDiagnosisException("idempotency_key_reused",
+                        "This Idempotency-Key was already used for a different diagnosis request.", 409);
+                if (existing.ResponseStatus is not int status || existing.ResponseBody is null)
+                    throw new ServiceOrderDiagnosisException("idempotency_request_in_progress",
+                        "The request is still being processed. Retry with the same Idempotency-Key.", 409);
+                return new IdempotencyClaim.Replay(status, existing.ResponseBody);
+            }
+        }
+
         await using var command = connection.CreateCommand();
         command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
         command.CommandText = """
@@ -158,53 +194,31 @@ public sealed class ServiceOrderDiagnosisRepository(
         if (await command.ExecuteScalarAsync(cancellationToken) is long)
             return new IdempotencyClaim.Claimed();
 
-        var existing = await LoadExistingIdempotencyAsync(shopId, serviceOrderId, key, cancellationToken);
-        if (existing is null)
-            throw new InvalidOperationException("The diagnosis idempotency claim could not be acquired or loaded.");
-        if (existing.ExpiresAt is DateTime expiresAt && expiresAt <= timeProvider.GetUtcNow().UtcDateTime)
-        {
-            await using var delete = connection.CreateCommand();
-            delete.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
-            delete.CommandText = "DELETE FROM idempotency_record WHERE id = @id AND expires_at <= @now";
-            AddParameter(delete, "id", NpgsqlDbType.Bigint, existing.Id);
-            AddParameter(delete, "now", NpgsqlDbType.TimestampTz, timeProvider.GetUtcNow().UtcDateTime);
-            await delete.ExecuteNonQueryAsync(cancellationToken);
-            return await ClaimIdempotencyAsync(shopId, serviceOrderId, key, requestHash, cancellationToken);
-        }
-        if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
-            throw new ServiceOrderDiagnosisException("idempotency_key_reused",
-                "This Idempotency-Key was already used for a different diagnosis request.", 409);
-        if (existing.ResponseStatus is not int status || existing.ResponseBody is null)
-            throw new ServiceOrderDiagnosisException("idempotency_request_in_progress",
-                "The request is still being processed. Retry with the same Idempotency-Key.", 409);
-        return new IdempotencyClaim.Replay(status, existing.ResponseBody);
+        return new IdempotencyClaim.Claimed();
     }
 
     private async Task<ExistingIdempotency?> LoadExistingIdempotencyAsync(
-        long shopId, long serviceOrderId, Guid key, CancellationToken cancellationToken)
+        long shopId, Guid key, CancellationToken cancellationToken)
     {
         var connection = dbContext.Database.GetDbConnection();
         await using var command = connection.CreateCommand();
         command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
         command.CommandText = """
-            SELECT id, request_hash, response_status, response_body::text, expires_at
+            SELECT id, resource_type, resource_id, request_hash, response_status, response_body::text, expires_at
             FROM idempotency_record
             WHERE shop_id = @shop_id AND operation_code = @operation_code
-              AND resource_type = @resource_type AND resource_id = @resource_id
               AND idempotency_key = @idempotency_key
             FOR UPDATE
             """;
         AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
         AddParameter(command, "operation_code", NpgsqlDbType.Varchar, OperationCode);
-        AddParameter(command, "resource_type", NpgsqlDbType.Varchar, ResourceType);
-        AddParameter(command, "resource_id", NpgsqlDbType.Bigint, serviceOrderId);
         AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
-        return new ExistingIdempotency(reader.GetInt64(0), reader.GetString(1).Trim(),
-            reader.IsDBNull(2) ? null : reader.GetInt32(2),
-            reader.IsDBNull(3) ? null : reader.GetString(3),
-            reader.IsDBNull(4) ? null : DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc));
+        return new ExistingIdempotency(reader.GetInt64(0), reader.GetString(1), reader.GetInt64(2),
+            reader.GetString(3).Trim(), reader.IsDBNull(4) ? null : reader.GetInt32(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
+            reader.IsDBNull(6) ? null : DateTime.SpecifyKind(reader.GetDateTime(6), DateTimeKind.Utc));
     }
 
     private async Task CompleteIdempotencyAsync(
@@ -242,7 +256,7 @@ public sealed class ServiceOrderDiagnosisRepository(
     private static void AddParameter(DbCommand command, string name, NpgsqlDbType type, object value) =>
         command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value });
 
-    private sealed record ExistingIdempotency(long Id, string RequestHash, int? ResponseStatus, string? ResponseBody, DateTime? ExpiresAt);
+    private sealed record ExistingIdempotency(long Id, string ResourceType, long ResourceId, string RequestHash, int? ResponseStatus, string? ResponseBody, DateTime? ExpiresAt);
     private abstract record IdempotencyClaim
     {
         public sealed record Claimed : IdempotencyClaim;
