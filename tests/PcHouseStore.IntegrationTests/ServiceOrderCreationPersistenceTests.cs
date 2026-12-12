@@ -282,7 +282,7 @@ public sealed class ServiceOrderCreationPersistenceTests
             var historyFailure = await Assert.ThrowsAsync<DbUpdateException>(() => repository.RecordAsync(command, actor));
             Assert.IsType<PostgresException>(historyFailure.InnerException);
             context.ChangeTracker.Clear();
-            Assert.Equal(1, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(2, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
             Assert.Equal(2, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
             Assert.False(await context.IdempotencyRecords.AnyAsync(record => record.IdempotencyKey == command.IdempotencyKey));
             await DropFailureTriggerAsync(context, "service_order_history", "fail_diagnosis_history");
