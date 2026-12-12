@@ -137,16 +137,19 @@ public sealed class ServiceOrderHistoryAdapterTests
             Assert.Equal("Terry Technician", employeeResult.EmployeeNameSnapshot);
             Assert.Equal("EMPLOYEE", employeeResult.Profile);
 
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => validator.ValidateAsync(
+            var invalidCredentials = await Assert.ThrowsAsync<EmployeeCredentialChallengeException>(() => validator.ValidateAsync(
                 new EmployeeCredentialChallenge("EMPLOYEE-1", "wrong-password"),
                 firstCompany.Id,
                 EmployeeProtectedOperation.ServiceOrderHistoryNote));
+            Assert.Equal(401, invalidCredentials.StatusCode);
+            Assert.Equal("invalid_employee_credentials", invalidCredentials.Code);
 
             SetPrincipal(accessor, secondCompany.Id, secondShop.Id, secondSession.Id);
-            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => validator.ValidateAsync(
+            var foreignCompany = await Assert.ThrowsAsync<EmployeeCredentialChallengeException>(() => validator.ValidateAsync(
                 new EmployeeCredentialChallenge("EMPLOYEE-1", "correct-password"),
                 secondCompany.Id,
                 EmployeeProtectedOperation.ServiceOrderHistoryNote));
+            Assert.Equal(401, foreignCompany.StatusCode);
         }
         finally
         {
