@@ -10,7 +10,7 @@ public sealed record RecordServiceOrderDiagnosisCommand(
     Guid IdempotencyKey);
 
 public sealed record ServiceOrderDiagnosisEmployeeDto(string Id, string Name);
-public sealed record ServiceOrderDiagnosisNoteDto(string Id, string Description, DateTime CreatedAt);
+public sealed record ServiceOrderDiagnosisNoteDto(string Id, string Text, DateTime CreatedAt);
 public sealed record ServiceOrderDiagnosisDto(
     string Id,
     string ServiceOrderId,
