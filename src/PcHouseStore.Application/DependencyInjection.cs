@@ -5,6 +5,7 @@ using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.StartWork;
 using PcHouseStore.Application.ServiceOrders.Diagnosis;
+using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 
 namespace PcHouseStore.Application;
 
@@ -21,6 +22,7 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
+        services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
         services.TryAddSingleton<IServiceOrderListQueryValidator, ServiceOrderListQueryValidator>();
         services.TryAddScoped<IServiceOrderListQueryHandler, ServiceOrderListQueryHandler>();
         return services;
