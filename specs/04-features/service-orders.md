@@ -765,6 +765,43 @@ Use the shared error envelope: `code`, `message` and optional field-level `error
 
 A rejected or rolled-back request must not persist a diagnosis event, Note or committed idempotency result. The command must not modify Fault references, ServiceOrder lines, Customer, Device, financial records, stock/reservations, lifecycle status or technical outcome.
 
+### 7.20 Manual History note HTTP contract — implemented
+
+**Endpoint**
+`POST /api/v1/service-orders/{serviceOrderId}/notes`
+
+This endpoint appends one user-visible manual note to the active Shop's ServiceOrder History. It does not change ServiceOrder status, technical outcome, faults, lines, Customer, Device, financial records or stock.
+
+**Request body**
+```json
+{
+  "employeeCode": "EMP001",
+  "employeePassword": "employee-secret",
+  "description": "Customer requested a call before collection."
+}
+```
+
+- A valid authenticated ShopSession is required. Company and Shop scope are derived only from the session.
+- Every attempt requires a fresh employee code/password challenge. Only EMPLOYEE, MANAGER and ADMIN may add a note. Validate current employee active status, Company membership and permission on every request.
+- `description` is required, trimmed server-side and must contain 1–1,000 characters after trimming.
+- Do not accept actor identity, timestamp, CompanyId, ShopId, source event or a correction/edit/delete instruction from the client.
+- The note is stored as one append-only `MANUAL_NOTE` History entry with the server-resolved employee/name snapshot and UTC timestamp. It has no source-action FK; the note itself is the user-visible action and does not create a separate ServiceOrderEvent.
+- Stage the History entry in the scoped DbContext and commit it in one database transaction. Return success only after commit.
+
+**Successful response — HTTP 204 No Content**
+
+The client refreshes the History query after a successful response. No response body or `Location` header is returned.
+
+**Error contract**
+- `400 Bad Request` — missing body or invalid/non-positive ServiceOrder identifier.
+- `401 Unauthorized` — missing/invalid ShopSession or missing/invalid employee credentials.
+- `403 Forbidden` — valid employee is inactive for the operation, belongs to another Company, or lacks EMPLOYEE/MANAGER/ADMIN permission.
+- `404 Not Found` — ServiceOrder does not exist in the active Shop; do not disclose cross-Shop existence.
+- `422 Unprocessable Entity` — description is blank after trimming or exceeds 1,000 characters.
+- `500 Internal Server Error` — unexpected persistence failure; no partial History entry may remain.
+
+Manual notes are append-only. Incorrect information is clarified with a new note; no correction, edit or delete endpoint is available. Each separate accepted POST creates a separate History entry.
+
 ### 7.1 Pickup HTTP contract — approved
 
 **Request**
