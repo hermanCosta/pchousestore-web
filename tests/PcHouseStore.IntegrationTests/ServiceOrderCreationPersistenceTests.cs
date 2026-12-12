@@ -294,7 +294,8 @@ public sealed class ServiceOrderCreationPersistenceTests
             Assert.Equal("SERVICE_ORDER_DIAGNOSIS_RECORDED", first.Resource.EventType);
             Assert.Equal("HDD health is degraded.", first.Resource.Description);
             Assert.Equal("Diagnosis recorded by Verified Diagnosis Actor.", first.Resource.Note.Text);
-            Assert.Equal(2, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(3, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
             var diagnosisEvent = await context.ServiceOrderEvents.SingleAsync(orderEvent =>
                 orderEvent.ServiceOrderId == orderId && orderEvent.EventType == "SERVICE_ORDER_DIAGNOSIS_RECORDED");
             var diagnosisHistory = await context.ServiceOrderHistory.SingleAsync(entry =>
@@ -325,8 +326,8 @@ public sealed class ServiceOrderCreationPersistenceTests
                 new ServiceOrderDiagnosisRepository(secondConcurrentContext, secondConcurrentHistory, session, TimeProvider.System)
                     .RecordAsync(concurrentCommand, actor));
             Assert.Equal(concurrentResults[0].Resource, concurrentResults[1].Resource);
-            Assert.Equal(3, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
-            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
+            Assert.Equal(4, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
         }
         finally
         {
