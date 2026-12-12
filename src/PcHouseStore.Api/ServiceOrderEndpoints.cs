@@ -17,6 +17,7 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("", CreateAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/diagnosis", RecordDiagnosisAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/notes", AddHistoryNoteAsync);
         serviceOrders.MapGet("/{serviceOrderId:long}/history", GetHistoryAsync);
         return routes;
     }
@@ -331,6 +332,59 @@ public static class ServiceOrderEndpoints
     }
 
 
+    private static async Task<IResult> AddHistoryNoteAsync(
+        long serviceOrderId,
+        AddServiceOrderHistoryNoteHttpRequest? request,
+        IServiceOrderHistoryNoteCommandHandler handler,
+        IServiceOrderHistoryCommitter committer,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (serviceOrderId <= 0)
+            return Error(context, 400, "invalid_request", "ServiceOrderId must be a positive identifier.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new PcHouseStore.Application.Security.EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            await handler.HandleAsync(
+                new AddServiceOrderHistoryNoteCommand(serviceOrderId, request.Description ?? string.Empty, credentials!),
+                cancellationToken);
+            await committer.CommitAsync(cancellationToken);
+            return Results.NoContent();
+        }
+        catch (ServiceOrderHistoryNoteException exception)
+        {
+            var body = new Dictionary<string, object?> { ["code"] = exception.Code, ["message"] = exception.Message };
+            if (exception.Errors.Count > 0)
+                body["errors"] = exception.Errors.Select(error => new { field = error.Field, code = error.Code, message = error.Message }).ToArray();
+            if (exception.StatusCode == 500) body["traceId"] = context.TraceIdentifier;
+            return Results.Json(body, statusCode: exception.StatusCode);
+        }
+        catch (ServiceOrderHistoryValidationException exception)
+        {
+            return Error(context, 422, "validation_failed", "The History note request is invalid.", exception.Errors);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Error(context, 401, "shop_session_required", "An authenticated ShopSession is required.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderHistoryNote").LogError(exception,
+                "ServiceOrder History note failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The History note could not be added.");
+        }
+    }
+
     private static async Task<IResult> StartWorkAsync(
         long serviceOrderId,
         StartServiceOrderWorkHttpRequest? request,
@@ -470,6 +524,8 @@ public sealed record CreateServiceOrderHttpRequest(
 
 public sealed record NewServiceOrderDeviceHttpRequest(string? Brand, string? Model, string? SerialNumber);
 public sealed record CreateServiceOrderLineHttpRequest(string? CatalogueItemId, int Quantity, decimal Discount = 0m);
+
+public sealed record AddServiceOrderHistoryNoteHttpRequest(string? EmployeeCode, string? EmployeePassword, string? Description);
 
 public sealed record StartServiceOrderWorkHttpRequest(string? EmployeeCode, string? EmployeePassword);
 
