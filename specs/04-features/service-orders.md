@@ -208,7 +208,7 @@ Money uses C# decimal and PostgreSQL NUMERIC(19,2) in EUR. Store event timestamp
 | POST /api/v1/service-orders/{serviceOrderId}/resume | Explicitly resume from AWAITING_PARTS | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN |
 | POST /api/v1/service-orders/{serviceOrderId}/pickup | Record physical customer handover from FIXED or NOT_FIXED | ShopSession plus fresh employee code/password in the request; EMPLOYEE, MANAGER or ADMIN; `Idempotency-Key` header required |
 
-All routes other than Pickup remain candidate routes. FIN-01 owns payment/deposit/refund APIs; the Stock module owns inventory reservation, consumption and physical returns; SO-XFER-SPEC owns cross-Shop transfer.
+Creation, Start Work, Diagnosis, manual History notes, Mark Not Fixed and Pickup have approved contracts. Other lifecycle transitions and remaining routes are candidates and must be approved by their owning feature specifications before implementation. FIN-01 owns payment/deposit/refund APIs; the Stock module owns inventory reservation, consumption and physical returns; SO-XFER-SPEC owns cross-Shop transfer.
 
 ### 7.1 List and detail read contracts
 
@@ -919,7 +919,7 @@ Credential failures and rejected/rolled-back commands create no ServiceOrder eve
 
 ### 7.2 Remaining contract work
 
-The list/search, create, edit, status, notes, part-requirement, resume, payment, refund and transfer DTOs and error contracts remain outside this Pickup contract and must be approved by their owning feature specifications before implementation.
+Edit, the remaining lifecycle transitions (including AWAITING_PARTS, resume, FIXED and cancellation), part-requirement, payment, refund and transfer DTOs/error contracts remain outside this Pickup contract and must be approved by their owning feature specifications before implementation. The list/search, create, Start Work, Diagnosis, manual History note and Mark Not Fixed contracts are specified separately above.
 
 ## 8. UI authorization and command invariants
 
