@@ -307,6 +307,10 @@ public sealed class ServiceOrderCreationPersistenceTests
                 command with { Description = "Different diagnosis." }, actor));
             Assert.Equal(409, reusedKey.StatusCode);
             Assert.Equal("idempotency_key_reused", reusedKey.Code);
+            var reusedForAnotherOrder = await Assert.ThrowsAsync<ServiceOrderDiagnosisException>(() =>
+                repository.RecordAsync(command with { ServiceOrderId = orderId + 999 }, actor));
+            Assert.Equal(409, reusedForAnotherOrder.StatusCode);
+            Assert.Equal("idempotency_key_reused", reusedForAnotherOrder.Code);
 
             await using var firstConcurrentContext = new PcHouseStoreDbContext(options);
             await using var secondConcurrentContext = new PcHouseStoreDbContext(options);
