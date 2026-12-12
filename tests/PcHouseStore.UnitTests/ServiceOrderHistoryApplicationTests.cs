@@ -1,4 +1,5 @@
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.History;
 
 namespace PcHouseStore.UnitTests;
