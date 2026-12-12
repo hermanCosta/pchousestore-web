@@ -149,10 +149,6 @@ public sealed class ServiceOrderDiagnosisRepository(
         var existing = await LoadExistingIdempotencyAsync(shopId, key, cancellationToken);
         if (existing is not null)
         {
-            if (!string.Equals(existing.ResourceType, ResourceType, StringComparison.Ordinal) ||
-                existing.ResourceId != serviceOrderId)
-                throw new ServiceOrderDiagnosisException("idempotency_key_reused",
-                    "This Idempotency-Key was already used for a different diagnosis resource.", 409);
             if (existing.ExpiresAt is DateTime expiresAt && expiresAt <= timeProvider.GetUtcNow().UtcDateTime)
             {
                 await using var delete = connection.CreateCommand();
@@ -164,6 +160,10 @@ public sealed class ServiceOrderDiagnosisRepository(
             }
             else
             {
+                if (!string.Equals(existing.ResourceType, ResourceType, StringComparison.Ordinal) ||
+                    existing.ResourceId != serviceOrderId)
+                    throw new ServiceOrderDiagnosisException("idempotency_key_reused",
+                        "This Idempotency-Key was already used for a different diagnosis resource.", 409);
                 if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
                     throw new ServiceOrderDiagnosisException("idempotency_key_reused",
                         "This Idempotency-Key was already used for a different diagnosis request.", 409);
@@ -194,7 +194,7 @@ public sealed class ServiceOrderDiagnosisRepository(
         if (await command.ExecuteScalarAsync(cancellationToken) is long)
             return new IdempotencyClaim.Claimed();
 
-        return new IdempotencyClaim.Claimed();
+        throw new InvalidOperationException("The diagnosis idempotency claim could not be acquired.");
     }
 
     private async Task<ExistingIdempotency?> LoadExistingIdempotencyAsync(
