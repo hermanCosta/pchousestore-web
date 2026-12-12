@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PcHouseStore.Api;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.StartWork;
 
@@ -204,6 +205,69 @@ public sealed class ServiceOrderCreationHttpContractTests
 
         Assert.Equal(400, context.Response.StatusCode);
         Assert.Null(handler.Command);
+    }
+
+    [Fact]
+    public async Task DiagnosisEndpoint_Returns201WithDiagnosisAndNoteAndDoesNotExposeCredentials()
+    {
+        var now = DateTime.UtcNow;
+        var dto = new ServiceOrderDiagnosisDto(
+            "501", "123", "SERVICE_ORDER_DIAGNOSIS_RECORDED", "HDD health is degraded.", now,
+            new("91", "Verified Employee"),
+            new("601", "Diagnosis recorded by Verified Employee.", now));
+        var handler = new StubDiagnosisHandler(new ServiceOrderDiagnosisResult(201, dto));
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var request = new RecordServiceOrderDiagnosisHttpRequest("EMP001", "secret", "  HDD health is degraded.  ");
+        var method = typeof(ServiceOrderEndpoints).GetMethod("RecordDiagnosisAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(method.Invoke(null,
+            [123L, request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(201, context.Response.StatusCode);
+        Assert.Equal(123, handler.Command!.ServiceOrderId);
+        Assert.Equal("  HDD health is degraded.  ", handler.Command.Description);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("SERVICE_ORDER_DIAGNOSIS_RECORDED", json.RootElement.GetProperty("eventType").GetString());
+        Assert.Equal("HDD health is degraded.", json.RootElement.GetProperty("description").GetString());
+        Assert.Equal("Diagnosis recorded by Verified Employee.", json.RootElement.GetProperty("note").GetProperty("description").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DiagnosisEndpoint_RejectsInvalidIdempotencyKeyBeforeHandler()
+    {
+        var handler = new StubDiagnosisHandler(new ServiceOrderDiagnosisResult(201,
+            new ServiceOrderDiagnosisDto("501", "123", "SERVICE_ORDER_DIAGNOSIS_RECORDED", "Diagnosis", DateTime.UtcNow,
+                new("91", "Employee"), new("601", "Diagnosis recorded by Employee.", DateTime.UtcNow))));
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var method = typeof(ServiceOrderEndpoints).GetMethod("RecordDiagnosisAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(method.Invoke(null,
+            [123L, new RecordServiceOrderDiagnosisHttpRequest("EMP001", "secret", "Diagnosis"), "not-a-guid", handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Command);
+    }
+
+    private sealed class StubDiagnosisHandler(ServiceOrderDiagnosisResult? result = null, Exception? exception = null) : IServiceOrderDiagnosisCommandHandler
+    {
+        public RecordServiceOrderDiagnosisCommand? Command { get; private set; }
+        public Task<ServiceOrderDiagnosisResult> HandleAsync(RecordServiceOrderDiagnosisCommand command, CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            return exception is not null ? Task.FromException<ServiceOrderDiagnosisResult>(exception) : Task.FromResult(result!);
+        }
     }
 
     private sealed class StubStartWorkHandler(ServiceOrderStartWorkResult? result = null, Exception? exception = null) : IServiceOrderStartWorkCommandHandler
