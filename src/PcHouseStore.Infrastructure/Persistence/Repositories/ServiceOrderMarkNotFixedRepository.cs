@@ -106,8 +106,8 @@ public sealed class ServiceOrderMarkNotFixedRepository(
             var dto = new ServiceOrderMarkedNotFixedDto(
                 order.Id.ToString(CultureInfo.InvariantCulture),
                 order.Status,
-                now,
                 "NOT_FIXED",
+                now,
                 actor.EmployeeNameSnapshot);
             var responseJson = JsonSerializer.Serialize(dto, JsonOptions);
             await CompleteIdempotencyAsync(shopId, order.Id, command.IdempotencyKey, responseJson, 200, now, cancellationToken);
