@@ -4,6 +4,7 @@ using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.StartWork;
+using PcHouseStore.Application.ServiceOrders.Diagnosis;
 
 namespace PcHouseStore.Application;
 
@@ -19,6 +20,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IServiceOrderCreationValidator, ServiceOrderCreationValidator>();
         services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
+        services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddSingleton<IServiceOrderListQueryValidator, ServiceOrderListQueryValidator>();
         services.TryAddScoped<IServiceOrderListQueryHandler, ServiceOrderListQueryHandler>();
         return services;
