@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddSingleton(provider => new ServiceOrderHistoryCursor(
             provider.GetRequiredService<IDataProtectionProvider>()));
         services.AddScoped<ServiceOrderHistoryRepository>();
+        services.AddScoped<IServiceOrderHistoryCommitter, ServiceOrderHistoryCommitter>();
         services.AddScoped<IServiceOrderHistoryRepository>(provider =>
             provider.GetRequiredService<ServiceOrderHistoryRepository>());
         services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
