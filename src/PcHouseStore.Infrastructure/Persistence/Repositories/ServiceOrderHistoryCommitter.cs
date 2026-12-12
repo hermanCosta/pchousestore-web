@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Infrastructure.Persistence;
 
