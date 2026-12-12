@@ -235,7 +235,7 @@ public sealed class ServiceOrderCreationHttpContractTests
         using var json = await JsonDocument.ParseAsync(body);
         Assert.Equal("SERVICE_ORDER_DIAGNOSIS_RECORDED", json.RootElement.GetProperty("eventType").GetString());
         Assert.Equal("HDD health is degraded.", json.RootElement.GetProperty("description").GetString());
-        Assert.Equal("Diagnosis recorded by Verified Employee.", json.RootElement.GetProperty("note").GetProperty("description").GetString());
+        Assert.Equal("Diagnosis recorded by Verified Employee.", json.RootElement.GetProperty("note").GetProperty("text").GetString());
         Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
     }
 
