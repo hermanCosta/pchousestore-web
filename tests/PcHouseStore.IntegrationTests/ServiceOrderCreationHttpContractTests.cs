@@ -9,6 +9,7 @@ using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.StartWork;
+using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 
 namespace PcHouseStore.IntegrationTests;
 
@@ -258,6 +259,70 @@ public sealed class ServiceOrderCreationHttpContractTests
 
         Assert.Equal(400, context.Response.StatusCode);
         Assert.Null(handler.Command);
+    }
+
+    [Fact]
+    public async Task MarkNotFixedEndpoint_Returns200WithTechnicalOutcomeAndDoesNotExposeCredentials()
+    {
+        var dto = new ServiceOrderMarkedNotFixedDto("123", "NOT_FIXED", "NOT_FIXED", DateTime.UtcNow, "Verified Employee");
+        var handler = new StubMarkNotFixedHandler(new ServiceOrderMarkNotFixedResult(200, dto));
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var request = new MarkServiceOrderNotFixedHttpRequest("EMP001", "secret");
+        var method = typeof(ServiceOrderEndpoints).GetMethod("MarkNotFixedAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(method.Invoke(null,
+            [123L, request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(123, handler.Command!.ServiceOrderId);
+        Assert.Equal("EMP001", handler.Command.EmployeeCredentials!.EmployeeCode);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("NOT_FIXED", json.RootElement.GetProperty("status").GetString());
+        Assert.Equal("NOT_FIXED", json.RootElement.GetProperty("technicalOutcome").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MarkNotFixedEndpoint_RejectsInvalidIdempotencyKeyBeforeHandler()
+    {
+        var handler = new StubMarkNotFixedHandler(new ServiceOrderMarkNotFixedResult(200,
+            new ServiceOrderMarkedNotFixedDto("123", "NOT_FIXED", "NOT_FIXED", DateTime.UtcNow, "Employee")));
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var method = typeof(ServiceOrderEndpoints).GetMethod("MarkNotFixedAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(method.Invoke(null,
+            [123L, new MarkServiceOrderNotFixedHttpRequest("EMP001", "secret"), "not-a-guid", handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Command);
+    }
+
+    private sealed class StubMarkNotFixedHandler(
+        ServiceOrderMarkNotFixedResult? result = null,
+        Exception? exception = null) : IServiceOrderMarkNotFixedCommandHandler
+    {
+        public MarkServiceOrderNotFixedCommand? Command { get; private set; }
+
+        public Task<ServiceOrderMarkNotFixedResult> HandleAsync(
+            MarkServiceOrderNotFixedCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            return exception is not null
+                ? Task.FromException<ServiceOrderMarkNotFixedResult>(exception)
+                : Task.FromResult(result!);
+        }
     }
 
     private sealed class StubDiagnosisHandler(ServiceOrderDiagnosisResult? result = null, Exception? exception = null) : IServiceOrderDiagnosisCommandHandler
