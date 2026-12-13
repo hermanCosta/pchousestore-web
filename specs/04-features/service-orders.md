@@ -1094,6 +1094,16 @@ Pickup is the physical customer handover command and is allowed from either tech
 
 Recording a requirement records demand only. The operator must separately select the requirement and request a reservation quantity; stock receipt, requirement creation and requirement quantity increases never reserve stock automatically. Reservation allocation is atomic, concurrency-safe and limited to current availability. A release is also explicit unless it is an atomic consequence of another explicit operation defined by this SPEC.
 
+### Initial STOCK-03 HTTP commands — approved (2026-12-13)
+
+All commands below require the authenticated ShopSession, a fresh employee code/password challenge, and a UUID `Idempotency-Key` header. Company, Shop and acting Employee identity are resolved by the backend; the client supplies no ownership or actor IDs.
+
+- `POST /api/v1/service-orders/{serviceOrderId}/part-requirements`: records a requirement for an active Product ServiceOrderItem. Request fields: `serviceOrderItemId` (positive decimal string), `requiredQuantity` (positive whole number), optional `blocksWork` (defaults to `true`), `employeeCode` and `employeePassword`. Returns the requirement with zero covered quantity and the full required quantity uncovered. It must not create a reservation.
+- `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/reservations`: explicitly requests a positive whole-unit reservation quantity. Request fields: `requestedQuantity`, `employeeCode` and `employeePassword`. The response reports the actual reserved quantity and remaining uncovered quantity; partial allocation is valid.
+- `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/reservation-releases`: explicitly releases a positive whole-unit quantity from active reservations. Request fields: `quantity`, `employeeCode` and `employeePassword`. It cannot release consumed or already released quantities.
+
+Each command commits its domain event, exactly one linked `ServiceOrderHistory` entry, stock/requirement mutations and idempotency response atomically. Replaying a committed key with the same normalized request returns the original response and creates no duplicate effects. Reusing a key for a different request returns a conflict.
+
 ### Editing Product-part requirement quantities — approved (2026-11-23)
 
 ### Removing a Product-part requirement — approved (2026-11-23)
