@@ -36,7 +36,7 @@ public static class ServicePartRequirementEndpoints
         try
         {
             var result = await handler.CreateAsync(new CreateServicePartRequirementCommand(
-                serviceOrderId, itemId, request.RequiredQuantity, request.BlocksWork,
+                serviceOrderId, itemId, request.RequiredQuantity, request.BlocksWork ?? true,
                 Credentials(request.EmployeeCode, request.EmployeePassword), key), cancellationToken);
             return Results.Json(result, statusCode: 201);
         }
@@ -159,7 +159,7 @@ public static class ServicePartRequirementEndpoints
 public sealed record CreateServicePartRequirementHttpRequest(
     string? ServiceOrderItemId,
     int RequiredQuantity,
-    bool BlocksWork,
+    bool? BlocksWork,
     string? EmployeeCode,
     string? EmployeePassword);
 
