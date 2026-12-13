@@ -156,7 +156,6 @@ public sealed class ShopAccessCredentialEventRecord
     public string ActorType { get; set; } = string.Empty;
     public long? ActorEmployeeId { get; set; }
     public string Reason { get; set; } = string.Empty;
-    public long? InventoryReservationLineId { get; set; }
 }
 
 public sealed class ShopSessionRecord
