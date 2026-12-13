@@ -49,7 +49,11 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
             table.HasCheckConstraint("ck_inventory_movement_quantity_delta", "quantity_delta <> 0");
             table.HasCheckConstraint("ck_inventory_movement_kind_delta",
                 "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN') AND quantity_delta > 0) OR " +
-                "(movement_kind = 'ADJUSTMENT_OUT' AND quantity_delta < 0)");
+                "(movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION') AND quantity_delta < 0)");
+            table.HasCheckConstraint(
+                "ck_inventory_movement_reservation_line",
+                "(movement_kind = 'SERVICE_CONSUMPTION' AND inventory_reservation_line_id IS NOT NULL) OR " +
+                "(movement_kind <> 'SERVICE_CONSUMPTION' AND inventory_reservation_line_id IS NULL)");
             table.HasCheckConstraint("ck_inventory_movement_reason", "length(btrim(reason)) > 0");
         });
 
@@ -64,12 +68,16 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.EmployeeId).HasColumnName("employee_id").IsRequired();
         builder.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(500).IsRequired();
+        builder.Property(x => x.InventoryReservationLineId).HasColumnName("inventory_reservation_line_id");
 
         builder.HasIndex(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId }).HasDatabaseName("ix_inventory_movement_inventory_scope");
         builder.HasIndex(x => new { x.ShopId, x.ProductCatalogItemId, x.OccurredAt, x.Id })
             .IsDescending(false, false, true, true).HasDatabaseName("ix_inventory_movement_shop_product_time");
         builder.HasIndex(x => new { x.ShopId, x.CompanyId }).HasDatabaseName("ix_inventory_movement_shop_company");
         builder.HasIndex(x => new { x.EmployeeId, x.CompanyId }).HasDatabaseName("ix_inventory_movement_employee_company");
+        builder.HasIndex(x => new { x.InventoryReservationLineId, x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
+            .HasFilter("inventory_reservation_line_id IS NOT NULL")
+            .HasDatabaseName("ix_inventory_movement_reservation_line_scope");
 
         builder.HasOne<ShopInventoryRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
@@ -78,6 +86,16 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         builder.HasOne<ShopRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<InventoryReservationLineRecord>().WithMany()
+            .HasForeignKey(x => new
+            {
+                x.InventoryReservationLineId, x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId
+            })
+            .HasPrincipalKey(x => new
+            {
+                x.Id, x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId
+            })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.EmployeeId, x.CompanyId })
