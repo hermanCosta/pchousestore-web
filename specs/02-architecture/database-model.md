@@ -771,7 +771,7 @@ This section approves the PostgreSQL physical design for the first quantity-trac
 **Catalogue identity and stock eligibility**
 
 - Add persisted column `is_quantity_tracked_product BOOLEAN NOT NULL DEFAULT FALSE` to `catalog_item`, plus candidate key `ak_catalog_item_quantity_stock_eligibility` on `(id, company_id, is_quantity_tracked_product)`. A PostgreSQL BEFORE INSERT trigger sets the value from `kind = 'PRODUCT' AND inventory_tracking_mode = 'QUANTITY'`; a CHECK constraint enforces the same expression. The Product subtype CHECK must explicitly require non-null `inventory_tracking_mode` because PostgreSQL CHECK constraints otherwise accept UNKNOWN. Keep `kind` and `inventory_tracking_mode` immutable after insertion: changing either would mutate the principal alternate key and could invalidate stock identity. This persisted, insert-generated non-null discriminator is compatible with EF Core alternate keys; a computed column is not, because EF Core rejects ValueGeneratedOnUpdate key properties.
-- `shop_inventory` carries `company_id`, `shop_id`, `product_catalog_item_id`, and fixed discriminator `is_quantity_tracked_product=TRUE`, protected by a CHECK constraint. Its composite FK `(product_catalog_item_id, company_id, is_quantity_tracked_product)` targets the generated-column candidate key on `catalog_item`. This makes SERVICE and SERIALIZED_UNIT rows impossible stock targets at the database boundary. The persisted boolean is non-null for every catalogue row and avoids placing the nullable tracking-mode column in a key.
+- `shop_inventory` carries `company_id`, `shop_id`, `product_catalog_item_id`, and fixed discriminator `is_quantity_tracked_product=TRUE`, protected by a CHECK constraint. Its composite FK `(product_catalog_item_id, company_id, is_quantity_tracked_product)` targets the persisted-discriminator candidate key on `catalog_item`. This makes SERVICE and SERIALIZED_UNIT rows impossible stock targets at the database boundary. The persisted boolean is non-null for every catalogue row and avoids placing the nullable tracking-mode column in a key.
 - `shop_inventory` has a unique business key `(shop_id, product_catalog_item_id)` and a candidate key `(id, shop_id, company_id, product_catalog_item_id)` for tenant-safe movement references. Its Shop FK is `(shop_id, company_id)` to `shop(id, company_id)`.
 - Store `quantity_on_hand INT NOT NULL DEFAULT 0` as a signed physical balance and `quantity_reserved INT NOT NULL DEFAULT 0` with CHECK `quantity_reserved >= 0`. Do not store `available_quantity`; calculate it as a widened integer expression `quantity_on_hand::bigint - quantity_reserved::bigint` to avoid 32-bit subtraction overflow. There is no minimum/reorder field.
 - A new ShopInventory row must start at zero on-hand. Initial stock is posted through a positive movement in the same transaction; do not seed a non-zero balance without its ledger entry.
@@ -796,3 +796,47 @@ This section approves the PostgreSQL physical design for the first quantity-trac
 6. Negative on-hand and negative derived availability are accepted; negative reserved quantity and zero movement delta are rejected.
 7. Concurrent adjustments against one ShopInventory serialize and the committed balance equals the movement sum.
 8. Execute all physical constraint, trigger and concurrency scenarios against PostgreSQL 16+ using separate connections. SQLite and EF InMemory are not substitutes.
+### STOCK-02 — explicit ServiceOrder reservation persistence (physical approval)
+
+This is the first reservation implementation slice. It supports quantity-tracked Product lines on ServiceOrders. Sales do not yet exist in the target persistence model; do not create a placeholder Sale table, a polymorphic source ID or an unenforced sale_id. SALES-01 will add the explicit Sale source FK and SaleItem line relationship in a later additive migration. Serialized refurbished-unit reservations remain outside this slice and continue to use exact-unit status in their own later model.
+
+**Reservation header — inventory_reservation**
+
+- Columns: id BIGINT, company_id, shop_id, required service_order_id, created_by_employee_id, created_at TIMESTAMPTZ, status.
+- Candidate key: (id, service_order_id, shop_id, company_id).
+- Composite FKs bind (service_order_id, shop_id, company_id) to the same ServiceOrder and its current Shop; (shop_id, company_id) to Shop; and (created_by_employee_id, company_id) to Employee.
+- No expiry columns or automatic expiry job. Each successful reserve request creates a new reservation header; a released reservation is never reactivated.
+- Status is maintained from its lines at commit: ACTIVE when any quantity remains active and none has been consumed; PARTIALLY_CONSUMED when some quantity has been consumed and some remains active; CONSUMED when no quantity remains active and at least one unit was consumed (the remaining units may have been released); RELEASED when no quantity remains active and none was consumed.
+
+**Reservation lines — inventory_reservation_line**
+
+- Columns: id BIGINT, company_id, shop_id, service_order_id, reservation_id, service_order_item_id, product_catalog_item_id, shop_inventory_id, quantity_requested INT, quantity_reserved INT, quantity_consumed INT DEFAULT 0, quantity_released INT DEFAULT 0.
+- Every line represents exactly one PRODUCT ServiceOrderItem and one quantity-tracked ShopInventory target. The Product ID on the source item and target inventory must be identical. Shop, Company and ServiceOrder scope must match across the header, source item and inventory target.
+- Add candidate key (id, service_order_id, company_id, catalog_item_id, item_type) to ServiceOrderItem for the composite relationships. The line's source-item discriminator is fixed to PRODUCT by a CHECK and composite FK. It cannot reserve SERVICE lines.
+- quantity_requested > 0; 0 < quantity_reserved <= quantity_requested; consumed/released are non-negative and quantity_consumed + quantity_released <= quantity_reserved. A zero-availability request creates no header or line. Partial availability creates a line for the actual reserved quantity and returns requested, reserved and remaining quantities.
+- The requested/source/target identity and quantity_reserved are immutable after insertion. Only quantity_consumed and quantity_released may increase monotonically; a line cannot be deleted. Release closes the remaining active quantity; consume may be partial. A later reserve action creates a new header/line rather than reopening an old reservation.
+
+**Reserved-counter and concurrency invariants**
+
+- Active quantity for a line is quantity_reserved - quantity_consumed - quantity_released. At every commit, shop_inventory.quantity_reserved must equal the sum of active quantities of its reservation lines.
+- A PostgreSQL row trigger locks the target ShopInventory row before inserting or changing a line, validates that a new reservation does not exceed max(quantity_on_hand - quantity_reserved, 0), and adjusts the materialized reserved counter by the line's active-quantity delta. The application also locks inventory rows in ascending ID order and calculates partial allocation under that lock. The trigger is the final database guard against stale or bypassing writers.
+- A deferred constraint trigger reconciles the reserved counter against all reservation lines at commit. It runs for ShopInventory and reservation-line changes, so a counter or line cannot commit independently.
+- Reserve, release and consume commands use one PostgreSQL transaction and a stable lock order: ServiceOrder, then ShopInventory rows ordered by ID, then reservation rows/lines. A failed command leaves no counter, line, movement, event, History or idempotency side effect.
+- Release changes only the reservation line and reserved counter; it creates no InventoryMovement and does not change on-hand.
+- Consume increases quantity_consumed, decreases reserved and on-hand by the same amount, and appends a negative SERVICE_CONSUMPTION InventoryMovement referencing the exact reservation line in the same transaction. Deferred on-hand-ledger and reserved-counter validators must both pass at commit. The movement ledger remains append-only.
+- A deferred validator ensures the reservation header status matches the aggregate line quantities. Reservation events and ServiceOrder History entries record the server-resolved employee, responsible Shop and timestamp for every successful reserve/release/consume operation. These records are committed with the stock mutation; History is not independently saved or committed.
+- All protected commands require fresh employee code/password validation. Employee identity and Shop/Company scope are resolved by the backend from the credential validator and ShopSession; clients cannot supply authoritative actor or tenant IDs. Each command is idempotent and locks the ServiceOrder to serialize concurrent operations on the same order.
+
+**Required PostgreSQL 16+ validation**
+
+1. A reservation cannot reference another Company's ServiceOrder, Shop, Employee, ServiceOrderItem or ShopInventory.
+2. SERVICE items and a Product from another Shop cannot be reserved.
+3. Reserve at full availability, partial availability and zero availability; zero creates no reservation.
+4. Two independent concurrent reservations cannot over-reserve one ShopInventory row; the winner/loser results reconcile to the committed availability.
+5. Release restores availability but leaves on-hand and movement ledger unchanged; repeated release is rejected/idempotently replayed.
+6. Partial and full consumption reduce on-hand and reserved by equal amounts and append matching negative movements.
+7. Consumed/released quantities cannot exceed the reserved quantity; source/target identity and reserved quantity cannot be mutated; lines cannot be deleted.
+8. Direct counter drift, missing movement, mismatched header status and line/counter changes that do not reconcile fail at deferred constraint-check time.
+9. Every successful protected operation commits its ServiceOrderEvent and History entry with the stock effects; rollback leaves none of them.
+10. Run concurrency and all trigger/constraint scenarios against PostgreSQL 16+ with separate connections; SQLite and EF InMemory are not substitutes.
+
