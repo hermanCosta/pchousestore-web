@@ -301,13 +301,6 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(12)")
                         .HasColumnName("sku");
 
-                    b.Property<string[]>("ReferenceUrls")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("text[]")
-                        .HasDefaultValueSql("ARRAY[]::text[]")
-                        .HasColumnName("reference_urls");
-
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -1510,20 +1503,52 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<string>("Description").HasColumnType("text").HasColumnName("description");
                     b.Property<long?>("ProductCatalogItemId").HasColumnType("bigint").HasColumnName("product_catalog_item_id");
                     b.Property<int>("Quantity").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(1).HasColumnName("quantity");
-                    b.Property<string[]>("ReferenceUrls").IsRequired().ValueGeneratedOnAdd().HasColumnType("text[]").HasDefaultValueSql("ARRAY[]::text[]").HasColumnName("reference_urls");
                     b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
                     b.Property<DateTime>("UpdatedAt").IsRequired().HasColumnType("timestamp with time zone").HasColumnName("updated_at");
                     b.Property<long>("UpdatedByEmployeeId").HasColumnType("bigint").HasColumnName("updated_by_employee_id");
-                    b.HasKey("Id").HasName("pk_manual_parts_to_buy_entry");
-                    b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_manual_parts_to_buy_entry_shop_scope");
-                    b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_manual_parts_to_buy_entry_created_by_company");
-                    b.HasIndex("ProductCatalogItemId", "CompanyId").HasDatabaseName("ix_manual_parts_to_buy_entry_product_company");
-                    b.HasIndex("ShopId", "CompanyId", "CreatedAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_manual_parts_to_buy_entry_shop_created");
-                    b.HasIndex("UpdatedByEmployeeId", "CompanyId").HasDatabaseName("ix_manual_parts_to_buy_entry_updated_by_company");
-                    b.ToTable("manual_parts_to_buy_entry", t =>
+                    b.HasKey("Id").HasName("pk_manual_part_to_buy");
+                    b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_manual_part_to_buy_shop_scope");
+                    b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_manual_part_to_buy_created_by_company");
+                    b.HasIndex("ProductCatalogItemId", "CompanyId").HasDatabaseName("ix_manual_part_to_buy_product_company");
+                    b.HasIndex("ShopId", "CompanyId", "CreatedAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_manual_part_to_buy_shop_created");
+                    b.HasIndex("UpdatedByEmployeeId", "CompanyId").HasDatabaseName("ix_manual_part_to_buy_updated_by_company");
+                    b.ToTable("manual_part_to_buy", t =>
                     {
-                        t.HasCheckConstraint("ck_manual_parts_to_buy_entry_quantity", "quantity > 0");
-                        t.HasCheckConstraint("ck_manual_parts_to_buy_entry_source", "(product_catalog_item_id IS NOT NULL AND description IS NULL AND cardinality(reference_urls) = 0) OR (product_catalog_item_id IS NULL AND description IS NOT NULL AND length(btrim(description)) > 0)");
+                        t.HasCheckConstraint("ck_manual_part_to_buy_quantity", "quantity > 0");
+                        t.HasCheckConstraint("ck_manual_part_to_buy_source", "(product_catalog_item_id IS NOT NULL AND description IS NULL) OR (product_catalog_item_id IS NULL AND description IS NOT NULL AND length(btrim(description)) > 0)");
+                    });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ProductExternalReferenceRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("ProductCatalogItemId").HasColumnType("bigint").HasColumnName("product_catalog_item_id");
+                    b.Property<int>("SortOrder").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("sort_order");
+                    b.Property<string>("Url").IsRequired().HasColumnType("text").HasColumnName("url");
+                    b.HasKey("Id").HasName("pk_product_external_reference");
+                    b.HasIndex("ProductCatalogItemId", "CompanyId", "SortOrder", "Id").HasDatabaseName("ix_product_external_reference_product_order");
+                    b.ToTable("product_external_reference", t =>
+                    {
+                        t.HasCheckConstraint("ck_product_external_reference_sort_order", "sort_order >= 0");
+                    });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ManualPartsToBuyReferenceRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("ManualPartToBuyId").HasColumnType("bigint").HasColumnName("manual_part_to_buy_id");
+                    b.Property<int>("SortOrder").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("sort_order");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<string>("Url").IsRequired().HasColumnType("text").HasColumnName("url");
+                    b.HasKey("Id").HasName("pk_manual_part_to_buy_reference");
+                    b.HasIndex("ManualPartToBuyId", "ShopId", "CompanyId", "SortOrder", "Id").HasDatabaseName("ix_manual_part_to_buy_reference_entry_order");
+                    b.ToTable("manual_part_to_buy_reference", t =>
+                    {
+                        t.HasCheckConstraint("ck_manual_part_to_buy_reference_sort_order", "sort_order >= 0");
                     });
                 });
 
@@ -2576,6 +2601,14 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ProductCategoryId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasMany("PcHouseStore.Infrastructure.Persistence.Entities.ProductExternalReferenceRecord", "ExternalReferences")
+                        .WithOne()
+                        .HasForeignKey("ProductCatalogItemId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .HasConstraintName("fk_product_external_reference_catalog_item")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.CatalogueAuditEventRecord", b =>
@@ -3144,13 +3177,13 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .WithMany()
                         .HasForeignKey("ProductCatalogItemId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
-                        .HasConstraintName("fk_manual_parts_to_buy_entry_product_company")
+                        .HasConstraintName("fk_manual_part_to_buy_product_company")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CompanyRecord", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
-                        .HasConstraintName("fk_manual_parts_to_buy_entry_company")
+                        .HasConstraintName("fk_manual_part_to_buy_company")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3158,7 +3191,7 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .WithMany()
                         .HasForeignKey("CreatedByEmployeeId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
-                        .HasConstraintName("fk_manual_parts_to_buy_entry_created_by")
+                        .HasConstraintName("fk_manual_part_to_buy_created_by")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3166,7 +3199,7 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .WithMany()
                         .HasForeignKey("UpdatedByEmployeeId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
-                        .HasConstraintName("fk_manual_parts_to_buy_entry_updated_by")
+                        .HasConstraintName("fk_manual_part_to_buy_updated_by")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3174,8 +3207,16 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .WithMany()
                         .HasForeignKey("ShopId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
-                        .HasConstraintName("fk_manual_parts_to_buy_entry_shop")
+                        .HasConstraintName("fk_manual_part_to_buy_shop")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasMany("PcHouseStore.Infrastructure.Persistence.Entities.ManualPartsToBuyReferenceRecord", "References")
+                        .WithOne()
+                        .HasForeignKey("ManualPartToBuyId", "ShopId", "CompanyId")
+                        .HasPrincipalKey("Id", "ShopId", "CompanyId")
+                        .HasConstraintName("fk_manual_part_to_buy_reference_entry")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
