@@ -206,3 +206,19 @@ See [Legacy Stock and ServiceOrder Reconciliation](legacy-stock-service-order-re
 The quantity-tracked foundation is implemented and CI-validated. It uses the existing `catalog_item` table as the Product identity. Product attributes remain on `catalog_item`; no separate `product` table is introduced. Migration `20261213010000_AddQuantityTrackedShopInventory` adds the persisted insert-trigger-maintained eligibility discriminator, ShopInventory and InventoryMovement. The physical candidate keys, discriminator columns, tenant-safe composite foreign keys, movement ledger, append-only enforcement, deferred balance-reconciliation trigger and PostgreSQL validation scenarios are specified in [Relational Database Model](database-model.md), section DATA-05 — Quantity-tracked Shop inventory physical foundation.
 
 This approval is limited to `ShopInventory` for `PRODUCT/QUANTITY` and its `InventoryMovement` ledger. It does not approve reservation persistence, serialized refurbished-unit movements, Sale/ServiceOrder source references, transfers, returns, procurement or UI. Those remain separate implementation tasks. A new ShopInventory starts at zero; every initial or subsequent on-hand quantity must be represented by a same-transaction movement. No legacy quantity import is authorized.
+## 13. STOCK-02 — explicit reservation persistence
+
+STOCK-02 implements the quantity-tracked ServiceOrder reservation slice. It does not implement Sale reservations because SALES-01 has not yet introduced Sale/SaleItem persistence; a later migration adds that explicit source relationship. Do not add placeholder Sale tables or polymorphic source identifiers. Serialized refurbished units remain outside aggregate ShopInventory reservations.
+
+- Each reserve request creates a new reservation; released reservations are never reopened. Reservation expiry is not automatic.
+- A reservation line records requested quantity and actual reserved quantity. The backend reserves only positive current availability, up to the request. Partial reservation is valid; zero availability creates no reservation.
+- Active line quantity is reserved minus consumed minus released. The materialized ShopInventory reserved counter must equal the sum of active line quantities at commit.
+- Reserve operations lock the ServiceOrder and ShopInventory rows in stable order. PostgreSQL row triggers provide a final availability guard and maintain the reserved counter; a deferred constraint trigger reconciles it against reservation lines.
+- Release closes the remaining active quantity and restores availability only. It does not change on-hand or create an InventoryMovement.
+- Consume may be partial. It reduces reserved and on-hand by the same quantity and appends a negative SERVICE_CONSUMPTION movement referencing the reservation line in the same transaction.
+- Reservation lines preserve immutable source/target/requested/reserved identity. Consumed and released quantities are monotonic and cannot exceed the reserved amount. Header status is reconciled from line quantities at commit.
+- Every successful reserve/release/consume operation requires fresh employee credentials and writes the server-resolved employee, Shop and timestamp to the ServiceOrder event and History/Notes in the same transaction. Commands are idempotent; failures leave no stock, reservation, movement, event or History side effect.
+- Reservation line source is a PRODUCT ServiceOrderItem and the target is the matching quantity-tracked ShopInventory row in the same Company and Shop. STOCK-03 adds ServicePartRequirement and connects requirement coverage; no supplier/procurement workflow is introduced.
+
+The physical key, trigger, index and PostgreSQL validation design is in Relational Database Model, section STOCK-02 — explicit ServiceOrder reservation persistence.
+
