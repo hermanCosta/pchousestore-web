@@ -38,6 +38,8 @@ public sealed class ManualPartsToBuyEntryRecordConfiguration : IEntityTypeConfig
             .HasDatabaseName("ix_manual_part_to_buy_created_by_company");
         builder.HasIndex(x => new { x.UpdatedByEmployeeId, x.CompanyId })
             .HasDatabaseName("ix_manual_part_to_buy_updated_by_company");
+        builder.HasIndex(x => x.CompanyId)
+            .HasDatabaseName("ix_manual_part_to_buy_company");
 
         builder.HasOne<CompanyRecord>().WithMany().HasForeignKey(x => x.CompanyId)
             .HasConstraintName("fk_manual_part_to_buy_company")

@@ -1508,6 +1508,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<long>("UpdatedByEmployeeId").HasColumnType("bigint").HasColumnName("updated_by_employee_id");
                     b.HasKey("Id").HasName("pk_manual_part_to_buy");
                     b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_manual_part_to_buy_shop_scope");
+                    b.HasIndex("CompanyId").HasDatabaseName("ix_manual_part_to_buy_company");
                     b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_manual_part_to_buy_created_by_company");
                     b.HasIndex("ProductCatalogItemId", "CompanyId").HasDatabaseName("ix_manual_part_to_buy_product_company");
                     b.HasIndex("ShopId", "CompanyId", "CreatedAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_manual_part_to_buy_shop_created");

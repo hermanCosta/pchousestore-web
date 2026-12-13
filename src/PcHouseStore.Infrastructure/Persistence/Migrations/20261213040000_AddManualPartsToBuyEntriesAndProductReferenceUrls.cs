@@ -139,6 +139,12 @@ public partial class AddManualPartsToBuyEntriesAndProductReferenceUrls : Migrati
             columns: new[] { "updated_by_employee_id", "company_id" });
 
         migrationBuilder.CreateIndex(
+            name: "ix_manual_part_to_buy_company",
+            table: "manual_part_to_buy",
+            column: "company_id");
+
+
+        migrationBuilder.CreateIndex(
             name: "ix_manual_part_to_buy_reference_entry_order",
             table: "manual_part_to_buy_reference",
             columns: new[] { "manual_part_to_buy_id", "shop_id", "company_id", "sort_order", "id" });
