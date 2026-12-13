@@ -67,9 +67,13 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
 
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new
-            {
-                x.Id, x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId
-            })
+        {
+            x.Id,
+            x.ShopInventoryId,
+            x.ShopId,
+            x.CompanyId,
+            x.ProductCatalogItemId
+        })
             .HasName("ak_inventory_reservation_line_inventory_scope");
 
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
@@ -100,11 +104,19 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
         builder.HasOne<ServiceOrderItemRecord>().WithMany()
             .HasForeignKey(x => new
             {
-                x.ServiceOrderItemId, x.ServiceOrderId, x.CompanyId, x.ProductCatalogItemId, x.SourceItemType
+                x.ServiceOrderItemId,
+                x.ServiceOrderId,
+                x.CompanyId,
+                x.ProductCatalogItemId,
+                x.SourceItemType
             })
             .HasPrincipalKey(x => new
             {
-                x.Id, x.ServiceOrderId, x.CompanyId, x.CatalogItemId, x.ItemType
+                x.Id,
+                x.ServiceOrderId,
+                x.CompanyId,
+                x.CatalogItemId,
+                x.ItemType
             })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ShopInventoryRecord>().WithMany()
