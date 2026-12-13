@@ -1090,7 +1090,7 @@ Pickup is the physical customer handover command and is allowed from either tech
 
 ## Product-part requirements during repair — approved (2026-11-23)
 
-### Automatic reservation on requirement registration — approved (2026-11-23)
+### Explicit reservation as a separate action — approved (2026-12-13)
 
 ### Editing Product-part requirement quantities — approved (2026-11-23)
 
@@ -1142,22 +1142,21 @@ An operator may remove a Product-part requirement while its ServiceOrder is in `
 
 An operator may increase or decrease a Product-part requirement quantity while the ServiceOrder is in `CREATED`, `IN_PROGRESS` or `AWAITING_PARTS`. Requirement quantities remain positive whole numbers greater than zero.
 
-- When the required quantity is increased, the system automatically attempts to reserve the additional quantity from currently available Shop stock, following the automatic reservation and concurrency rules above. Any uncovered remainder stays pending.
-- When the required quantity is decreased, release the excess active reservation quantity for that requirement so the active reservation never exceeds the updated requirement. Physical Product `qty` is not changed by releasing a reservation.
+- Increasing the required quantity changes only the requirement. It never reserves stock automatically; any additional reservation must be requested through the separate, explicit reservation action.
+- Decreasing the required quantity is allowed only when the new quantity is not below the quantity already reserved or consumed. If active reservations exceed the intended new requirement, the operator must first perform a separate, explicit release action; the quantity-edit command must not release stock implicitly.
 - The requested requirement quantity, active reserved quantity and uncovered quantity remain distinct values; changing the requirement does not silently rewrite the original Product identity/name snapshot.
-- Every successful requirement quantity change and resulting reservation release/allocation must be recorded as an immutable, employee-attributed ServiceOrder event and append-only `ServiceOrderHistory` entry in the same transaction. Failed operations must not leave partial requirement or reservation changes.
+- Every successful requirement quantity change must be recorded as an immutable, employee-attributed ServiceOrder event and append-only `ServiceOrderHistory` entry in the same transaction. Failed operations must not leave partial requirement changes.
 - Requirement quantity editing is prohibited when the ServiceOrder is `FIXED`, `NOT_FIXED`, `PICKED` or `CANCELLED`. Existing status, payment and stock-settlement rules remain authoritative; editing a requirement never changes lifecycle status automatically.
 
 
-When a Product-part requirement is recorded or its required quantity is increased, the system automatically attempts to reserve available physical stock for that requirement:
+Recording a Product-part requirement or changing its required quantity never reserves stock. Reservation is always a separate, explicit employee action:
 
-- Available-to-reserve quantity is the Product's physical `qty` minus quantities already covered by active reservations across the Shop. Active reservations must never cause the total reserved quantity to exceed physical stock.
-- If the full outstanding requirement can be covered, reserve it in full.
-- If only part can be covered, reserve the available quantity and leave the remainder uncovered/pending.
-- If no quantity is available, leave the requirement fully uncovered/pending.
-- The requirement's requested quantity remains unchanged; reservation quantities and uncovered quantities are tracked separately.
+- The operator selects the specific requirement and enters the quantity to reserve. The command must not infer a reservation request from requirement creation, quantity increase, stock receipt or any other operation.
+- The reservation command validates current availability after acquiring the canonical ServiceOrder and ShopInventory locks. Available-to-reserve quantity is physical on-hand stock minus quantities already covered by active reservations across the Shop.
+- The command reserves only the quantity currently available, up to the explicitly requested quantity. Partial reservation is valid; any remainder stays uncovered/pending. If no quantity is available, no reservation is created.
 - A reservation does not decrement or otherwise change physical stock `qty`. It only earmarks stock so it cannot be reserved by another operation.
 - Reservation allocation must be atomic and concurrency-safe across competing orders/requirements for the same Product in the Shop. A concurrent attempt must re-evaluate availability against committed active reservations before allocating.
+- Releasing a reservation is also an explicit stock action, except when release is an atomic consequence of another separately explicit operation such as removing a requirement or the approved Pickup disposition. Requirement quantity editing never releases stock implicitly.
 - Reservation creation or partial allocation does not automatically change the ServiceOrder lifecycle status or start/resume repair work. Existing lifecycle transition rules remain authoritative.
 
 
