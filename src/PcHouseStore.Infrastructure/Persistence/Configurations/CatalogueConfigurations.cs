@@ -63,6 +63,7 @@ public sealed class CatalogItemRecordConfiguration : IEntityTypeConfiguration<Ca
         });
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.Id, x.CompanyId }).HasName("ak_catalog_item_id_company");
+        builder.HasAlternateKey(x => new { x.Id, x.CompanyId, x.IsQuantityTrackedProduct }).HasName("ak_catalog_item_quantity_stock_eligibility");
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
         builder.Property(x => x.Kind).HasColumnName("kind").HasMaxLength(20).IsRequired();
@@ -71,6 +72,7 @@ public sealed class CatalogItemRecordConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.ListPrice).HasColumnName("list_price").HasPrecision(19, 2).IsRequired();
         builder.Property(x => x.ProductCategoryId).HasColumnName("product_category_id");
         builder.Property(x => x.InventoryTrackingMode).HasColumnName("inventory_tracking_mode").HasMaxLength(24);
+        builder.Property(x => x.IsQuantityTrackedProduct).HasColumnName("is_quantity_tracked_product").HasComputedColumnSql("(kind = 'PRODUCT' AND inventory_tracking_mode = 'QUANTITY')", stored: true).IsRequired();
         builder.Property(x => x.ServiceDescription).HasColumnName("service_description").HasColumnType("text");
         builder.Property(x => x.RequiresBadSectorCount).HasColumnName("requires_bad_sector_count").HasDefaultValue(false).IsRequired();
         builder.Property(x => x.IsActive).HasColumnName("is_active").HasDefaultValue(true).IsRequired();
