@@ -1,0 +1,505 @@
+using System.Data;
+using System.Data.Common;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+using NpgsqlTypes;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.ServiceOrders.Parts;
+using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Entities;
+
+namespace PcHouseStore.Infrastructure.Persistence.Repositories;
+
+public sealed class ServicePartRequirementRepository(
+    PcHouseStoreDbContext dbContext,
+    IServiceOrderHistoryRepository historyRepository,
+    IShopSessionContext shopSession,
+    TimeProvider timeProvider) : IServicePartRequirementRepository
+{
+    private const string ResourceType = "ServiceOrder";
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public Task<ServicePartRequirementResult> CreateAsync(
+        CreateServicePartRequirementCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_REQUIREMENT_CREATE",
+            new { command.ServiceOrderId, command.ServiceOrderItemId, command.RequiredQuantity, command.BlocksWork },
+            async (order, companyId, shopId, now) =>
+            {
+                EnsureEditableStatus(order);
+                var item = await dbContext.ServiceOrderItems.AsNoTracking().SingleOrDefaultAsync(x =>
+                    x.Id == command.ServiceOrderItemId &&
+                    x.ServiceOrderId == order.Id &&
+                    x.CompanyId == companyId &&
+                    x.ItemType == "PRODUCT" &&
+                    x.RemovedAt == null, cancellationToken);
+                if (item is null)
+                    throw new ServicePartRequirementException("product_order_item_not_found",
+                        "The selected active Product line was not found in this ServiceOrder.", 404);
+                if (command.RequiredQuantity > item.Quantity)
+                    throw new ServicePartRequirementException("required_quantity_exceeds_order_line",
+                        "Required quantity cannot exceed the Product ServiceOrderItem quantity.", 422);
+                if (await dbContext.ServicePartRequirements.AnyAsync(x =>
+                    x.ServiceOrderItemId == item.Id && x.CompanyId == companyId, cancellationToken))
+                    throw new ServicePartRequirementException("part_requirement_already_exists",
+                        "A part requirement already exists for this Product line.", 409);
+
+                var requirement = new ServicePartRequirementRecord
+                {
+                    CompanyId = companyId,
+                    ShopId = shopId,
+                    ServiceOrderId = order.Id,
+                    ServiceOrderItemId = item.Id,
+                    ProductCatalogItemId = item.CatalogItemId,
+                    SourceItemType = "PRODUCT",
+                    RequiredQuantity = command.RequiredQuantity,
+                    BlocksWork = command.BlocksWork,
+                    Status = "OPEN",
+                    CreatedByEmployeeId = actor.EmployeeId,
+                    CreatedAt = now
+                };
+                dbContext.ServicePartRequirements.Add(requirement);
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                var description = $"Part requirement created for {item.NameSnapshot}: {command.RequiredQuantity} unit(s).";
+                await AppendAuditAsync(order, actor, "SERVICE_PART_REQUIREMENT_CREATED", "PART_REQUIREMENT",
+                    description, new { requirementId = requirement.Id, serviceOrderItemId = item.Id,
+                        productCatalogItemId = item.CatalogItemId, requiredQuantity = command.RequiredQuantity,
+                        blocksWork = command.BlocksWork }, now, cancellationToken);
+
+                return new ServicePartRequirementResult(
+                    requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
+                    requirement.RequiredQuantity, 0, requirement.RequiredQuantity);
+            }, command.IdempotencyKey, actor, cancellationToken);
+
+    public Task<ServicePartRequirementResult> ReserveAsync(
+        ReserveServicePartCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_RESERVE",
+            new { command.ServiceOrderId, command.RequirementId, command.RequestedQuantity },
+            async (order, companyId, shopId, now) =>
+            {
+                EnsureEditableStatus(order);
+                var requirement = await LoadRequirementForUpdateAsync(
+                    command.RequirementId, order.Id, companyId, shopId, cancellationToken);
+                if (requirement is null)
+                    throw new ServicePartRequirementException("part_requirement_not_found",
+                        "The part requirement was not found in the active Shop.", 404);
+                if (requirement.Status == "CANCELLED")
+                    throw new ServicePartRequirementException("part_requirement_cancelled",
+                        "A cancelled part requirement cannot be reserved.", 409);
+
+                var covered = await GetCoveredQuantityAsync(requirement, cancellationToken);
+                var outstanding = Math.Max(requirement.RequiredQuantity - covered, 0);
+                if (outstanding == 0)
+                    throw new ServicePartRequirementException("part_requirement_fully_covered",
+                        "The part requirement is already fully covered by reservations and consumption.", 409);
+                if (command.RequestedQuantity > outstanding)
+                    throw new ServicePartRequirementException("reservation_exceeds_uncovered_requirement",
+                        "Requested reservation quantity cannot exceed the uncovered requirement quantity.", 422);
+
+                var inventory = await dbContext.ShopInventories
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM shop_inventory
+                        WHERE shop_id = {shopId}
+                          AND company_id = {companyId}
+                          AND product_catalog_item_id = {requirement.ProductCatalogItemId}
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (inventory is null)
+                    throw new ServicePartRequirementException("stock_unavailable",
+                        "No quantity-tracked stock record exists for this Product in the active Shop.", 409);
+
+                var available = Math.Max(inventory.QuantityOnHand - inventory.QuantityReserved, 0);
+                if (available == 0)
+                    throw new ServicePartRequirementException("stock_unavailable",
+                        "No unreserved stock is currently available for this Product.", 409);
+
+                var allocated = Math.Min(command.RequestedQuantity, available);
+                var reservation = new InventoryReservationRecord
+                {
+                    CompanyId = companyId,
+                    ShopId = shopId,
+                    ServiceOrderId = order.Id,
+                    CreatedByEmployeeId = actor.EmployeeId,
+                    CreatedAt = now,
+                    Status = "ACTIVE"
+                };
+                dbContext.InventoryReservations.Add(reservation);
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                var line = new InventoryReservationLineRecord
+                {
+                    CompanyId = companyId,
+                    ShopId = shopId,
+                    ServiceOrderId = order.Id,
+                    ReservationId = reservation.Id,
+                    ServiceOrderItemId = requirement.ServiceOrderItemId,
+                    ProductCatalogItemId = requirement.ProductCatalogItemId,
+                    ShopInventoryId = inventory.Id,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = command.RequestedQuantity,
+                    QuantityReserved = allocated
+                };
+                dbContext.InventoryReservationLines.Add(line);
+
+                var newCovered = checked(covered + allocated);
+                requirement.Status = newCovered >= requirement.RequiredQuantity
+                    ? "RESERVED"
+                    : "PARTIALLY_RESERVED";
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                var description = $"Reserved {allocated} of {command.RequestedQuantity} requested unit(s) for {requirement.ProductCatalogItemId}.";
+                await AppendAuditAsync(order, actor, "SERVICE_PART_RESERVED", "STOCK_RESERVATION",
+                    description, new { requirementId = requirement.Id, reservationId = reservation.Id,
+                        reservationLineId = line.Id, requestedQuantity = command.RequestedQuantity,
+                        reservedQuantity = allocated, uncoveredQuantity = Math.Max(requirement.RequiredQuantity - newCovered, 0) },
+                    now, cancellationToken);
+
+                return new ServicePartRequirementResult(
+                    requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
+                    requirement.RequiredQuantity, newCovered,
+                    Math.Max(requirement.RequiredQuantity - newCovered, 0),
+                    ReservedQuantity: allocated,
+                    ReservationId: reservation.Id.ToString(CultureInfo.InvariantCulture));
+            }, command.IdempotencyKey, actor, cancellationToken);
+
+    public Task<ServicePartRequirementResult> ReleaseAsync(
+        ReleaseServicePartReservationCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_RESERVATION_RELEASE",
+            new { command.ServiceOrderId, command.RequirementId, command.Quantity },
+            async (order, companyId, shopId, now) =>
+            {
+                EnsureEditableStatus(order);
+                var requirement = await LoadRequirementForUpdateAsync(
+                    command.RequirementId, order.Id, companyId, shopId, cancellationToken);
+                if (requirement is null)
+                    throw new ServicePartRequirementException("part_requirement_not_found",
+                        "The part requirement was not found in the active Shop.", 404);
+                if (requirement.Status == "CANCELLED")
+                    throw new ServicePartRequirementException("part_requirement_cancelled",
+                        "A cancelled part requirement has no releasable reservations.", 409);
+
+                var lines = await dbContext.InventoryReservationLines
+                    .Where(line => line.ServiceOrderItemId == requirement.ServiceOrderItemId &&
+                                   line.ServiceOrderId == order.Id &&
+                                   line.CompanyId == companyId &&
+                                   line.ShopId == shopId)
+                    .OrderBy(line => line.Id)
+                    .ToListAsync(cancellationToken);
+                var remaining = lines.Sum(line => line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased);
+                if (command.Quantity > remaining)
+                    throw new ServicePartRequirementException("release_exceeds_active_reservation",
+                        "Release quantity cannot exceed the remaining active reserved quantity.", 422);
+
+                var toRelease = command.Quantity;
+                foreach (var line in lines)
+                {
+                    if (toRelease == 0) break;
+                    var releasable = line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased;
+                    if (releasable <= 0) continue;
+                    var release = Math.Min(releasable, toRelease);
+                    line.QuantityReleased = checked(line.QuantityReleased + release);
+                    toRelease -= release;
+                }
+
+                var covered = await GetCoveredQuantityAsync(requirement, cancellationToken);
+                requirement.Status = covered >= requirement.RequiredQuantity
+                    ? "RESERVED"
+                    : covered > 0 ? "PARTIALLY_RESERVED" : "OPEN";
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                var description = $"Released {command.Quantity} reserved unit(s) from part requirement {requirement.Id}.";
+                await AppendAuditAsync(order, actor, "SERVICE_PART_RESERVATION_RELEASED", "STOCK_RELEASE",
+                    description, new { requirementId = requirement.Id, releasedQuantity = command.Quantity,
+                        remainingActiveReservedQuantity = remaining - command.Quantity, coveredQuantity = covered },
+                    now, cancellationToken);
+
+                return new ServicePartRequirementResult(
+                    requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
+                    requirement.RequiredQuantity, covered,
+                    Math.Max(requirement.RequiredQuantity - covered, 0),
+                    ReleasedQuantity: command.Quantity);
+            }, command.IdempotencyKey, actor, cancellationToken);
+
+    private async Task<ServicePartRequirementResult> ExecuteAsync(
+        long serviceOrderId,
+        string operationCode,
+        object request,
+        Func<ServiceOrderRecord, long, long, DateTime, Task<ServicePartRequirementResult>> operation,
+        Guid idempotencyKey,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            await dbContext.Database.ExecuteSqlRawAsync(
+                "SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '15s';", cancellationToken);
+
+            var companyId = shopSession.CompanyId;
+            var shopId = shopSession.ShopId;
+            var scopeValid = await dbContext.Companies.AsNoTracking().AnyAsync(x => x.Id == companyId && x.IsActive, cancellationToken) &&
+                await dbContext.Shops.AsNoTracking().AnyAsync(x => x.Id == shopId && x.CompanyId == companyId && x.IsActive, cancellationToken);
+            if (!scopeValid)
+                throw new ServicePartRequirementException("shop_session_required",
+                    "The active ShopSession is no longer valid.", 401);
+
+            var requestHash = CalculateRequestHash(request);
+            var claim = await ClaimIdempotencyAsync(shopId, serviceOrderId, operationCode, idempotencyKey, requestHash, cancellationToken);
+            if (claim is IdempotencyClaim.Replay replay)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return JsonSerializer.Deserialize<ServicePartRequirementResult>(replay.ResponseBody, JsonOptions)
+                    ?? throw new InvalidOperationException("The stored part requirement response is invalid.");
+            }
+
+            var order = await dbContext.ServiceOrders
+                .FromSqlInterpolated($"""
+                    SELECT * FROM service_order
+                    WHERE id = {serviceOrderId}
+                      AND company_id = {companyId}
+                      AND shop_id = {shopId}
+                    FOR UPDATE
+                    """)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (order is null)
+                throw new ServicePartRequirementException("service_order_not_found",
+                    "The ServiceOrder was not found in the active Shop.", 404);
+
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var result = await operation(order, companyId, shopId, now);
+            var response = JsonSerializer.Serialize(result, JsonOptions);
+            await CompleteIdempotencyAsync(shopId, serviceOrderId, operationCode,
+                idempotencyKey, response, 200, now, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        catch (ServicePartRequirementException)
+        {
+            dbContext.ChangeTracker.Clear();
+            throw;
+        }
+        catch (PostgresException exception) when (exception.SqlState is "55P03" or "57014")
+        {
+            dbContext.ChangeTracker.Clear();
+            throw new ServicePartRequirementException("stock_operation_conflict",
+                "The ServiceOrder or stock is being changed by another request. Retry with the same Idempotency-Key.",
+                409, innerException: exception);
+        }
+        catch
+        {
+            dbContext.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private async Task<ServicePartRequirementRecord?> LoadRequirementForUpdateAsync(
+        long requirementId,
+        long serviceOrderId,
+        long companyId,
+        long shopId,
+        CancellationToken cancellationToken) =>
+        await dbContext.ServicePartRequirements
+            .FromSqlInterpolated($"""
+                SELECT * FROM service_part_requirement
+                WHERE id = {requirementId}
+                  AND service_order_id = {serviceOrderId}
+                  AND company_id = {companyId}
+                  AND shop_id = {shopId}
+                FOR UPDATE
+                """)
+            .SingleOrDefaultAsync(cancellationToken);
+
+    private Task<int> GetCoveredQuantityAsync(
+        ServicePartRequirementRecord requirement,
+        CancellationToken cancellationToken) =>
+        dbContext.InventoryReservationLines
+            .Where(line => line.ServiceOrderItemId == requirement.ServiceOrderItemId &&
+                           line.ServiceOrderId == requirement.ServiceOrderId &&
+                           line.CompanyId == requirement.CompanyId &&
+                           line.ShopId == requirement.ShopId)
+            .Select(line => line.QuantityReserved - line.QuantityReleased)
+            .SumAsync(cancellationToken);
+
+    private async Task AppendAuditAsync(
+        ServiceOrderRecord order,
+        ValidatedEmployee actor,
+        string eventType,
+        string historyEntryType,
+        string description,
+        object payload,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var orderEvent = new ServiceOrderEventRecord
+        {
+            CompanyId = order.CompanyId,
+            ServiceOrderId = order.Id,
+            ShopId = order.ShopId,
+            EmployeeId = actor.EmployeeId,
+            EventType = eventType,
+            Description = description,
+            PayloadJson = JsonSerializer.Serialize(payload, JsonOptions),
+            OccurredAt = now
+        };
+        dbContext.ServiceOrderEvents.Add(orderEvent);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
+            order.CompanyId, order.Id, order.ShopId, actor.EmployeeId,
+            actor.EmployeeNameSnapshot, historyEntryType, description, now,
+            new ServiceOrderHistorySourceReference(ServiceOrderHistorySourceType.ServiceOrderEvent, orderEvent.Id)));
+        await dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private static void EnsureEditableStatus(ServiceOrderRecord order)
+    {
+        if (order.Status is not ("CREATED" or "IN_PROGRESS" or "AWAITING_PARTS"))
+            throw new ServicePartRequirementException("service_order_status_conflict",
+                "Part requirements and reservations can only be changed while the ServiceOrder is CREATED, IN_PROGRESS or AWAITING_PARTS.",
+                409);
+    }
+
+    private async Task<IdempotencyClaim> ClaimIdempotencyAsync(
+        long shopId,
+        long serviceOrderId,
+        string operationCode,
+        Guid key,
+        string requestHash,
+        CancellationToken cancellationToken)
+    {
+        var connection = dbContext.Database.GetDbConnection();
+        await using var command = connection.CreateCommand();
+        command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+        command.CommandText = """
+            INSERT INTO idempotency_record
+                (shop_id, operation_code, resource_type, resource_id, idempotency_key, request_hash, created_at)
+            VALUES
+                (@shop_id, @operation_code, @resource_type, @resource_id, @idempotency_key, @request_hash, @created_at)
+            ON CONFLICT (shop_id, operation_code, resource_type, resource_id, idempotency_key) DO NOTHING
+            RETURNING id
+            """;
+        AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
+        AddParameter(command, "operation_code", NpgsqlDbType.Varchar, operationCode);
+        AddParameter(command, "resource_type", NpgsqlDbType.Varchar, ResourceType);
+        AddParameter(command, "resource_id", NpgsqlDbType.Bigint, serviceOrderId);
+        AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
+        AddParameter(command, "request_hash", NpgsqlDbType.Char, requestHash);
+        AddParameter(command, "created_at", NpgsqlDbType.TimestampTz, timeProvider.GetUtcNow().UtcDateTime);
+        if (await command.ExecuteScalarAsync(cancellationToken) is long)
+            return new IdempotencyClaim.Claimed();
+
+        var existing = await LoadExistingIdempotencyAsync(
+            shopId, serviceOrderId, operationCode, key, cancellationToken);
+        if (existing is null)
+            throw new InvalidOperationException("The idempotency claim could not be acquired or loaded.");
+        if (existing.ExpiresAt is DateTime expiresAt && expiresAt <= timeProvider.GetUtcNow().UtcDateTime)
+        {
+            await using var delete = connection.CreateCommand();
+            delete.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+            delete.CommandText = "DELETE FROM idempotency_record WHERE id = @id AND expires_at <= @now";
+            AddParameter(delete, "id", NpgsqlDbType.Bigint, existing.Id);
+            AddParameter(delete, "now", NpgsqlDbType.TimestampTz, timeProvider.GetUtcNow().UtcDateTime);
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+            return await ClaimIdempotencyAsync(shopId, serviceOrderId, operationCode, key, requestHash, cancellationToken);
+        }
+        if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
+            throw new ServicePartRequirementException("idempotency_key_reused",
+                "This Idempotency-Key was already used for a different request.", 409);
+        if (existing.ResponseStatus is not int status || existing.ResponseBody is null)
+            throw new ServicePartRequirementException("idempotency_request_in_progress",
+                "The request is still being processed. Retry with the same Idempotency-Key.", 409);
+        return new IdempotencyClaim.Replay(status, existing.ResponseBody);
+    }
+
+    private async Task<ExistingIdempotency?> LoadExistingIdempotencyAsync(
+        long shopId,
+        long serviceOrderId,
+        string operationCode,
+        Guid key,
+        CancellationToken cancellationToken)
+    {
+        var connection = dbContext.Database.GetDbConnection();
+        await using var command = connection.CreateCommand();
+        command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+        command.CommandText = """
+            SELECT id, request_hash, response_status, response_body::text, expires_at
+            FROM idempotency_record
+            WHERE shop_id = @shop_id AND operation_code = @operation_code
+              AND resource_type = @resource_type AND resource_id = @resource_id
+              AND idempotency_key = @idempotency_key
+            FOR UPDATE
+            """;
+        AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
+        AddParameter(command, "operation_code", NpgsqlDbType.Varchar, operationCode);
+        AddParameter(command, "resource_type", NpgsqlDbType.Varchar, ResourceType);
+        AddParameter(command, "resource_id", NpgsqlDbType.Bigint, serviceOrderId);
+        AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken)) return null;
+        return new ExistingIdempotency(reader.GetInt64(0), reader.GetString(1).Trim(),
+            reader.IsDBNull(2) ? null : reader.GetInt32(2),
+            reader.IsDBNull(3) ? null : reader.GetString(3),
+            reader.IsDBNull(4) ? null : DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc));
+    }
+
+    private async Task CompleteIdempotencyAsync(
+        long shopId,
+        long serviceOrderId,
+        string operationCode,
+        Guid key,
+        string responseBody,
+        int responseStatus,
+        DateTime completedAt,
+        CancellationToken cancellationToken)
+    {
+        var connection = dbContext.Database.GetDbConnection();
+        await using var command = connection.CreateCommand();
+        command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+        command.CommandText = """
+            UPDATE idempotency_record
+            SET response_status = @response_status, response_body = @response_body,
+                completed_at = @completed_at, expires_at = @expires_at
+            WHERE shop_id = @shop_id AND operation_code = @operation_code
+              AND resource_type = @resource_type AND resource_id = @resource_id
+              AND idempotency_key = @idempotency_key AND completed_at IS NULL
+            """;
+        AddParameter(command, "response_status", NpgsqlDbType.Integer, responseStatus);
+        AddParameter(command, "response_body", NpgsqlDbType.Jsonb, responseBody);
+        AddParameter(command, "completed_at", NpgsqlDbType.TimestampTz, completedAt);
+        AddParameter(command, "expires_at", NpgsqlDbType.TimestampTz, completedAt.AddHours(24));
+        AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
+        AddParameter(command, "operation_code", NpgsqlDbType.Varchar, operationCode);
+        AddParameter(command, "resource_type", NpgsqlDbType.Varchar, ResourceType);
+        AddParameter(command, "resource_id", NpgsqlDbType.Bigint, serviceOrderId);
+        AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException("The part requirement idempotency claim could not be completed.");
+    }
+
+    private static string CalculateRequestHash(object request) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, JsonOptions))));
+
+    private static void AddParameter(DbCommand command, string name, NpgsqlDbType type, object value) =>
+        command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value });
+
+    private sealed record ExistingIdempotency(
+        long Id, string RequestHash, int? ResponseStatus, string? ResponseBody, DateTime? ExpiresAt);
+
+    private abstract record IdempotencyClaim
+    {
+        public sealed record Claimed : IdempotencyClaim;
+        public sealed record Replay(int ResponseStatus, string ResponseBody) : IdempotencyClaim;
+    }
+}
