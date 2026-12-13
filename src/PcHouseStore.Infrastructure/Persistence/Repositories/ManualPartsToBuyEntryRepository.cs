@@ -140,7 +140,7 @@ public sealed class ManualPartsToBuyEntryRepository(
         if (productCatalogItemId is null) return null;
         var product = await dbContext.CatalogItems.AsNoTracking().SingleOrDefaultAsync(
             item => item.Id == productCatalogItemId && item.CompanyId == companyId &&
-                    item.Kind == "PRODUCT" && item.IsActive,
+                    item.Kind == "PRODUCT",
             cancellationToken);
         if (product is null)
             throw new ManualPartsToBuyEntryException("product_not_found",
