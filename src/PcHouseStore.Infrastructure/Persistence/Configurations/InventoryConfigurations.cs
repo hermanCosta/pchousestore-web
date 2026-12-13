@@ -90,11 +90,19 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         builder.HasOne<InventoryReservationLineRecord>().WithMany()
             .HasForeignKey(x => new
             {
-                x.InventoryReservationLineId, x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId
+                x.InventoryReservationLineId,
+                x.ShopInventoryId,
+                x.ShopId,
+                x.CompanyId,
+                x.ProductCatalogItemId
             })
             .HasPrincipalKey(x => new
             {
-                x.Id, x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId
+                x.Id,
+                x.ShopInventoryId,
+                x.ShopId,
+                x.CompanyId,
+                x.ProductCatalogItemId
             })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
