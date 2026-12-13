@@ -107,7 +107,7 @@ public sealed class PartsToBuyRepositoryTests
             Assert.Equal(8, order.UncoveredQuantity);
 
             Assert.Equal(3, result.ManualEntries.Count);
-            var productEntry = Assert.Single(result.ManualEntries.Where(entry => entry.ProductCatalogItemId == seed.ProductCatalogItemId.ToString()));
+            var productEntry = Assert.Single(result.ManualEntries, entry => entry.ProductCatalogItemId == seed.ProductCatalogItemId.ToString());
             Assert.Equal("Memory", productEntry.ProductName);
             Assert.Equal(new[] { "https://parts.example/memory", "https://parts.example/memory-alt" }, productEntry.ReferenceUrls);
             var textEntries = result.ManualEntries.Where(entry => entry.Description == "USB-C adapter").ToArray();
@@ -156,23 +156,6 @@ public sealed class PartsToBuyRepositoryTests
             await using var context = new PcHouseStoreDbContext(options);
             await context.Database.MigrateAsync();
             var seed = await SeedAsync(context);
-            context.ProductExternalReferences.AddRange(
-                new ProductExternalReferenceRecord
-                {
-                    CompanyId = seed.CompanyId,
-                    ProductCatalogItemId = seed.ProductCatalogItemId,
-                    Url = "https://parts.example/memory",
-                    SortOrder = 0
-                },
-                new ProductExternalReferenceRecord
-                {
-                    CompanyId = seed.CompanyId,
-                    ProductCatalogItemId = seed.ProductCatalogItemId,
-                    Url = "https://parts.example/memory-alt",
-                    SortOrder = 1
-                });
-            await context.SaveChangesAsync();
-
             var repository = new ManualPartsToBuyEntryRepository(
                 context, new TestShopSession(seed.CompanyId, seed.ShopId), TimeProvider.System);
             var actor = new ValidatedEmployee(seed.EmployeeId, "Parts Employee", "EMPLOYEE");
