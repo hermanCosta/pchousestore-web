@@ -146,23 +146,23 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
             .Distinct()
             .ToArray();
         var productReferences = productIds.Length == 0
-            ? []
+            ? new List<ProductExternalReferenceProjection>()
             : await dbContext.ProductExternalReferences.AsNoTracking()
                 .Where(reference => reference.CompanyId == companyId && productIds.Contains(reference.ProductCatalogItemId))
                 .OrderBy(reference => reference.SortOrder)
                 .ThenBy(reference => reference.Id)
-                .Select(reference => new { reference.ProductCatalogItemId, reference.Url })
+                .Select(reference => new ProductExternalReferenceProjection(reference.ProductCatalogItemId, reference.Url))
                 .ToListAsync(cancellationToken);
         var manualEntryIds = manualRows.Select(row => row.EntryId).ToArray();
         var manualReferences = manualEntryIds.Length == 0
-            ? []
+            ? new List<ManualPartToBuyReferenceProjection>()
             : await dbContext.ManualPartsToBuyReferences.AsNoTracking()
                 .Where(reference => reference.CompanyId == companyId &&
                                     reference.ShopId == shopId &&
                                     manualEntryIds.Contains(reference.ManualPartToBuyId))
                 .OrderBy(reference => reference.SortOrder)
                 .ThenBy(reference => reference.Id)
-                .Select(reference => new { reference.ManualPartToBuyId, reference.Url })
+                .Select(reference => new ManualPartToBuyReferenceProjection(reference.ManualPartToBuyId, reference.Url))
                 .ToListAsync(cancellationToken);
 
         var productUrlsById = productReferences
@@ -195,6 +195,9 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
         value.Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("%", "\\%", StringComparison.Ordinal)
             .Replace("_", "\\_", StringComparison.Ordinal);
+
+    private sealed record ProductExternalReferenceProjection(long ProductCatalogItemId, string Url);
+    private sealed record ManualPartToBuyReferenceProjection(long ManualPartToBuyId, string Url);
 
     private sealed record PartsToBuyRequirementProjection(
         long ProductId,
