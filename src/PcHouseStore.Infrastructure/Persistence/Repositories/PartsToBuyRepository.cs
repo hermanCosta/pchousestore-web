@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Infrastructure.Persistence;
@@ -121,16 +122,16 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
         {
             var pattern = $"%{EscapeLikePattern(query.Search.Trim())}%";
             manualQuery = manualQuery.Where(row =>
-                (row.ProductName != null && EF.Functions.ILike(row.ProductName, pattern, "\\\\")) ||
-                (row.Entry.Description != null && EF.Functions.ILike(row.Entry.Description, pattern, "\\\\")));
+                (row.ProductName != null && EF.Functions.ILike(row.ProductName, pattern, "\\")) ||
+                (row.Entry.Description != null && EF.Functions.ILike(row.Entry.Description, pattern, "\\")));
         }
 
         var manualEntries = await manualQuery
             .OrderByDescending(row => row.Entry.CreatedAt)
             .ThenByDescending(row => row.Entry.Id)
             .Select(row => new ManualPartsToBuyEntryDto(
-                row.Entry.Id.ToString(),
-                row.Entry.ProductCatalogItemId == null ? null : row.Entry.ProductCatalogItemId.Value.ToString(),
+                row.Entry.Id.ToString(CultureInfo.InvariantCulture),
+                row.Entry.ProductCatalogItemId == null ? null : row.Entry.ProductCatalogItemId.Value.ToString(CultureInfo.InvariantCulture),
                 row.ProductName,
                 row.Entry.Description,
                 row.Entry.Quantity,
