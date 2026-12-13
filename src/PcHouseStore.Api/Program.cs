@@ -416,6 +416,7 @@ app.MapEmployeeAdministrationEndpoints();
 app.MapCatalogueEndpoints();
 app.MapServiceOrderEndpoints();
 app.MapPartsToBuyEndpoints();
+app.MapServicePartRequirementEndpoints();
 
 app.MapGet("/connect/logout", async (HttpContext context, PcHouseStoreDbContext db) =>
 {
