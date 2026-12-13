@@ -1532,6 +1532,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.ToTable("product_external_reference", t =>
                     {
                         t.HasCheckConstraint("ck_product_external_reference_sort_order", "sort_order >= 0");
+                        t.HasCheckConstraint("ck_product_external_reference_url", "length(btrim(url)) > 0");
                     });
                 });
 
@@ -1549,6 +1550,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.ToTable("manual_part_to_buy_reference", t =>
                     {
                         t.HasCheckConstraint("ck_manual_part_to_buy_reference_sort_order", "sort_order >= 0");
+                        t.HasCheckConstraint("ck_manual_part_to_buy_reference_url", "length(btrim(url)) > 0");
                     });
                 });
 
