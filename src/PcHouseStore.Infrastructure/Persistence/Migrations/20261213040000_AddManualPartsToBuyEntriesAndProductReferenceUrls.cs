@@ -25,6 +25,7 @@ public partial class AddManualPartsToBuyEntriesAndProductReferenceUrls : Migrati
             {
                 table.PrimaryKey("pk_product_external_reference", x => x.id);
                 table.CheckConstraint("ck_product_external_reference_sort_order", "sort_order >= 0");
+                table.CheckConstraint("ck_product_external_reference_url", "length(btrim(url)) > 0");
                 table.ForeignKey(
                     name: "fk_product_external_reference_catalog_item",
                     columns: x => new { x.product_catalog_item_id, x.company_id },
@@ -105,6 +106,7 @@ public partial class AddManualPartsToBuyEntriesAndProductReferenceUrls : Migrati
             {
                 table.PrimaryKey("pk_manual_part_to_buy_reference", x => x.id);
                 table.CheckConstraint("ck_manual_part_to_buy_reference_sort_order", "sort_order >= 0");
+                table.CheckConstraint("ck_manual_part_to_buy_reference_url", "length(btrim(url)) > 0");
                 table.ForeignKey(
                     name: "fk_manual_part_to_buy_reference_entry",
                     columns: x => new { x.manual_part_to_buy_id, x.shop_id, x.company_id },
