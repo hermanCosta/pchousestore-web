@@ -141,7 +141,7 @@ public sealed class ShopInventoryPersistenceTests
                 """);
 
             await AssertAppendOnlyViolationAsync(context, "UPDATE inventory_movement SET reason = 'changed' WHERE id = 70");
-            await AssertAppendOnlyViolationAsync(context, "DELETE FROM inventory_movement WHERE id = 60");
+            await AssertAppendOnlyViolationAsync(context, "DELETE FROM inventory_movement WHERE id = 70");
             await AssertAppendOnlyViolationAsync(context, "TRUNCATE inventory_movement");
 
             await using (var transaction = await context.Database.BeginTransactionAsync())
