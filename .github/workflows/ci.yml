@@ -47,6 +47,10 @@ jobs:
           cache-dependency-path: frontend/pchousestore-web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - name: Preview Parts to Buy Prettier output
+        run: |
+          npx prettier --write src/partsToBuy/PartsToBuy.tsx src/partsToBuy/PartsToBuy.test.tsx
+          git diff -- src/partsToBuy/PartsToBuy.tsx src/partsToBuy/PartsToBuy.test.tsx
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
