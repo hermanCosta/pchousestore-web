@@ -1,0 +1,174 @@
+using Microsoft.AspNetCore.Mvc;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.Parts;
+using System.Globalization;
+
+namespace PcHouseStore.Api;
+
+public static class ServicePartRequirementEndpoints
+{
+    public static IEndpointRouteBuilder MapServicePartRequirementEndpoints(this IEndpointRouteBuilder routes)
+    {
+        var requirements = routes.MapGroup("/api/v1/service-orders/{serviceOrderId:long}/part-requirements")
+            .RequireAuthorization("ShopApi");
+        requirements.MapPost("", CreateAsync);
+        requirements.MapPost("/{requirementId:long}/reservations", ReserveAsync);
+        requirements.MapPost("/{requirementId:long}/reservation-releases", ReleaseAsync);
+        return routes;
+    }
+
+    private static async Task<IResult> CreateAsync(
+        long serviceOrderId,
+        CreateServicePartRequirementHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServicePartRequirementCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+        if (!long.TryParse(request.ServiceOrderItemId, NumberStyles.None, CultureInfo.InvariantCulture, out var itemId) || itemId <= 0)
+            return Error(context, 400, "validation_failed", "ServiceOrderItemId must be a positive decimal identifier.");
+
+        try
+        {
+            var result = await handler.CreateAsync(new CreateServicePartRequirementCommand(
+                serviceOrderId, itemId, request.RequiredQuantity, request.BlocksWork,
+                Credentials(request.EmployeeCode, request.EmployeePassword), key), cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (ServicePartRequirementException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message, exception.Errors);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServicePartRequirement").LogError(exception,
+                "Part requirement creation failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The part requirement could not be created.");
+        }
+    }
+
+    private static async Task<IResult> ReserveAsync(
+        long serviceOrderId,
+        long requirementId,
+        ReserveServicePartHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServicePartRequirementCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        try
+        {
+            var result = await handler.ReserveAsync(new ReserveServicePartCommand(
+                serviceOrderId, requirementId, request.RequestedQuantity,
+                Credentials(request.EmployeeCode, request.EmployeePassword), key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (ServicePartRequirementException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message, exception.Errors);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServicePartReservation").LogError(exception,
+                "Part reservation failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The part reservation could not be created.");
+        }
+    }
+
+    private static async Task<IResult> ReleaseAsync(
+        long serviceOrderId,
+        long requirementId,
+        ReleaseServicePartReservationHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServicePartRequirementCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        try
+        {
+            var result = await handler.ReleaseAsync(new ReleaseServicePartReservationCommand(
+                serviceOrderId, requirementId, request.Quantity,
+                Credentials(request.EmployeeCode, request.EmployeePassword), key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (ServicePartRequirementException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message, exception.Errors);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServicePartReservationRelease").LogError(exception,
+                "Part reservation release failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The part reservation could not be released.");
+        }
+    }
+
+    private static EmployeeCredentialChallenge? Credentials(string? employeeCode, string? employeePassword) =>
+        employeeCode is null || employeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(employeeCode, employeePassword);
+
+    private static IResult Error(
+        HttpContext context,
+        int statusCode,
+        string code,
+        string message,
+        IReadOnlyList<ServicePartRequirementValidationError>? errors = null)
+    {
+        var body = new Dictionary<string, object?>
+        {
+            ["code"] = code,
+            ["message"] = message
+        };
+        if (errors is { Count: > 0 })
+            body["errors"] = errors.Select(error => new { field = error.Field, code = error.Code, message = error.Message }).ToArray();
+        if (statusCode == 500) body["traceId"] = context.TraceIdentifier;
+        return Results.Json(body, statusCode: statusCode);
+    }
+}
+
+public sealed record CreateServicePartRequirementHttpRequest(
+    string? ServiceOrderItemId,
+    int RequiredQuantity,
+    bool BlocksWork,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ReserveServicePartHttpRequest(
+    int RequestedQuantity,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ReleaseServicePartReservationHttpRequest(
+    int Quantity,
+    string? EmployeeCode,
+    string? EmployeePassword);
