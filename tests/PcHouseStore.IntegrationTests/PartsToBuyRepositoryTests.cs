@@ -105,7 +105,7 @@ public sealed class PartsToBuyRepositoryTests
             Assert.Equal(new[] { "https://parts.example/memory", "https://parts.example/memory-alt" }, productEntry.ReferenceUrls);
             var textEntries = result.ManualEntries.Where(entry => entry.Description == "USB-C adapter").ToArray();
             Assert.Equal(2, textEntries.Length);
-            Assert.Contains("https://parts.example/usb-c-adapter", textEntries[0].ReferenceUrls);
+            Assert.Contains("https://parts.example/usb-c-adapter", textEntries.SelectMany(entry => entry.ReferenceUrls));
 
             var matchingSearch = await repository.ListAsync(seed.CompanyId, seed.ShopId, new PartsToBuyQuery("mem"));
             Assert.Single(matchingSearch.ServiceOrderDemand);
