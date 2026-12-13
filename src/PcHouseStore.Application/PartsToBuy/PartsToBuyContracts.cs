@@ -18,7 +18,8 @@ public sealed record PartsToBuyProductGroupDto(
     IReadOnlyList<PartsToBuyServiceOrderContributionDto> ServiceOrders);
 
 public sealed record PartsToBuyResponseDto(
-    IReadOnlyList<PartsToBuyProductGroupDto> ServiceOrderDemand);
+    IReadOnlyList<PartsToBuyProductGroupDto> ServiceOrderDemand,
+    IReadOnlyList<ManualPartsToBuyEntryDto> ManualEntries);
 
 public interface IPartsToBuyRepository
 {
