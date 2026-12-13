@@ -762,3 +762,37 @@ The derived status is a projection/cache and may be recalculated when a valid ne
 
 The `review_required` operational flag is independent of status. It may be raised by the existing 90-day no-customer-response review rule, can coexist with any derived status, and has no effect on liability, refundability, application capacity or Shop transfer. Clearing the flag is an operational acknowledgement, not a financial event. No automatic expiry or forfeiture follows from this flag.
 
+
+
+### DATA-05 — Quantity-tracked Shop inventory physical foundation (approved 2026-12-12)
+
+This section approves the PostgreSQL physical design for the first quantity-tracked inventory foundation only. It supersedes the earlier logical-model suggestion of a separate `product` subtype table: the implemented catalogue stores Product-specific attributes on `catalog_item`. Do not introduce a duplicate Product table for this work.
+
+**Catalogue identity and stock eligibility**
+
+- Add the candidate key `ak_catalog_item_stock_identity` on `catalog_item (id, company_id, kind, inventory_tracking_mode)`. The existing catalogue CHECK constraint remains authoritative for the valid subtype combinations.
+- `shop_inventory` carries `company_id`, `shop_id`, `product_catalog_item_id`, and fixed discriminator columns `product_kind='PRODUCT'` and `inventory_tracking_mode='QUANTITY'`. Add a CHECK constraint fixing those discriminator values and a composite FK `(product_catalog_item_id, company_id, product_kind, inventory_tracking_mode)` to the catalogue candidate key. This makes SERVICE and SERIALIZED_UNIT rows impossible stock targets at the database boundary.
+- `shop_inventory` has a unique business key `(shop_id, product_catalog_item_id)` and a candidate key `(id, shop_id, company_id, product_catalog_item_id)` for tenant-safe movement references. Its Shop FK is `(shop_id, company_id)` to `shop(id, company_id)`.
+- Store `quantity_on_hand INT NOT NULL DEFAULT 0` as a signed physical balance and `quantity_reserved INT NOT NULL DEFAULT 0` with CHECK `quantity_reserved >= 0`. Do not store `available_quantity`; calculate it as a widened integer expression `quantity_on_hand::bigint - quantity_reserved::bigint` to avoid 32-bit subtraction overflow. There is no minimum/reorder field.
+- A new ShopInventory row must start at zero on-hand. Initial stock is posted through a positive movement in the same transaction; do not seed a non-zero balance without its ledger entry.
+
+**Inventory movement ledger — quantity-tracked scope**
+
+- Initial `inventory_movement` rows are quantity-tracked only and have mandatory `shop_inventory_id`, `shop_id`, `company_id`, `product_catalog_item_id`, `quantity_delta INT`, `movement_kind`, `employee_id`, `occurred_at TIMESTAMPTZ` and non-empty `reason` (maximum 500 characters).
+- The movement FK `(shop_inventory_id, shop_id, company_id, product_catalog_item_id)` targets the ShopInventory candidate key. Additional composite FKs bind Shop and Employee to the same Company. Movement delta must be non-zero. Initial movement kinds are `RECEIPT`, `ADJUSTMENT_IN` and `ADJUSTMENT_OUT`; receipt/inbound adjustment deltas are positive and outbound adjustment deltas are negative. Later Sale, ServiceOrder, return and transfer workflows extend the allowed movement kinds through their own reviewed migrations.
+- InventoryMovement is append-only. Enforce update/delete rejection in PostgreSQL, not only in EF change tracking. Add indexes for Shop/Product chronology `(shop_id, product_catalog_item_id, occurred_at DESC, id DESC)`, Shop/Company FK support and Employee/Company FK support.
+- The ShopInventory on-hand balance must equal the sum of its committed movement deltas. Add a deferred PostgreSQL constraint trigger for ShopInventory inserts/updates and InventoryMovement inserts so the equality is checked at transaction commit. Add a trigger rejecting movement update/delete. This permits the balance update and ledger insert to be performed in either order inside one transaction, while preventing either side from committing alone.
+- All on-hand mutations lock the ShopInventory row (or use an equivalent PostgreSQL-safe serialization mechanism), update the balance and append exactly one matching movement in the same transaction. A failed transaction leaves neither effect. Do not update on-hand directly from catalogue edits.
+- Reservation reconciliation is intentionally deferred to STOCK-02, when reservation tables exist. Until then, the reserved counter remains non-negative and no reservation command is exposed. Serialized refurbished-unit movements are also outside this first migration; add their exact-unit target through a separately reviewed extension rather than weakening the quantity-stock FK.
+- Do not add polymorphic source IDs or fabricate Sale/ServiceOrder references in this foundation. Each later workflow adds explicit source FKs and its own idempotency/concurrency contract.
+
+**Required PostgreSQL validation before accepting the migration**
+
+1. SERVICE and SERIALIZED_UNIT catalogue items cannot be referenced by ShopInventory; PRODUCT/QUANTITY can.
+2. A ShopInventory row cannot reference a Shop or Product from another Company.
+3. An InventoryMovement cannot reference a different Shop/Product inventory row or an Employee from another Company.
+4. A non-zero movement and corresponding on-hand update commit together; either effect without the other fails at deferred constraint-check time.
+5. InventoryMovement UPDATE and DELETE are rejected by PostgreSQL.
+6. Negative on-hand and negative derived availability are accepted; negative reserved quantity and zero movement delta are rejected.
+7. Concurrent adjustments against one ShopInventory serialize and the committed balance equals the movement sum.
+8. Execute all physical constraint, trigger and concurrency scenarios against PostgreSQL 16+ using separate connections. SQLite and EF InMemory are not substitutes.
