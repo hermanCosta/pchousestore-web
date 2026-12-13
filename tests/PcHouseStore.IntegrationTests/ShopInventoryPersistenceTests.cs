@@ -41,7 +41,8 @@ public sealed class ShopInventoryPersistenceTests
         Assert.Equal("inventory_movement", movement!.GetTableName());
         Assert.Contains(movement.GetIndexes(), index =>
             index.GetDatabaseName() == "ix_inventory_movement_shop_product_time" &&
-            index.IsDescending.SequenceEqual(new[] { false, false, true, true }));
+            index.Properties.Select(property => property.Name).SequenceEqual(
+                new[] { "ShopId", "ProductCatalogItemId", "OccurredAt", "Id" }));
     }
 
     [PostgreSqlFact]
