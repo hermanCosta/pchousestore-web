@@ -239,7 +239,7 @@ public partial class AddServiceOrderInventoryReservations : Migration
 
                 IF NEW.quantity_consumed < OLD.quantity_consumed OR
                    NEW.quantity_released < OLD.quantity_released OR
-                   NEW.quantity_consumed + NEW.quantity_released > NEW.quantity_reserved THEN
+                   NEW.quantity_consumed::bigint + NEW.quantity_released::bigint > NEW.quantity_reserved::bigint THEN
                     RAISE EXCEPTION 'Consumed and released quantities must be monotonic and within the reserved quantity.'
                         USING ERRCODE = '23514',
                               CONSTRAINT = 'ck_inventory_reservation_line_quantities';
