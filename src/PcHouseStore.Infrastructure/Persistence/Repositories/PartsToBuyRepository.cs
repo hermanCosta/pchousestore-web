@@ -103,7 +103,45 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
             .ThenBy(group => group.ProductName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        return new PartsToBuyResponseDto(groups);
+        var manualQuery =
+            from entry in dbContext.ManualPartsToBuyEntries.AsNoTracking()
+            join product in dbContext.CatalogItems.AsNoTracking()
+                on new { ProductCatalogItemId = entry.ProductCatalogItemId, entry.CompanyId }
+                equals new { ProductCatalogItemId = (long?)product.Id, product.CompanyId } into products
+            from product in products.DefaultIfEmpty()
+            where entry.CompanyId == companyId && entry.ShopId == shopId
+            select new
+            {
+                Entry = entry,
+                ProductName = product == null ? null : product.Name,
+                ProductReferenceUrls = product == null ? null : product.ReferenceUrls
+            };
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var pattern = $"%{EscapeLikePattern(query.Search.Trim())}%";
+            manualQuery = manualQuery.Where(row =>
+                (row.ProductName != null && EF.Functions.ILike(row.ProductName, pattern, "\\\\")) ||
+                (row.Entry.Description != null && EF.Functions.ILike(row.Entry.Description, pattern, "\\\\")));
+        }
+
+        var manualEntries = await manualQuery
+            .OrderByDescending(row => row.Entry.CreatedAt)
+            .ThenByDescending(row => row.Entry.Id)
+            .Select(row => new ManualPartsToBuyEntryDto(
+                row.Entry.Id.ToString(),
+                row.Entry.ProductCatalogItemId == null ? null : row.Entry.ProductCatalogItemId.Value.ToString(),
+                row.ProductName,
+                row.Entry.Description,
+                row.Entry.Quantity,
+                row.Entry.ProductCatalogItemId == null
+                    ? row.Entry.ReferenceUrls
+                    : row.ProductReferenceUrls ?? Array.Empty<string>(),
+                row.Entry.CreatedAt,
+                row.Entry.UpdatedAt))
+            .ToListAsync(cancellationToken);
+
+        return new PartsToBuyResponseDto(groups, manualEntries);
     }
 
     private static string EscapeLikePattern(string value) =>
