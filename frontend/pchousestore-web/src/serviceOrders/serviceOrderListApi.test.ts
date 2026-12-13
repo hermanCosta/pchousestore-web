@@ -107,7 +107,6 @@ describe("getServiceOrdersPage", () => {
   });
 });
 
-
 describe("startServiceOrderWork", () => {
   const credentials = { employeeCode: "employee-1", password: "secret" };
   const idempotencyKey = "2e7bcf9c-f40d-4f9e-bdc7-fef2e8e4c452";

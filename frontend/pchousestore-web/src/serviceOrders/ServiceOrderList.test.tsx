@@ -134,10 +134,7 @@ describe("ServiceOrderList", () => {
       screen.getByLabelText("Employee employee code"),
       "employee-1",
     );
-    await userEvent.type(
-      screen.getByLabelText("Employee password"),
-      "secret",
-    );
+    await userEvent.type(screen.getByLabelText("Employee password"), "secret");
     await userEvent.click(
       screen.getByRole("button", { name: "Confirm change" }),
     );

@@ -110,7 +110,6 @@ export async function getServiceOrdersPage(
   return (await response.json()) as ServiceOrderListPage;
 }
 
-
 export type EmployeeCredentialChallenge = {
   employeeCode: string;
   password: string;

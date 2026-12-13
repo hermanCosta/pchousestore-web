@@ -195,7 +195,6 @@ export default function ServiceOrderList() {
     setStartWorkError(null);
   }
 
-
   return (
     <section className="service-order-list" aria-label="Service orders">
       <div className="service-order-list-toolbar">
