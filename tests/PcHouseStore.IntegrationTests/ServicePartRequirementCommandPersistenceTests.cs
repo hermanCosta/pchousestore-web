@@ -56,8 +56,25 @@ public sealed class ServicePartRequirementCommandPersistenceTests
             Assert.Equal(0, await ScalarIntAsync(context,
                 $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
 
+            var requirementId = long.Parse(created.RequirementId);
+            var updated = await repository.UpdateAsync(
+                new UpdateServicePartRequirementCommand(
+                    seed.ServiceOrderId, requirementId, 4, false, null, Guid.NewGuid()),
+                actor);
+            Assert.Equal("OPEN", updated.Status);
+            Assert.Equal(4, updated.RequiredQuantity);
+            Assert.Equal(4, updated.UncoveredQuantity);
+            Assert.Equal(2, await context.ServiceOrderEvents.CountAsync());
+
+            var noOpUpdate = await repository.UpdateAsync(
+                new UpdateServicePartRequirementCommand(
+                    seed.ServiceOrderId, requirementId, 4, false, null, Guid.NewGuid()),
+                actor);
+            Assert.Equal(updated, noOpUpdate);
+            Assert.Equal(2, await context.ServiceOrderEvents.CountAsync());
+
             var reserveCommand = new ReserveServicePartCommand(
-                seed.ServiceOrderId, long.Parse(created.RequirementId), 3, null, Guid.NewGuid());
+                seed.ServiceOrderId, requirementId, 3, null, Guid.NewGuid());
             var reserved = await repository.ReserveAsync(reserveCommand, actor);
 
             Assert.Equal("PARTIALLY_RESERVED", reserved.Status);
@@ -74,7 +91,7 @@ public sealed class ServicePartRequirementCommandPersistenceTests
 
             var released = await repository.ReleaseAsync(
                 new ReleaseServicePartReservationCommand(
-                    seed.ServiceOrderId, long.Parse(created.RequirementId), 1, null, Guid.NewGuid()),
+                    seed.ServiceOrderId, requirementId, 1, null, Guid.NewGuid()),
                 actor);
 
             Assert.Equal("PARTIALLY_RESERVED", released.Status);
@@ -83,8 +100,26 @@ public sealed class ServicePartRequirementCommandPersistenceTests
                 $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
             Assert.Equal(5, await ScalarIntAsync(context,
                 $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
-            Assert.Equal(3, await context.ServiceOrderEvents.CountAsync());
-            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync());
+
+            var blockedDecrease = await Assert.ThrowsAsync<ServicePartRequirementException>(() =>
+                repository.UpdateAsync(new UpdateServicePartRequirementCommand(
+                    seed.ServiceOrderId, requirementId, 1, false, null, Guid.NewGuid()), actor));
+            Assert.Equal(409, blockedDecrease.StatusCode);
+
+            var cancelled = await repository.CancelAsync(
+                new CancelServicePartRequirementCommand(
+                    seed.ServiceOrderId, requirementId, null, Guid.NewGuid()),
+                actor);
+            Assert.Equal("CANCELLED", cancelled.Status);
+            Assert.Equal(2, cancelled.ReleasedQuantity);
+            Assert.Equal(0, await ScalarIntAsync(context,
+                $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
+            Assert.Equal(5, await ScalarIntAsync(context,
+                $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
+            Assert.Equal(3, await ScalarIntAsync(context,
+                $"SELECT quantity_released FROM inventory_reservation_line WHERE service_order_id = {seed.ServiceOrderId}"));
+            Assert.Equal(5, await context.ServiceOrderEvents.CountAsync());
+            Assert.Equal(5, await context.ServiceOrderHistory.CountAsync());
         }
         finally
         {
