@@ -124,6 +124,7 @@ export default function PartsToBuy() {
     (product) => product.id === productCatalogItemId,
   );
   const hasNoResults =
+    !error &&
     response.serviceOrderDemand.length === 0 &&
     response.manualEntries.length === 0;
 
@@ -311,7 +312,9 @@ export default function PartsToBuy() {
             Loading service order demand…
           </p>
         ) : response.serviceOrderDemand.length === 0 ? (
-          !hasNoResults && <p className="parts-to-buy-empty">No items</p>
+          !error && !hasNoResults && (
+            <p className="parts-to-buy-empty">No items</p>
+          )
         ) : (
           <div className="parts-to-buy-demand-list">
             {response.serviceOrderDemand.map((group) => (
@@ -380,7 +383,9 @@ export default function PartsToBuy() {
             Loading manual entries…
           </p>
         ) : response.manualEntries.length === 0 ? (
-          !hasNoResults && <p className="parts-to-buy-empty">No items</p>
+          !error && !hasNoResults && (
+            <p className="parts-to-buy-empty">No items</p>
+          )
         ) : (
           <div className="parts-to-buy-manual-list">
             {response.manualEntries.map((entry) => (

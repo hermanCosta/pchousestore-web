@@ -103,112 +103,127 @@ describe("Parts to Buy workspace", () => {
   it(
     "keeps calculated service order demand separate from manual entries",
     async () => {
-    render(<PartsToBuy />);
+      render(<PartsToBuy />);
 
-    expect(
-      await screen.findByRole("heading", { name: "Service order demand" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("SSD 1TB")).toBeInTheDocument();
-    expect(screen.getByText("4 unit(s) to buy")).toBeInTheDocument();
-    expect(screen.getByText("#104")).toBeInTheDocument();
-    expect(screen.getByText("Test Customer")).toBeInTheDocument();
-    expect(screen.getByText("Dell Latitude 5420")).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { name: "Manual entries" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText("USB-C adapter")).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "https://parts.example/usb-c" }),
-    ).toHaveAttribute("target", "_blank");
-    expect(getPartsMock).toHaveBeenCalledWith("", expect.any(AbortSignal));
+      expect(
+        await screen.findByRole("heading", { name: "Service order demand" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("SSD 1TB")).toBeInTheDocument();
+      expect(screen.getByText("4 unit(s) to buy")).toBeInTheDocument();
+      expect(screen.getByText("#104")).toBeInTheDocument();
+      expect(screen.getByText("Test Customer")).toBeInTheDocument();
+      expect(screen.getByText("Dell Latitude 5420")).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: "Manual entries" }),
+      ).toBeInTheDocument();
+      expect(screen.getByText("USB-C adapter")).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: "https://parts.example/usb-c" }),
+      ).toHaveAttribute("target", "_blank");
+      expect(getPartsMock).toHaveBeenCalledWith("", expect.any(AbortSignal));
     },
   );
+
+  it("shows the empty workspace message and keeps manual entry available", async () => {
+    getPartsMock.mockResolvedValue({
+      serviceOrderDemand: [],
+      manualEntries: [],
+    });
+    render(<PartsToBuy />);
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "No parts to buy yet",
+    );
+    expect(
+      screen.getByRole("button", { name: "Add manual entry" }),
+    ).toBeInTheDocument();
+  });
 
   it(
     "creates a free-text manual entry only after employee verification",
     async () => {
-    const user = userEvent.setup();
-    render(<PartsToBuy />);
+      const user = userEvent.setup();
+      render(<PartsToBuy />);
 
-    await user.click(screen.getByRole("button", { name: "Add manual entry" }));
-    await user.selectOptions(
-      screen.getByLabelText("Entry type"),
-      "description",
-    );
-    await user.type(screen.getByLabelText("Part description"), "USB hub");
-    await user.clear(screen.getByLabelText("Quantity"));
-    await user.type(screen.getByLabelText("Quantity"), "2");
-    await user.type(
-      screen.getByLabelText("Reference URLs (one per line)"),
-      "https://parts.example/usb-hub",
-    );
-    await user.click(
-      screen.getByRole("button", {
-        name: "Continue with employee verification",
-      }),
-    );
+      await user.click(screen.getByRole("button", { name: "Add manual entry" }));
+      await user.selectOptions(
+        screen.getByLabelText("Entry type"),
+        "description",
+      );
+      await user.type(screen.getByLabelText("Part description"), "USB hub");
+      await user.clear(screen.getByLabelText("Quantity"));
+      await user.type(screen.getByLabelText("Quantity"), "2");
+      await user.type(
+        screen.getByLabelText("Reference URLs (one per line)"),
+        "https://parts.example/usb-hub",
+      );
+      await user.click(
+        screen.getByRole("button", {
+          name: "Continue with employee verification",
+        }),
+      );
 
-    await user.type(
-      await screen.findByLabelText("Employee employee code"),
-      "parts-employee",
-    );
-    await user.type(
-      screen.getByLabelText("Employee password"),
-      "correct-horse",
-    );
-    await user.click(
-      screen.getByRole("button", { name: "Confirm change" }),
-    );
+      await user.type(
+        await screen.findByLabelText("Employee employee code"),
+        "parts-employee",
+      );
+      await user.type(
+        screen.getByLabelText("Employee password"),
+        "correct-horse",
+      );
+      await user.click(
+        screen.getByRole("button", { name: "Confirm change" }),
+      );
 
-    await waitFor(() =>
-      expect(createMock).toHaveBeenCalledWith(
-        {
-          productCatalogItemId: null,
-          description: "USB hub",
-          quantity: 2,
-          referenceUrls: ["https://parts.example/usb-hub"],
-        },
-        { employeeCode: "parts-employee", password: "correct-horse" },
-      ),
-    );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Manual Parts to Buy entry created.",
-    );
-    expect(getPartsMock).toHaveBeenCalledTimes(2);
+      await waitFor(() =>
+        expect(createMock).toHaveBeenCalledWith(
+          {
+            productCatalogItemId: null,
+            description: "USB hub",
+            quantity: 2,
+            referenceUrls: ["https://parts.example/usb-hub"],
+          },
+          { employeeCode: "parts-employee", password: "correct-horse" },
+        ),
+      );
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Manual Parts to Buy entry created.",
+      );
+      expect(getPartsMock).toHaveBeenCalledTimes(2);
     },
   );
 
   it(
     "requires an employee challenge before permanently removing a manual entry",
     async () => {
-    const user = userEvent.setup();
-    render(<PartsToBuy />);
+      const user = userEvent.setup();
+      render(<PartsToBuy />);
 
-    await user.click(
-      await screen.findByRole("button", { name: "Remove permanently" }),
-    );
-    expect(
-      screen.getByText(/cannot be restored/i),
-    ).toBeInTheDocument();
-    await user.type(
-      await screen.findByLabelText("Employee employee code"),
-      "parts-employee",
-    );
-    await user.type(
-      screen.getByLabelText("Employee password"),
-      "correct-horse",
-    );
-    await user.click(screen.getByRole("button", { name: "Confirm change" }));
+      await user.click(
+        await screen.findByRole("button", { name: "Remove permanently" }),
+      );
+      expect(
+        screen.getByText(/cannot be restored/i),
+      ).toBeInTheDocument();
+      await user.type(
+        await screen.findByLabelText("Employee employee code"),
+        "parts-employee",
+      );
+      await user.type(
+        screen.getByLabelText("Employee password"),
+        "correct-horse",
+      );
+      await user.click(screen.getByRole("button", { name: "Confirm change" }));
 
-    await waitFor(() =>
-      expect(removeMock).toHaveBeenCalledWith("31", {
-        employeeCode: "parts-employee",
-        password: "correct-horse",
-      }),
-    );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Manual entry permanently removed.",
-    );
+      await waitFor(() =>
+        expect(removeMock).toHaveBeenCalledWith("31", {
+          employeeCode: "parts-employee",
+          password: "correct-horse",
+        }),
+      );
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Manual entry permanently removed.",
+      );
     },
   );
 });
