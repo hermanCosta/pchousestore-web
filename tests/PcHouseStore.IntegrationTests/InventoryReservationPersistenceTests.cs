@@ -276,6 +276,7 @@ public sealed class InventoryReservationPersistenceTests
             requirement.BlocksWork = false;
             await context.SaveChangesAsync();
 
+            await using var reservationTransaction = await context.Database.BeginTransactionAsync();
             var reservation = new InventoryReservationRecord
             {
                 CompanyId = seed.CompanyId,
@@ -301,6 +302,7 @@ public sealed class InventoryReservationPersistenceTests
                 QuantityReserved = 5
             });
             await context.SaveChangesAsync();
+            await reservationTransaction.CommitAsync();
 
             requirement.RequiredQuantity = 4;
             var lowerThanCommitted = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
