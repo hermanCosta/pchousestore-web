@@ -1,6 +1,6 @@
 # Stock, Reservations, Transfers and Refurbished Equipment
 
-**Status:** DRAFT — owner decisions recorded 2026-11-05, reconfirmed in v12, physical return disposition and product-transfer discrepancy handling approved 2026-11-08, and discrepancy permissions approved 2026-11-21. Cross-Shop service-order transfer is a separate requirement with a separate SPEC pending. See ADR-003, ADR-006 through ADR-008 and ADR-018.
+**Status:** DRAFT — quantity-tracked Shop inventory physical foundation approved 2026-12-12; owner decisions recorded 2026-11-05, reconfirmed in v12, physical return disposition and product-transfer discrepancy handling approved 2026-11-08, and discrepancy permissions approved 2026-11-21. Cross-Shop service-order transfer is a separate requirement with a separate SPEC pending. See ADR-003, ADR-006 through ADR-008 and ADR-018.
 
 ## 1. Quantity policy
 
@@ -199,3 +199,10 @@ See [Legacy Stock and ServiceOrder Reconciliation](legacy-stock-service-order-re
 - Financial balance is irrelevant to Pickup eligibility and stock disposition. Pickup does not settle, waive or refund any amount.
 - The stock disposition, movements, reservation updates, ServiceOrder state, immutable event and Note share one transaction. A rollback leaves no partial effects.
 - Require fresh employee code/password authorization, explicit confirmation, an idempotency key and concurrency protection. A repeated committed key returns its original result; a concurrent distinct command loses with a conflict. No direct undo/cancel is offered; corrections require a separate auditable stock operation.
+
+
+## 12. Approved quantity-stock physical foundation (2026-12-12)
+
+The quantity-tracked foundation uses the existing `catalog_item` table as the Product identity. Product attributes remain on `catalog_item`; no separate `product` table is introduced. The physical candidate keys, discriminator columns, tenant-safe composite foreign keys, movement ledger, append-only enforcement, deferred balance-reconciliation trigger and PostgreSQL validation scenarios are specified in [Relational Database Model](database-model.md), section DATA-05 — Quantity-tracked Shop inventory physical foundation.
+
+This approval is limited to `ShopInventory` for `PRODUCT/QUANTITY` and its `InventoryMovement` ledger. It does not approve reservation persistence, serialized refurbished-unit movements, Sale/ServiceOrder source references, transfers, returns, procurement or UI. Those remain separate implementation tasks. A new ShopInventory starts at zero; every initial or subsequent on-hand quantity must be represented by a same-transaction movement. No legacy quantity import is authorized.
