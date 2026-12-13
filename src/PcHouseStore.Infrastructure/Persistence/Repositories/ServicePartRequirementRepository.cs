@@ -70,10 +70,22 @@ public sealed class ServicePartRequirementRepository(
                 await dbContext.SaveChangesAsync(cancellationToken);
 
                 var description = $"Part requirement created for {item.NameSnapshot}: {command.RequiredQuantity} unit(s).";
-                await AppendAuditAsync(order, actor, "SERVICE_PART_REQUIREMENT_CREATED", "PART_REQUIREMENT",
-                    description, new { requirementId = requirement.Id, serviceOrderItemId = item.Id,
-                        productCatalogItemId = item.CatalogItemId, requiredQuantity = command.RequiredQuantity,
-                        blocksWork = command.BlocksWork }, now, cancellationToken);
+                await AppendAuditAsync(
+                    order,
+                    actor,
+                    "SERVICE_PART_REQUIREMENT_CREATED",
+                    "PART_REQUIREMENT",
+                    description,
+                    new
+                    {
+                        requirementId = requirement.Id,
+                        serviceOrderItemId = item.Id,
+                        productCatalogItemId = item.CatalogItemId,
+                        requiredQuantity = command.RequiredQuantity,
+                        blocksWork = command.BlocksWork
+                    },
+                    now,
+                    cancellationToken);
 
                 return new ServicePartRequirementResult(
                     requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
@@ -138,10 +150,21 @@ public sealed class ServicePartRequirementRepository(
                 await dbContext.SaveChangesAsync(cancellationToken);
 
                 var description = $"Part requirement {requirement.Id} updated to {command.RequiredQuantity} unit(s); blocks work: {command.BlocksWork}.";
-                await AppendAuditAsync(order, actor, "SERVICE_PART_REQUIREMENT_UPDATED", "PART_REQUIREMENT",
-                    description, new { requirementId = requirement.Id, requiredQuantity = command.RequiredQuantity,
-                        blocksWork = command.BlocksWork, coveredQuantity = covered },
-                    now, cancellationToken);
+                await AppendAuditAsync(
+                    order,
+                    actor,
+                    "SERVICE_PART_REQUIREMENT_UPDATED",
+                    "PART_REQUIREMENT",
+                    description,
+                    new
+                    {
+                        requirementId = requirement.Id,
+                        requiredQuantity = command.RequiredQuantity,
+                        blocksWork = command.BlocksWork,
+                        coveredQuantity = covered
+                    },
+                    now,
+                    cancellationToken);
 
                 return new ServicePartRequirementResult(
                     requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
@@ -196,10 +219,20 @@ public sealed class ServicePartRequirementRepository(
                 var description = released == 0
                     ? $"Part requirement {requirement.Id} cancelled."
                     : $"Part requirement {requirement.Id} cancelled; {released} active reserved unit(s) released.";
-                await AppendAuditAsync(order, actor, "SERVICE_PART_REQUIREMENT_CANCELLED", "PART_REQUIREMENT",
-                    description, new { requirementId = requirement.Id, releasedQuantity = released,
-                        coveredConsumedQuantity = covered },
-                    now, cancellationToken);
+                await AppendAuditAsync(
+                    order,
+                    actor,
+                    "SERVICE_PART_REQUIREMENT_CANCELLED",
+                    "PART_REQUIREMENT",
+                    description,
+                    new
+                    {
+                        requirementId = requirement.Id,
+                        releasedQuantity = released,
+                        coveredConsumedQuantity = covered
+                    },
+                    now,
+                    cancellationToken);
 
                 return new ServicePartRequirementResult(
                     requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
@@ -305,11 +338,23 @@ public sealed class ServicePartRequirementRepository(
                 await dbContext.SaveChangesAsync(cancellationToken);
 
                 var description = $"Reserved {allocated} of {command.RequestedQuantity} requested unit(s) for {requirement.ProductCatalogItemId}.";
-                await AppendAuditAsync(order, actor, "SERVICE_PART_RESERVED", "STOCK_RESERVATION",
-                    description, new { requirementId = requirement.Id, reservationId = reservation.Id,
-                        reservationLineId = line.Id, requestedQuantity = command.RequestedQuantity,
-                        reservedQuantity = allocated, uncoveredQuantity = Math.Max(requirement.RequiredQuantity - newCovered, 0) },
-                    now, cancellationToken);
+                await AppendAuditAsync(
+                    order,
+                    actor,
+                    "SERVICE_PART_RESERVED",
+                    "STOCK_RESERVATION",
+                    description,
+                    new
+                    {
+                        requirementId = requirement.Id,
+                        reservationId = reservation.Id,
+                        reservationLineId = line.Id,
+                        requestedQuantity = command.RequestedQuantity,
+                        reservedQuantity = allocated,
+                        uncoveredQuantity = Math.Max(requirement.RequiredQuantity - newCovered, 0)
+                    },
+                    now,
+                    cancellationToken);
 
                 return new ServicePartRequirementResult(
                     requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
@@ -368,10 +413,21 @@ public sealed class ServicePartRequirementRepository(
                 await dbContext.SaveChangesAsync(cancellationToken);
 
                 var description = $"Released {command.Quantity} reserved unit(s) from part requirement {requirement.Id}.";
-                await AppendAuditAsync(order, actor, "SERVICE_PART_RESERVATION_RELEASED", "STOCK_RELEASE",
-                    description, new { requirementId = requirement.Id, releasedQuantity = command.Quantity,
-                        remainingActiveReservedQuantity = remaining - command.Quantity, coveredQuantity = covered },
-                    now, cancellationToken);
+                await AppendAuditAsync(
+                    order,
+                    actor,
+                    "SERVICE_PART_RESERVATION_RELEASED",
+                    "STOCK_RELEASE",
+                    description,
+                    new
+                    {
+                        requirementId = requirement.Id,
+                        releasedQuantity = command.Quantity,
+                        remainingActiveReservedQuantity = remaining - command.Quantity,
+                        coveredQuantity = covered
+                    },
+                    now,
+                    cancellationToken);
 
                 return new ServicePartRequirementResult(
                     requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
