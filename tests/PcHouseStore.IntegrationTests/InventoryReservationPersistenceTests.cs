@@ -433,10 +433,18 @@ public sealed class InventoryReservationPersistenceTests
 
     private static async Task<int> ScalarIntAsync(PcHouseStoreDbContext context, string sql)
     {
-        await using var command = context.Database.GetDbConnection().CreateCommand();
-        command.CommandText = sql;
-        command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
-        return Convert.ToInt32(await command.ExecuteScalarAsync());
+        await context.Database.OpenConnectionAsync();
+        try
+        {
+            await using var command = context.Database.GetDbConnection().CreateCommand();
+            command.CommandText = sql;
+            command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+            return Convert.ToInt32(await command.ExecuteScalarAsync());
+        }
+        finally
+        {
+            await context.Database.CloseConnectionAsync();
+        }
     }
 
     private sealed record Seed(
