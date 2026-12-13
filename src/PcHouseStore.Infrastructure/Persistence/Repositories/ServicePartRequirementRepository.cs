@@ -131,9 +131,19 @@ public sealed class ServicePartRequirementRepository(
                         "Required quantity cannot exceed the Product ServiceOrderItem quantity.", 422);
 
                 var covered = await GetCoveredQuantityAsync(requirement, cancellationToken);
+                var consumed = await dbContext.InventoryReservationLines
+                    .Where(line => line.ServiceOrderItemId == requirement.ServiceOrderItemId &&
+                                   line.ServiceOrderId == order.Id &&
+                                   line.CompanyId == companyId &&
+                                   line.ShopId == shopId)
+                    .Select(line => line.QuantityConsumed)
+                    .SumAsync(cancellationToken);
+                if (command.RequiredQuantity < consumed)
+                    throw new ServicePartRequirementException("required_quantity_below_consumed_quantity",
+                        "Required quantity cannot be reduced below the quantity already consumed.", 409);
                 if (command.RequiredQuantity < covered)
                     throw new ServicePartRequirementException("required_quantity_below_covered_quantity",
-                        "Release the excess reservation through the separate release action before reducing the requirement quantity.",
+                        "Release the excess active reservation through the separate release action before reducing the requirement quantity.",
                         409);
                 if (requirement.RequiredQuantity == command.RequiredQuantity &&
                     requirement.BlocksWork == command.BlocksWork)
