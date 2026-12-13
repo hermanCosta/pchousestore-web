@@ -814,12 +814,12 @@ This is the first reservation persistence slice. It stores quantity-tracked Prod
 - Every line represents exactly one PRODUCT ServiceOrderItem and one quantity-tracked ShopInventory target. The Product ID on the source item and target inventory must be identical. Shop, Company and ServiceOrder scope must match across the header, source item and inventory target.
 - Add candidate key (id, service_order_id, company_id, catalog_item_id, item_type) to ServiceOrderItem for the composite relationships. The line's source-item discriminator is fixed to PRODUCT by a CHECK and composite FK. It cannot reserve SERVICE lines.
 - quantity_requested > 0; 0 < quantity_reserved <= quantity_requested; consumed/released are non-negative and quantity_consumed + quantity_released <= quantity_reserved. A zero-availability request creates no header or line. Partial availability creates a line for the actual reserved quantity and returns requested, reserved and remaining quantities.
-- The requested/source/target identity and quantity_reserved are immutable after insertion. Only quantity_consumed and quantity_released may increase monotonically; a line cannot be deleted. Release closes the remaining active quantity; consume may be partial. A later reserve action creates a new header/line rather than reopening an old reservation.
+- The requested/source/target identity and quantity_reserved are immutable after insertion. Only quantity_consumed and quantity_released may increase monotonically; a line cannot be deleted. Once any reservation line exists for a ServiceOrderItem, that source line cannot be updated or deleted. Release closes the remaining active quantity; consume may be partial. A later reserve action creates a new header/line rather than reopening an old reservation.
 
 **Reserved-counter and concurrency invariants**
 
 - Active quantity for a line is quantity_reserved - quantity_consumed - quantity_released. At every commit, shop_inventory.quantity_reserved must equal the sum of active quantities of its reservation lines.
-- A PostgreSQL row trigger locks the target ShopInventory row before inserting or changing a line, validates that a new reservation does not exceed max(quantity_on_hand - quantity_reserved, 0), and adjusts the materialized reserved counter by the line's active-quantity delta. The application also locks inventory rows in ascending ID order and calculates partial allocation under that lock. The trigger is the final database guard against stale or bypassing writers.
+- A PostgreSQL row trigger locks the source ServiceOrderItem first, rejects removed/non-Product lines and requests larger than the source line quantity, and ensures committed quantity (consumed plus active across all reservations) never exceeds that source line quantity. It then locks the target ShopInventory row, validates that a new reservation does not exceed max(quantity_on_hand - quantity_reserved, 0), and adjusts the materialized reserved counter by the line's active-quantity delta. The application also locks ServiceOrderItem and inventory rows in ascending ID order and calculates partial allocation under those locks. The trigger is the final database guard against stale or bypassing writers.
 - A deferred constraint trigger reconciles the reserved counter against all reservation lines at commit. It runs for ShopInventory and reservation-line changes, so a counter or line cannot commit independently.
 - When STOCK-03 introduces reserve, release and consume commands, each command must use one PostgreSQL transaction and a stable lock order: ServiceOrder, then ShopInventory rows ordered by ID, then reservation rows/lines. A failed command must leave no counter, line, movement, event, History or idempotency side effect.
 - Release changes only the reservation line and reserved counter; it creates no InventoryMovement and does not change on-hand.
@@ -829,13 +829,13 @@ This is the first reservation persistence slice. It stores quantity-tracked Prod
 
 **Required PostgreSQL 16+ validation**
 
-1. A reservation cannot reference another Company's ServiceOrder, Shop, Employee, ServiceOrderItem or ShopInventory.
+1. A reservation cannot reference another Company's ServiceOrder, Shop, Employee, ServiceOrderItem or ShopInventory; its source ServiceOrderItem must be active, PRODUCT, and have sufficient uncommitted quantity.
 2. SERVICE items and a Product from another Shop cannot be reserved.
 3. Reserve at full availability, partial availability and zero availability; zero creates no reservation.
 4. Two independent concurrent reservations cannot over-reserve one ShopInventory row; the winner/loser results reconcile to the committed availability.
 5. Release restores availability but leaves on-hand and movement ledger unchanged; repeated release is rejected/idempotently replayed.
 6. Partial and full consumption reduce on-hand and reserved by equal amounts and append matching negative movements.
-7. Consumed/released quantities cannot exceed the reserved quantity; source/target identity and reserved quantity cannot be mutated; lines cannot be deleted.
+7. Consumed/released quantities cannot exceed the reserved quantity; source/target identity and reserved quantity cannot be mutated; lines cannot be deleted; a source ServiceOrderItem cannot be edited or deleted after its first reservation.
 8. Direct counter drift, missing movement, mismatched header status and line/counter changes that do not reconcile fail at deferred constraint-check time.
 9. Every successful protected operation commits its ServiceOrderEvent and History entry with the stock effects; rollback leaves none of them.
 10. Run concurrency and all trigger/constraint scenarios against PostgreSQL 16+ with separate connections; SQLite and EF InMemory are not substitutes.
