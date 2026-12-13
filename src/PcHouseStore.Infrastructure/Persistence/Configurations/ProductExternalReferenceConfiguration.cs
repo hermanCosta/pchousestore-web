@@ -9,7 +9,10 @@ public sealed class ProductExternalReferenceRecordConfiguration : IEntityTypeCon
     public void Configure(EntityTypeBuilder<ProductExternalReferenceRecord> builder)
     {
         builder.ToTable("product_external_reference", table =>
-            table.HasCheckConstraint("ck_product_external_reference_sort_order", "sort_order >= 0"));
+        {
+            table.HasCheckConstraint("ck_product_external_reference_sort_order", "sort_order >= 0");
+            table.HasCheckConstraint("ck_product_external_reference_url", "length(btrim(url)) > 0");
+        });
         builder.HasKey(x => x.Id).HasName("pk_product_external_reference");
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
