@@ -1286,30 +1286,6 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.ToTable("service_order_fault", (string)null);
                 });
 
-            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopInventoryRecord", b =>
-                {
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CatalogItemRecord", null).WithMany()
-                        .HasForeignKey("ProductCatalogItemId", "CompanyId", "IsQuantityTrackedProduct")
-                        .HasPrincipalKey("Id", "CompanyId", "IsQuantityTrackedProduct").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany()
-                        .HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
-                });
-
-            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.InventoryMovementRecord", b =>
-                {
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopInventoryRecord", null).WithMany()
-                        .HasForeignKey("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
-                        .HasPrincipalKey("Id", "ShopId", "CompanyId", "ProductCatalogItemId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany()
-                        .HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany()
-                        .HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
-                });
-
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderHistoryRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -2712,6 +2688,30 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ServiceOrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopInventoryRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CatalogItemRecord", null).WithMany()
+                        .HasForeignKey("ProductCatalogItemId", "CompanyId", "IsQuantityTrackedProduct")
+                        .HasPrincipalKey("Id", "CompanyId", "IsQuantityTrackedProduct").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany()
+                        .HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.InventoryMovementRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopInventoryRecord", null).WithMany()
+                        .HasForeignKey("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
+                        .HasPrincipalKey("Id", "ShopId", "CompanyId", "ProductCatalogItemId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany()
+                        .HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany()
+                        .HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderHistoryRecord", b =>
