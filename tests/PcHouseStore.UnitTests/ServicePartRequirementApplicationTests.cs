@@ -24,7 +24,7 @@ public sealed class ServicePartRequirementApplicationTests
         Assert.Equal(91, repository.Actor!.EmployeeId);
         Assert.Equal("OPEN", result.Status);
         Assert.Equal(0, result.CoveredQuantity);
-        Assert.Equal(0, result.UncoveredQuantity == 3 ? 0 : -1);
+        Assert.Equal(3, result.UncoveredQuantity);
     }
 
     [Fact]
