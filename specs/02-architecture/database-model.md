@@ -348,7 +348,7 @@ Only explicitly selected `StockReturnLine` quantities are physically received. A
 
 | Table | Key columns / purpose | Important constraints |
 |---|---|---|
-| `service_part_requirement` | `id`, `shop_id`, `service_order_id`, `service_order_item_id`, `required_quantity INT`, `blocks_work`, `status` (`OPEN`/`PARTIALLY_RESERVED`/`RESERVED`/`CANCELLED`), `created_by_employee_id`, `created_at`, `cancelled_at` | Exactly one requirement per Product ServiceOrderItem; positive whole-unit quantity; order and Shop must match; reserved quantity is derived from active reservation lines |
+| `service_part_requirement` | `id`, `company_id`, `shop_id`, `service_order_id`, `service_order_item_id`, `product_catalog_item_id`, `required_quantity INT`, `blocks_work`, `status` (`OPEN`/`PARTIALLY_RESERVED`/`RESERVED`/`CANCELLED`), `created_by_employee_id`, `created_at`, `cancelled_at` | Migration `20261213030000_AddServicePartRequirements`; exactly one requirement per Product ServiceOrderItem; positive whole-unit quantity; composite FKs enforce Company, Shop, order, employee and Product source; source and requirement facts are immutable; cancellation is terminal and requires all active reservation quantity released; reserved quantity is derived from active reservation lines |
 
 Parts to Buy behavior:
 
@@ -796,6 +796,10 @@ This section approves the PostgreSQL physical design for the first quantity-trac
 6. Negative on-hand and negative derived availability are accepted; negative reserved quantity and zero movement delta are rejected.
 7. Concurrent adjustments against one ShopInventory serialize and the committed balance equals the movement sum.
 8. Execute all physical constraint, trigger and concurrency scenarios against PostgreSQL 16+ using separate connections. SQLite and EF InMemory are not substitutes.
+### STOCK-03 — Service-part requirements (persistence foundation implemented)
+
+Migration `20261213030000_AddServicePartRequirements` persists one immutable Product requirement per Product ServiceOrderItem, scoped to its current Shop and Company. It enforces positive integer demand, work-blocking flag, lifecycle status, server-attributed creator, active Product source, current order Shop at creation, and release-before-cancellation. Requirement demand is not a reservation; availability and shortage remain projections over current inventory and active reservation lines. Command/API, event/History, idempotency and Parts to Buy projection remain part of STOCK-03.
+
 ### STOCK-02 — explicit ServiceOrder reservation persistence (implemented)
 
 Migration `20261213020000_AddServiceOrderInventoryReservations` implements this reservation persistence slice. It stores quantity-tracked Product reservations for ServiceOrders. Sales do not yet exist in the target persistence model; do not create a placeholder Sale table, a polymorphic source ID or an unenforced sale_id. SALES-01 will add the explicit Sale source FK and SaleItem line relationship in a later additive migration. Serialized refurbished-unit reservations remain outside this slice and continue to use exact-unit status in their own later model. ServicePartRequirement is also not yet persisted: STOCK-02 creates the durable reservation records and database invariants only. It does not expose reserve/release/consume API commands. STOCK-03 introduces ServicePartRequirement and the application commands that select a requirement, validate employee credentials, write ServiceOrderEvent/History and enforce command idempotency.
