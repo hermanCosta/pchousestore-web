@@ -15,7 +15,7 @@ public sealed class ManualPartsToBuyEntryRecordConfiguration : IEntityTypeConfig
                 "ck_manual_parts_to_buy_entry_source",
                 "(product_catalog_item_id IS NOT NULL AND description IS NULL AND cardinality(reference_urls) = 0) OR (product_catalog_item_id IS NULL AND description IS NOT NULL AND length(btrim(description)) > 0)");
         });
-        builder.HasKey(x => x.Id);
+        builder.HasKey(x => x.Id).HasName("pk_manual_parts_to_buy_entry");
         builder.HasAlternateKey(x => new { x.Id, x.ShopId, x.CompanyId })
             .HasName("ak_manual_parts_to_buy_entry_shop_scope");
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
@@ -41,14 +41,24 @@ public sealed class ManualPartsToBuyEntryRecordConfiguration : IEntityTypeConfig
         builder.HasIndex(x => new { x.UpdatedByEmployeeId, x.CompanyId })
             .HasDatabaseName("ix_manual_parts_to_buy_entry_updated_by_company");
 
-        builder.HasOne<CompanyRecord>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<CompanyRecord>().WithMany().HasForeignKey(x => x.CompanyId)
+            .HasConstraintName("fk_manual_parts_to_buy_entry_company")
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ShopRecord>().WithMany().HasForeignKey(x => new { x.ShopId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.Id, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_manual_parts_to_buy_entry_shop")
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CatalogItemRecord>().WithMany().HasForeignKey(x => new { x.ProductCatalogItemId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.Id, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_manual_parts_to_buy_entry_product_company")
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany().HasForeignKey(x => new { x.CreatedByEmployeeId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.Id, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_manual_parts_to_buy_entry_created_by")
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany().HasForeignKey(x => new { x.UpdatedByEmployeeId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.Id, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_manual_parts_to_buy_entry_updated_by")
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
