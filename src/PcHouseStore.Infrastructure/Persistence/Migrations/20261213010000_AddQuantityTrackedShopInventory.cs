@@ -13,13 +13,59 @@ public partial class AddQuantityTrackedShopInventory : Migration
             table: "catalog_item",
             type: "boolean",
             nullable: false,
-            computedColumnSql: "(kind = 'PRODUCT' AND inventory_tracking_mode = 'QUANTITY')",
-            stored: true);
+            defaultValue: false);
+
+        migrationBuilder.DropCheckConstraint(
+            name: "ck_catalog_item_subtype",
+            table: "catalog_item");
+
+        migrationBuilder.AddCheckConstraint(
+            name: "ck_catalog_item_subtype",
+            table: "catalog_item",
+            sql: "(kind = 'PRODUCT' AND product_category_id IS NOT NULL AND inventory_tracking_mode IS NOT NULL AND inventory_tracking_mode IN ('QUANTITY', 'SERIALIZED_UNIT') AND service_description IS NULL AND requires_bad_sector_count = FALSE) OR (kind = 'SERVICE' AND product_category_id IS NULL AND inventory_tracking_mode IS NULL AND service_description IS NOT NULL)");
+
+        migrationBuilder.Sql("""
+            UPDATE catalog_item
+               SET is_quantity_tracked_product = (kind = 'PRODUCT' AND inventory_tracking_mode = 'QUANTITY');
+            """);
+
+        migrationBuilder.AddCheckConstraint(
+            name: "ck_catalog_item_quantity_stock_eligibility",
+            table: "catalog_item",
+            sql: "is_quantity_tracked_product = (kind = 'PRODUCT' AND inventory_tracking_mode = 'QUANTITY')");
 
         migrationBuilder.AddUniqueConstraint(
             name: "ak_catalog_item_quantity_stock_eligibility",
             table: "catalog_item",
             columns: new[] { "id", "company_id", "is_quantity_tracked_product" });
+
+        migrationBuilder.Sql("""
+            CREATE FUNCTION maintain_catalog_item_stock_eligibility()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $function$
+            BEGIN
+                IF TG_OP = 'UPDATE' AND
+                   (NEW.kind IS DISTINCT FROM OLD.kind OR
+                    NEW.inventory_tracking_mode IS DISTINCT FROM OLD.inventory_tracking_mode) THEN
+                    RAISE EXCEPTION
+                        'Catalog item kind and inventory tracking mode are immutable after creation.'
+                        USING ERRCODE = '55000';
+                END IF;
+
+                IF TG_OP = 'INSERT' THEN
+                    NEW.is_quantity_tracked_product :=
+                        (NEW.kind = 'PRODUCT' AND NEW.inventory_tracking_mode = 'QUANTITY');
+                END IF;
+
+                RETURN NEW;
+            END;
+            $function$;
+
+            CREATE TRIGGER trg_catalog_item_stock_eligibility_immutable
+            BEFORE INSERT OR UPDATE OF kind, inventory_tracking_mode ON catalog_item
+            FOR EACH ROW EXECUTE FUNCTION maintain_catalog_item_stock_eligibility();
+            """);
 
         migrationBuilder.CreateTable(
             name: "shop_inventory",
@@ -171,6 +217,8 @@ public partial class AddQuantityTrackedShopInventory : Migration
             DROP TRIGGER IF EXISTS trg_inventory_movement_ledger_balance ON inventory_movement;
             DROP TRIGGER IF EXISTS trg_shop_inventory_ledger_balance ON shop_inventory;
             DROP FUNCTION IF EXISTS assert_shop_inventory_ledger_balance();
+            DROP TRIGGER IF EXISTS trg_catalog_item_stock_eligibility_immutable ON catalog_item;
+            DROP FUNCTION IF EXISTS maintain_catalog_item_stock_eligibility();
             """);
 
         migrationBuilder.DropTable(name: "inventory_movement");
@@ -178,6 +226,14 @@ public partial class AddQuantityTrackedShopInventory : Migration
         migrationBuilder.DropUniqueConstraint(
             name: "ak_catalog_item_quantity_stock_eligibility",
             table: "catalog_item");
+        migrationBuilder.DropCheckConstraint(
+            name: "ck_catalog_item_quantity_stock_eligibility",
+            table: "catalog_item");
         migrationBuilder.DropColumn(name: "is_quantity_tracked_product", table: "catalog_item");
+        migrationBuilder.DropCheckConstraint(name: "ck_catalog_item_subtype", table: "catalog_item");
+        migrationBuilder.AddCheckConstraint(
+            name: "ck_catalog_item_subtype",
+            table: "catalog_item",
+            sql: "(kind = 'PRODUCT' AND product_category_id IS NOT NULL AND inventory_tracking_mode IN ('QUANTITY', 'SERIALIZED_UNIT') AND service_description IS NULL AND requires_bad_sector_count = FALSE) OR (kind = 'SERVICE' AND product_category_id IS NULL AND inventory_tracking_mode IS NULL AND service_description IS NOT NULL)");
     }
 }
