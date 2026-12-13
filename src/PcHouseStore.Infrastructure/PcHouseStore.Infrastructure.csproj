@@ -23,8 +23,11 @@
     <Compile Include="Persistence/Entities/ServicePartRequirementEntities.cs" />
     <Compile Include="Persistence/Entities/ManualPartsToBuyEntryEntities.cs" />
     <Compile Include="Persistence/Entities/PartsToBuyReferenceEntities.cs" />
+    <Compile Include="Persistence/Entities/PartsToBuyReferenceEntities.cs" />
     <Compile Include="Persistence/Configurations/ServicePartRequirementConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ManualPartsToBuyEntryConfiguration.cs" />
+    <Compile Include="Persistence/Configurations/ProductExternalReferenceConfiguration.cs" />
+    <Compile Include="Persistence/Configurations/ManualPartsToBuyReferenceConfiguration.cs" />
     <Compile Include="Persistence/Configurations/ProductExternalReferenceConfiguration.cs" />
     <Compile Include="Persistence/Configurations/ManualPartsToBuyReferenceConfiguration.cs" />
     <Compile Include="Persistence/Migrations/20261213030000_AddServicePartRequirements.cs" />
