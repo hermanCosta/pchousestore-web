@@ -59,7 +59,7 @@ public sealed class CatalogItemRecordConfiguration : IEntityTypeConfiguration<Ca
             table.HasCheckConstraint("ck_catalog_item_kind", "kind IN ('PRODUCT', 'SERVICE')");
             table.HasCheckConstraint("ck_catalog_item_price", "list_price >= 0");
             table.HasCheckConstraint("ck_catalog_item_sku_format", "sku IS NULL OR (sku = upper(sku) AND sku ~ '^SKU-[A-Z0-9]{8}$')");
-            table.HasCheckConstraint("ck_catalog_item_subtype", "(kind = 'PRODUCT' AND product_category_id IS NOT NULL AND inventory_tracking_mode IN ('QUANTITY', 'SERIALIZED_UNIT') AND service_description IS NULL AND requires_bad_sector_count = FALSE) OR (kind = 'SERVICE' AND product_category_id IS NULL AND inventory_tracking_mode IS NULL AND service_description IS NOT NULL)");
+            table.HasCheckConstraint("ck_catalog_item_subtype", "(kind = 'PRODUCT' AND product_category_id IS NOT NULL AND inventory_tracking_mode IS NOT NULL AND inventory_tracking_mode IN ('QUANTITY', 'SERIALIZED_UNIT') AND service_description IS NULL AND requires_bad_sector_count = FALSE) OR (kind = 'SERVICE' AND product_category_id IS NULL AND inventory_tracking_mode IS NULL AND service_description IS NOT NULL)");
         });
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.Id, x.CompanyId }).HasName("ak_catalog_item_id_company");
@@ -72,7 +72,7 @@ public sealed class CatalogItemRecordConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.ListPrice).HasColumnName("list_price").HasPrecision(19, 2).IsRequired();
         builder.Property(x => x.ProductCategoryId).HasColumnName("product_category_id");
         builder.Property(x => x.InventoryTrackingMode).HasColumnName("inventory_tracking_mode").HasMaxLength(24);
-        builder.Property(x => x.IsQuantityTrackedProduct).HasColumnName("is_quantity_tracked_product").HasComputedColumnSql("(kind = 'PRODUCT' AND inventory_tracking_mode = 'QUANTITY')", stored: true).IsRequired();
+        builder.Property(x => x.IsQuantityTrackedProduct).HasColumnName("is_quantity_tracked_product").HasDefaultValue(false).ValueGeneratedOnAdd().IsRequired();
         builder.Property(x => x.ServiceDescription).HasColumnName("service_description").HasColumnType("text");
         builder.Property(x => x.RequiresBadSectorCount).HasColumnName("requires_bad_sector_count").HasDefaultValue(false).IsRequired();
         builder.Property(x => x.IsActive).HasColumnName("is_active").HasDefaultValue(true).IsRequired();
