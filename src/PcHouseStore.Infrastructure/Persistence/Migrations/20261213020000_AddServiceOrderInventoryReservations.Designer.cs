@@ -1659,9 +1659,6 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasAlternateKey("Id", "CompanyId")
                         .HasName("ak_service_order_id_company");
 
-                    b.HasAlternateKey("Id", "ShopId", "CompanyId")
-                        .HasName("ak_service_order_id_shop_company");
-
                     b.HasIndex("CompanyId");
 
                     b.HasIndex("CreatedByEmployeeId", "CompanyId");
@@ -2786,7 +2783,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CreatedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderRecord", null).WithMany()
-                        .HasForeignKey("ServiceOrderId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId")
+                        .HasForeignKey("ServiceOrderId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany()
                         .HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
