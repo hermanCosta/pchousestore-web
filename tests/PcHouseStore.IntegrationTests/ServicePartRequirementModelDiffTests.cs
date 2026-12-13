@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using PcHouseStore.Infrastructure.Persistence;
+using Xunit.Abstractions;
 
 namespace PcHouseStore.IntegrationTests;
 
