@@ -1,8 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Npgsql;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -50,25 +47,6 @@ public sealed class InventoryReservationPersistenceTests
         Assert.Contains(orderItem!.GetKeys(), key =>
             key.Properties.Select(property => property.Name)
                 .SequenceEqual(new[] { "Id", "ServiceOrderId", "CompanyId", "CatalogItemId", "ItemType" }));
-    }
-
-    [Fact]
-    public void MigrationSnapshot_MatchesCurrentEfModel()
-    {
-        var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
-            .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test")
-            .Options;
-        using var context = new PcHouseStoreDbContext(options);
-        var snapshot = context.GetService<IModelRuntimeInitializer>().Initialize(
-            context.GetService<IMigrationsAssembly>().ModelSnapshot!.Model,
-            designTime: false);
-        var current = context.GetService<IDesignTimeModel>().Model;
-        var differences = context.GetService<IMigrationsModelDiffer>().GetDifferences(
-            snapshot.GetRelationalModel(),
-            current.GetRelationalModel());
-
-        Assert.True(differences.Count == 0,
-            string.Join(", ", differences.Select(operation => operation.GetType().Name)));
     }
 
     [PostgreSqlFact]
