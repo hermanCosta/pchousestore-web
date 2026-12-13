@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IServiceOrderMarkNotFixedRepository, ServiceOrderMarkNotFixedRepository>();
         services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
         services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
+        services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();
         services.AddScoped<IServicePartRequirementRepository, ServicePartRequirementRepository>();
         return services;
     }
