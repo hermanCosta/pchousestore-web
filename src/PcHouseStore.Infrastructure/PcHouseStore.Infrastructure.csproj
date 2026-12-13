@@ -4,6 +4,7 @@
     <Compile Include="DependencyInjection.cs" />
     <Compile Include="Persistence/Configurations/AuthenticationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/CatalogueConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/InventoryConfigurations.cs" />
     <Compile Include="Persistence/Configurations/DeviceConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderItemConfigurations.cs" />
@@ -17,6 +18,8 @@
     <Compile Include="Persistence/Configurations/ServiceDepositConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderTransferRecordConfiguration.cs" />
     <Compile Include="Persistence/Entities/AuthenticationEntities.cs" />
+    <Compile Include="Persistence/Migrations/20261213010000_AddQuantityTrackedShopInventory.cs" />
+    <Compile Include="Persistence/Migrations/20261213010000_AddQuantityTrackedShopInventory.Designer.cs" />
     <Compile Include="Persistence/Entities/DeviceEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderItemEntities.cs" />
