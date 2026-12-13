@@ -59,6 +59,7 @@ public sealed class CatalogItemRecordConfiguration : IEntityTypeConfiguration<Ca
             table.HasCheckConstraint("ck_catalog_item_kind", "kind IN ('PRODUCT', 'SERVICE')");
             table.HasCheckConstraint("ck_catalog_item_price", "list_price >= 0");
             table.HasCheckConstraint("ck_catalog_item_sku_format", "sku IS NULL OR (sku = upper(sku) AND sku ~ '^SKU-[A-Z0-9]{8}$')");
+            table.HasCheckConstraint("ck_catalog_item_quantity_stock_eligibility", "is_quantity_tracked_product = (kind = 'PRODUCT' AND inventory_tracking_mode = 'QUANTITY')");
             table.HasCheckConstraint("ck_catalog_item_subtype", "(kind = 'PRODUCT' AND product_category_id IS NOT NULL AND inventory_tracking_mode IS NOT NULL AND inventory_tracking_mode IN ('QUANTITY', 'SERIALIZED_UNIT') AND service_description IS NULL AND requires_bad_sector_count = FALSE) OR (kind = 'SERVICE' AND product_category_id IS NULL AND inventory_tracking_mode IS NULL AND service_description IS NOT NULL)");
         });
         builder.HasKey(x => x.Id);
