@@ -100,7 +100,9 @@ describe("Parts to Buy workspace", () => {
     cleanup();
   });
 
-  it("keeps calculated service order demand separate from manual entries", async () => {
+  it(
+    "keeps calculated service order demand separate from manual entries",
+    async () => {
     render(<PartsToBuy />);
 
     expect(
@@ -119,14 +121,20 @@ describe("Parts to Buy workspace", () => {
       screen.getByRole("link", { name: "https://parts.example/usb-c" }),
     ).toHaveAttribute("target", "_blank");
     expect(getPartsMock).toHaveBeenCalledWith("", expect.any(AbortSignal));
-  });
+    },
+  );
 
-  it("creates a free-text manual entry only after employee verification", async () => {
+  it(
+    "creates a free-text manual entry only after employee verification",
+    async () => {
     const user = userEvent.setup();
     render(<PartsToBuy />);
 
     await user.click(screen.getByRole("button", { name: "Add manual entry" }));
-    await user.selectOptions(screen.getByLabelText("Entry type"), "description");
+    await user.selectOptions(
+      screen.getByLabelText("Entry type"),
+      "description",
+    );
     await user.type(screen.getByLabelText("Part description"), "USB hub");
     await user.clear(screen.getByLabelText("Quantity"));
     await user.type(screen.getByLabelText("Quantity"), "2");
@@ -135,7 +143,9 @@ describe("Parts to Buy workspace", () => {
       "https://parts.example/usb-hub",
     );
     await user.click(
-      screen.getByRole("button", { name: "Continue with employee verification" }),
+      screen.getByRole("button", {
+        name: "Continue with employee verification",
+      }),
     );
 
     await user.type(
@@ -146,7 +156,9 @@ describe("Parts to Buy workspace", () => {
       screen.getByLabelText("Employee password"),
       "correct-horse",
     );
-    await user.click(screen.getByRole("button", { name: "Confirm change" }));
+    await user.click(
+      screen.getByRole("button", { name: "Confirm change" }),
+    );
 
     await waitFor(() =>
       expect(createMock).toHaveBeenCalledWith(
@@ -163,9 +175,12 @@ describe("Parts to Buy workspace", () => {
       "Manual Parts to Buy entry created.",
     );
     expect(getPartsMock).toHaveBeenCalledTimes(2);
-  });
+    },
+  );
 
-  it("requires an employee challenge before permanently removing a manual entry", async () => {
+  it(
+    "requires an employee challenge before permanently removing a manual entry",
+    async () => {
     const user = userEvent.setup();
     render(<PartsToBuy />);
 
@@ -194,5 +209,6 @@ describe("Parts to Buy workspace", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Manual entry permanently removed.",
     );
-  });
+    },
+  );
 });

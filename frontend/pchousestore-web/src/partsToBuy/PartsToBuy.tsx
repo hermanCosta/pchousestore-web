@@ -58,7 +58,8 @@ export default function PartsToBuy() {
   const [referenceUrls, setReferenceUrls] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [pendingAction, setPendingAction] =
+    useState<PendingAction | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -205,7 +206,8 @@ export default function PartsToBuy() {
   function requestRemove(entry: ManualPartsToBuyEntry) {
     setDialogError(null);
     setNotice(
-      "Permanent removal of this manual entry was requested. The entry cannot be restored.",
+      "Permanent removal of this manual entry was requested. " +
+        "The entry cannot be restored.",
     );
     setPendingAction({ kind: "remove", entryId: entry.id });
   }
@@ -313,12 +315,13 @@ export default function PartsToBuy() {
         ) : (
           <div className="parts-to-buy-demand-list">
             {response.serviceOrderDemand.map((group) => (
-              <article className="parts-to-buy-demand-card" key={group.productId}>
+              <article
+                className="parts-to-buy-demand-card"
+                key={group.productId}
+              >
                 <div className="parts-to-buy-demand-header">
                   <h3>{group.productName}</h3>
-                  <strong>
-                    {group.quantityToBuy} unit(s) to buy
-                  </strong>
+                  <strong>{group.quantityToBuy} unit(s) to buy</strong>
                 </div>
                 <dl className="parts-to-buy-metrics">
                   <div>
@@ -537,7 +540,9 @@ export default function PartsToBuy() {
                     required
                     maxLength={500}
                     value={description}
-                    onChange={(event) => setDescription(event.currentTarget.value)}
+                    onChange={(event) =>
+                      setDescription(event.currentTarget.value)
+                    }
                     placeholder="e.g. USB-C adapter"
                   />
                 </label>
