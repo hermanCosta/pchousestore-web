@@ -31,6 +31,8 @@ public sealed class ServicePartRequirementRecordConfiguration : IEntityTypeConfi
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(x => x.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamp with time zone");
         builder.HasIndex(x => x.ServiceOrderItemId).IsUnique().HasDatabaseName("uq_service_part_requirement_order_item");
+        builder.HasIndex(x => new { x.CreatedByEmployeeId, x.CompanyId }).HasDatabaseName("ix_service_part_requirement_employee_company");
+        builder.HasIndex(x => new { x.ServiceOrderItemId, x.ServiceOrderId, x.CompanyId, x.ProductCatalogItemId, x.SourceItemType }).HasDatabaseName("ix_service_part_requirement_source_item");
         builder.HasIndex(x => new { x.ShopId, x.CompanyId, x.Status, x.CreatedAt, x.Id }).IsDescending(false, false, false, true, true).HasDatabaseName("ix_service_part_requirement_shop_status_time");
         builder.HasIndex(x => new { x.ProductCatalogItemId, x.ShopId, x.CompanyId, x.Status }).HasDatabaseName("ix_service_part_requirement_product_shop_status");
         builder.HasIndex(x => new { x.ServiceOrderId, x.CompanyId, x.ShopId }).HasDatabaseName("ix_service_part_requirement_order_scope");

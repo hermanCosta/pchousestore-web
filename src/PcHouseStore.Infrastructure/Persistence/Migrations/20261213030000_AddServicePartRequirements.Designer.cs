@@ -1482,6 +1482,8 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "ServiceOrderId", "ShopId", "CompanyId").HasName("ak_service_part_requirement_order_shop_scope");
                     b.HasIndex("ServiceOrderItemId").IsUnique().HasDatabaseName("uq_service_part_requirement_order_item");
+                    b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_service_part_requirement_employee_company");
+                    b.HasIndex("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasDatabaseName("ix_service_part_requirement_source_item");
                     b.HasIndex("ServiceOrderId", "CompanyId", "ShopId").HasDatabaseName("ix_service_part_requirement_order_scope");
                     b.HasIndex("ProductCatalogItemId", "ShopId", "CompanyId", "Status").HasDatabaseName("ix_service_part_requirement_product_shop_status");
                     b.HasIndex("ShopId", "CompanyId", "Status", "CreatedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_service_part_requirement_shop_status_time");
