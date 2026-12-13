@@ -48,43 +48,49 @@ public sealed class PartsToBuyRepositoryTests
             await context.SaveChangesAsync();
 
             var createdAt = DateTime.UtcNow;
-            context.ManualPartsToBuyEntries.AddRange(
-                new ManualPartsToBuyEntryRecord
-                {
-                    CompanyId = seed.CompanyId,
-                    ShopId = seed.ShopId,
-                    ProductCatalogItemId = seed.ProductCatalogItemId,
-                    Quantity = 2,
-                    ReferenceUrls = [],
-                    CreatedByEmployeeId = seed.EmployeeId,
-                    CreatedAt = createdAt.AddMinutes(-2),
-                    UpdatedByEmployeeId = seed.EmployeeId,
-                    UpdatedAt = createdAt.AddMinutes(-2)
-                },
-                new ManualPartsToBuyEntryRecord
-                {
-                    CompanyId = seed.CompanyId,
-                    ShopId = seed.ShopId,
-                    Description = "USB-C adapter",
-                    Quantity = 1,
-                    ReferenceUrls = ["https://parts.example/usb-c-adapter"],
-                    CreatedByEmployeeId = seed.EmployeeId,
-                    CreatedAt = createdAt.AddMinutes(-1),
-                    UpdatedByEmployeeId = seed.EmployeeId,
-                    UpdatedAt = createdAt.AddMinutes(-1)
-                },
-                new ManualPartsToBuyEntryRecord
-                {
-                    CompanyId = seed.CompanyId,
-                    ShopId = seed.ShopId,
-                    Description = "USB-C adapter",
-                    Quantity = 3,
-                    ReferenceUrls = [],
-                    CreatedByEmployeeId = seed.EmployeeId,
-                    CreatedAt = createdAt,
-                    UpdatedByEmployeeId = seed.EmployeeId,
-                    UpdatedAt = createdAt
-                });
+            var productEntryRecord = new ManualPartsToBuyEntryRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                ProductCatalogItemId = seed.ProductCatalogItemId,
+                Quantity = 2,
+                CreatedByEmployeeId = seed.EmployeeId,
+                CreatedAt = createdAt.AddMinutes(-2),
+                UpdatedByEmployeeId = seed.EmployeeId,
+                UpdatedAt = createdAt.AddMinutes(-2)
+            };
+            var textEntryRecord = new ManualPartsToBuyEntryRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                Description = "USB-C adapter",
+                Quantity = 1,
+                CreatedByEmployeeId = seed.EmployeeId,
+                CreatedAt = createdAt.AddMinutes(-1),
+                UpdatedByEmployeeId = seed.EmployeeId,
+                UpdatedAt = createdAt.AddMinutes(-1)
+            };
+            var duplicateTextEntryRecord = new ManualPartsToBuyEntryRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                Description = "USB-C adapter",
+                Quantity = 3,
+                CreatedByEmployeeId = seed.EmployeeId,
+                CreatedAt = createdAt,
+                UpdatedByEmployeeId = seed.EmployeeId,
+                UpdatedAt = createdAt
+            };
+            context.ManualPartsToBuyEntries.AddRange(productEntryRecord, textEntryRecord, duplicateTextEntryRecord);
+            await context.SaveChangesAsync();
+            context.ManualPartsToBuyReferences.Add(new ManualPartsToBuyReferenceRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                ManualPartToBuyId = textEntryRecord.Id,
+                Url = "https://parts.example/usb-c-adapter",
+                SortOrder = 0
+            });
             await context.SaveChangesAsync();
 
             var repository = new PartsToBuyRepository(context);
@@ -281,12 +287,27 @@ public sealed class PartsToBuyRepositoryTests
             ListPrice = 10m,
             ProductCategoryId = category.Id,
             InventoryTrackingMode = "QUANTITY",
-            ReferenceUrls = ["https://parts.example/memory", "https://parts.example/memory-alt"],
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now
         };
         context.CatalogItems.Add(product);
+        await context.SaveChangesAsync();
+        context.ProductExternalReferences.AddRange(
+            new ProductExternalReferenceRecord
+            {
+                CompanyId = company.Id,
+                ProductCatalogItemId = product.Id,
+                Url = "https://parts.example/memory",
+                SortOrder = 0
+            },
+            new ProductExternalReferenceRecord
+            {
+                CompanyId = company.Id,
+                ProductCatalogItemId = product.Id,
+                Url = "https://parts.example/memory-alt",
+                SortOrder = 1
+            });
         await context.SaveChangesAsync();
 
         var order = new ServiceOrderRecord
