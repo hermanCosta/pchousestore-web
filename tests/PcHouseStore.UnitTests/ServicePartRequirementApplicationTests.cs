@@ -28,6 +28,35 @@ public sealed class ServicePartRequirementApplicationTests
     }
 
     [Fact]
+    public async Task Update_UsesExplicitCommandAndPreservesNewRequirementValues()
+    {
+        var validator = new CapturingValidator();
+        var repository = new CapturingRepository();
+        var handler = new ServicePartRequirementCommandHandler(validator, repository, new TestShopSession(71, 82));
+        var command = new UpdateServicePartRequirementCommand(
+            123, 789, 5, false, new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+
+        await handler.UpdateAsync(command);
+
+        Assert.Equal(789, repository.UpdateCommand!.RequirementId);
+        Assert.Equal(5, repository.UpdateCommand.RequiredQuantity);
+        Assert.False(repository.UpdateCommand.BlocksWork);
+    }
+
+    [Fact]
+    public async Task Cancel_UsesExplicitCommand()
+    {
+        var validator = new CapturingValidator();
+        var repository = new CapturingRepository();
+        var handler = new ServicePartRequirementCommandHandler(validator, repository, new TestShopSession(71, 82));
+
+        await handler.CancelAsync(new CancelServicePartRequirementCommand(
+            123, 789, new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()));
+
+        Assert.Equal(789, repository.CancelCommand!.RequirementId);
+    }
+
+    [Fact]
     public async Task Reserve_RequiresSeparateExplicitCommandAndPreservesRequestedQuantity()
     {
         var validator = new CapturingValidator();
@@ -100,6 +129,8 @@ public sealed class ServicePartRequirementApplicationTests
     private sealed class CapturingRepository : IServicePartRequirementRepository
     {
         public CreateServicePartRequirementCommand? CreateCommand { get; private set; }
+        public UpdateServicePartRequirementCommand? UpdateCommand { get; private set; }
+        public CancelServicePartRequirementCommand? CancelCommand { get; private set; }
         public ReserveServicePartCommand? ReserveCommand { get; private set; }
         public ReleaseServicePartReservationCommand? ReleaseCommand { get; private set; }
         public ValidatedEmployee? Actor { get; private set; }
@@ -113,6 +144,27 @@ public sealed class ServicePartRequirementApplicationTests
             Actor = actor;
             return Task.FromResult(new ServicePartRequirementResult("10", "OPEN",
                 command.RequiredQuantity, 0, command.RequiredQuantity));
+        }
+
+        public Task<ServicePartRequirementResult> UpdateAsync(
+            UpdateServicePartRequirementCommand command,
+            ValidatedEmployee actor,
+            CancellationToken cancellationToken = default)
+        {
+            UpdateCommand = command;
+            Actor = actor;
+            return Task.FromResult(new ServicePartRequirementResult("10", "OPEN",
+                command.RequiredQuantity, 0, command.RequiredQuantity));
+        }
+
+        public Task<ServicePartRequirementResult> CancelAsync(
+            CancelServicePartRequirementCommand command,
+            ValidatedEmployee actor,
+            CancellationToken cancellationToken = default)
+        {
+            CancelCommand = command;
+            Actor = actor;
+            return Task.FromResult(new ServicePartRequirementResult("10", "CANCELLED", 3, 0, 3));
         }
 
         public Task<ServicePartRequirementResult> ReserveAsync(
