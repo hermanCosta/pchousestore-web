@@ -35,8 +35,8 @@ public sealed class InventoryReservationRecordConfiguration : IEntityTypeConfigu
             .HasDatabaseName("ix_inventory_reservation_employee_company");
 
         builder.HasOne<ServiceOrderRecord>().WithMany()
-            .HasForeignKey(x => new { x.ServiceOrderId, x.ShopId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
+            .HasForeignKey(x => new { x.ServiceOrderId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ShopRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopId, x.CompanyId })
