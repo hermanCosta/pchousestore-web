@@ -80,6 +80,134 @@ public sealed class ServicePartRequirementRepository(
                     requirement.RequiredQuantity, 0, requirement.RequiredQuantity);
             }, command.IdempotencyKey, actor, cancellationToken);
 
+    public Task<ServicePartRequirementResult> UpdateAsync(
+        UpdateServicePartRequirementCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_REQUIREMENT_UPDATE",
+            new { command.ServiceOrderId, command.RequirementId, command.RequiredQuantity, command.BlocksWork },
+            200,
+            async (order, companyId, shopId, now) =>
+            {
+                EnsureEditableStatus(order);
+                var requirement = await LoadRequirementForUpdateAsync(
+                    command.RequirementId, order.Id, companyId, shopId, cancellationToken);
+                if (requirement is null)
+                    throw new ServicePartRequirementException("part_requirement_not_found",
+                        "The part requirement was not found in the active Shop.", 404);
+                if (requirement.Status == "CANCELLED")
+                    throw new ServicePartRequirementException("part_requirement_cancelled",
+                        "A cancelled part requirement cannot be changed.", 409);
+
+                var sourceItem = await dbContext.ServiceOrderItems
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM service_order_item
+                        WHERE id = {requirement.ServiceOrderItemId}
+                          AND service_order_id = {order.Id}
+                          AND company_id = {companyId}
+                          AND catalog_item_id = {requirement.ProductCatalogItemId}
+                          AND item_type = 'PRODUCT'
+                          AND removed_at IS NULL
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (sourceItem is null)
+                    throw new ServicePartRequirementException("part_requirement_source_unavailable",
+                        "The Product ServiceOrderItem is no longer active.", 409);
+                if (command.RequiredQuantity > sourceItem.Quantity)
+                    throw new ServicePartRequirementException("required_quantity_exceeds_order_line",
+                        "Required quantity cannot exceed the Product ServiceOrderItem quantity.", 422);
+
+                var covered = await GetCoveredQuantityAsync(requirement, cancellationToken);
+                if (command.RequiredQuantity < covered)
+                    throw new ServicePartRequirementException("required_quantity_below_covered_quantity",
+                        "Release the excess reservation through the separate release action before reducing the requirement quantity.",
+                        409);
+                if (requirement.RequiredQuantity == command.RequiredQuantity &&
+                    requirement.BlocksWork == command.BlocksWork)
+                    return new ServicePartRequirementResult(
+                        requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
+                        requirement.RequiredQuantity, covered,
+                        Math.Max(requirement.RequiredQuantity - covered, 0));
+
+                requirement.RequiredQuantity = command.RequiredQuantity;
+                requirement.BlocksWork = command.BlocksWork;
+                requirement.Status = covered >= command.RequiredQuantity
+                    ? "RESERVED"
+                    : covered > 0 ? "PARTIALLY_RESERVED" : "OPEN";
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                var description = $"Part requirement {requirement.Id} updated to {command.RequiredQuantity} unit(s); blocks work: {command.BlocksWork}.";
+                await AppendAuditAsync(order, actor, "SERVICE_PART_REQUIREMENT_UPDATED", "PART_REQUIREMENT",
+                    description, new { requirementId = requirement.Id, requiredQuantity = command.RequiredQuantity,
+                        blocksWork = command.BlocksWork, coveredQuantity = covered },
+                    now, cancellationToken);
+
+                return new ServicePartRequirementResult(
+                    requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
+                    requirement.RequiredQuantity, covered,
+                    Math.Max(requirement.RequiredQuantity - covered, 0));
+            }, command.IdempotencyKey, actor, cancellationToken);
+
+    public Task<ServicePartRequirementResult> CancelAsync(
+        CancelServicePartRequirementCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_REQUIREMENT_CANCEL",
+            new { command.ServiceOrderId, command.RequirementId },
+            200,
+            async (order, companyId, shopId, now) =>
+            {
+                EnsureEditableStatus(order);
+                var requirement = await LoadRequirementForUpdateAsync(
+                    command.RequirementId, order.Id, companyId, shopId, cancellationToken);
+                if (requirement is null)
+                    throw new ServicePartRequirementException("part_requirement_not_found",
+                        "The part requirement was not found in the active Shop.", 404);
+                if (requirement.Status == "CANCELLED")
+                    throw new ServicePartRequirementException("part_requirement_cancelled",
+                        "The part requirement has already been cancelled.", 409);
+
+                var lines = await dbContext.InventoryReservationLines
+                    .Where(line => line.ServiceOrderItemId == requirement.ServiceOrderItemId &&
+                                   line.ServiceOrderId == order.Id &&
+                                   line.CompanyId == companyId &&
+                                   line.ShopId == shopId)
+                    .OrderBy(line => line.Id)
+                    .ToListAsync(cancellationToken);
+                var released = 0;
+                foreach (var line in lines)
+                {
+                    var active = line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased;
+                    if (active <= 0) continue;
+                    line.QuantityReleased = checked(line.QuantityReleased + active);
+                    released = checked(released + active);
+                }
+
+                // Release stock first so the database cancellation trigger sees no active reservation.
+                if (released > 0)
+                    await dbContext.SaveChangesAsync(cancellationToken);
+
+                var covered = lines.Sum(line => line.QuantityReserved - line.QuantityReleased);
+                requirement.Status = "CANCELLED";
+                requirement.CancelledAt = now;
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                var description = released == 0
+                    ? $"Part requirement {requirement.Id} cancelled."
+                    : $"Part requirement {requirement.Id} cancelled; {released} active reserved unit(s) released.";
+                await AppendAuditAsync(order, actor, "SERVICE_PART_REQUIREMENT_CANCELLED", "PART_REQUIREMENT",
+                    description, new { requirementId = requirement.Id, releasedQuantity = released,
+                        coveredConsumedQuantity = covered },
+                    now, cancellationToken);
+
+                return new ServicePartRequirementResult(
+                    requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
+                    requirement.RequiredQuantity, covered,
+                    Math.Max(requirement.RequiredQuantity - covered, 0),
+                    ReleasedQuantity: released);
+            }, command.IdempotencyKey, actor, cancellationToken);
+
     public Task<ServicePartRequirementResult> ReserveAsync(
         ReserveServicePartCommand command,
         ValidatedEmployee actor,
