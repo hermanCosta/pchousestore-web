@@ -1508,7 +1508,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAt").IsRequired().HasColumnType("timestamp with time zone").HasColumnName("created_at");
                     b.Property<long>("CreatedByEmployeeId").HasColumnType("bigint").HasColumnName("created_by_employee_id");
                     b.Property<string>("Description").HasColumnType("text").HasColumnName("description");
-                    b.Property<long?>( "ProductCatalogItemId").HasColumnType("bigint").HasColumnName("product_catalog_item_id");
+                    b.Property<long?>("ProductCatalogItemId").HasColumnType("bigint").HasColumnName("product_catalog_item_id");
                     b.Property<int>("Quantity").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(1).HasColumnName("quantity");
                     b.Property<string[]>("ReferenceUrls").IsRequired().ValueGeneratedOnAdd().HasColumnType("text[]").HasDefaultValueSql("ARRAY[]::text[]").HasColumnName("reference_urls");
                     b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
