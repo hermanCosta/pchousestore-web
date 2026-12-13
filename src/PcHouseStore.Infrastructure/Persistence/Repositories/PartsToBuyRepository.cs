@@ -114,33 +114,79 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
             select new
             {
                 Entry = entry,
-                ProductName = product == null ? null : product.Name,
-                ProductReferenceUrls = product == null ? null : product.ReferenceUrls
+                ProductName = product == null ? null : product.Name
             };
 
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var pattern = $"%{EscapeLikePattern(query.Search.Trim())}%";
             manualQuery = manualQuery.Where(row =>
-                (row.ProductName != null && EF.Functions.ILike(row.ProductName, pattern, "\\")) ||
-                (row.Entry.Description != null && EF.Functions.ILike(row.Entry.Description, pattern, "\\")));
+                (row.ProductName != null && EF.Functions.ILike(row.ProductName, pattern, "\\\\")) ||
+                (row.Entry.Description != null && EF.Functions.ILike(row.Entry.Description, pattern, "\\\\")));
         }
 
-        var manualEntries = await manualQuery
+        var manualRows = await manualQuery
             .OrderByDescending(row => row.Entry.CreatedAt)
             .ThenByDescending(row => row.Entry.Id)
-            .Select(row => new ManualPartsToBuyEntryDto(
-                row.Entry.Id.ToString(CultureInfo.InvariantCulture),
-                row.Entry.ProductCatalogItemId == null ? null : row.Entry.ProductCatalogItemId.Value.ToString(CultureInfo.InvariantCulture),
+            .Select(row => new
+            {
+                EntryId = row.Entry.Id,
+                ProductCatalogItemId = row.Entry.ProductCatalogItemId,
                 row.ProductName,
                 row.Entry.Description,
                 row.Entry.Quantity,
-                row.Entry.ProductCatalogItemId == null
-                    ? row.Entry.ReferenceUrls
-                    : row.ProductReferenceUrls ?? Array.Empty<string>(),
                 row.Entry.CreatedAt,
-                row.Entry.UpdatedAt))
+                row.Entry.UpdatedAt
+            })
             .ToListAsync(cancellationToken);
+
+        var productIds = manualRows
+            .Where(row => row.ProductCatalogItemId.HasValue)
+            .Select(row => row.ProductCatalogItemId!.Value)
+            .Distinct()
+            .ToArray();
+        var productReferences = productIds.Length == 0
+            ? []
+            : await dbContext.ProductExternalReferences.AsNoTracking()
+                .Where(reference => reference.CompanyId == companyId && productIds.Contains(reference.ProductCatalogItemId))
+                .OrderBy(reference => reference.SortOrder)
+                .ThenBy(reference => reference.Id)
+                .Select(reference => new { reference.ProductCatalogItemId, reference.Url })
+                .ToListAsync(cancellationToken);
+        var manualEntryIds = manualRows.Select(row => row.EntryId).ToArray();
+        var manualReferences = manualEntryIds.Length == 0
+            ? []
+            : await dbContext.ManualPartsToBuyReferences.AsNoTracking()
+                .Where(reference => reference.CompanyId == companyId &&
+                                    reference.ShopId == shopId &&
+                                    manualEntryIds.Contains(reference.ManualPartToBuyId))
+                .OrderBy(reference => reference.SortOrder)
+                .ThenBy(reference => reference.Id)
+                .Select(reference => new { reference.ManualPartToBuyId, reference.Url })
+                .ToListAsync(cancellationToken);
+
+        var productUrlsById = productReferences
+            .GroupBy(reference => reference.ProductCatalogItemId)
+            .ToDictionary(group => group.Key, group => group.Select(reference => reference.Url).ToArray());
+        var manualUrlsById = manualReferences
+            .GroupBy(reference => reference.ManualPartToBuyId)
+            .ToDictionary(group => group.Key, group => group.Select(reference => reference.Url).ToArray());
+
+        var manualEntries = manualRows.Select(row =>
+        {
+            IReadOnlyList<string> urls = row.ProductCatalogItemId is long productId
+                ? productUrlsById.GetValueOrDefault(productId) ?? []
+                : manualUrlsById.GetValueOrDefault(row.EntryId) ?? [];
+            return new ManualPartsToBuyEntryDto(
+                row.EntryId.ToString(CultureInfo.InvariantCulture),
+                row.ProductCatalogItemId?.ToString(CultureInfo.InvariantCulture),
+                row.ProductName,
+                row.Description,
+                row.Quantity,
+                urls,
+                row.CreatedAt,
+                row.UpdatedAt);
+        }).ToArray();
 
         return new PartsToBuyResponseDto(groups, manualEntries);
     }
