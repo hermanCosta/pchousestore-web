@@ -1,0 +1,311 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.ServiceOrders.Parts;
+using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Entities;
+using PcHouseStore.Infrastructure.Persistence.Repositories;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class ServicePartRequirementCommandPersistenceTests
+{
+    [PostgreSqlFact]
+    public async Task RequirementCreationDoesNotReserveStock_ExplicitReserveAndReleaseAreAtomicAndIdempotent()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_part_requirement_command_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var history = new TestHistoryRepository(context);
+            var repository = new ServicePartRequirementRepository(
+                context, history, new TestShopSession(seed.CompanyId, seed.ShopId), TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Test Employee", "EMPLOYEE");
+
+            var createKey = Guid.NewGuid();
+            var created = await repository.CreateAsync(
+                new CreateServicePartRequirementCommand(
+                    seed.ServiceOrderId, seed.ServiceOrderItemId, 4, true, null, createKey),
+                actor);
+
+            Assert.Equal("OPEN", created.Status);
+            Assert.Equal(0, created.CoveredQuantity);
+            Assert.Equal(4, created.UncoveredQuantity);
+            Assert.Empty(await context.InventoryReservations.ToListAsync());
+            Assert.Empty(await context.InventoryReservationLines.ToListAsync());
+            Assert.Equal(0, await ScalarIntAsync(context,
+                $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
+
+            var reserveCommand = new ReserveServicePartCommand(
+                seed.ServiceOrderId, long.Parse(created.RequirementId), 3, null, Guid.NewGuid());
+            var reserved = await repository.ReserveAsync(reserveCommand, actor);
+
+            Assert.Equal("PARTIALLY_RESERVED", reserved.Status);
+            Assert.Equal(3, reserved.ReservedQuantity);
+            Assert.Equal(3, reserved.CoveredQuantity);
+            Assert.Equal(1, reserved.UncoveredQuantity);
+            Assert.Equal(3, await ScalarIntAsync(context,
+                $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
+
+            var replayed = await repository.ReserveAsync(reserveCommand, actor);
+            Assert.Equal(reserved, replayed);
+            Assert.Equal(1, await context.InventoryReservations.CountAsync());
+            Assert.Equal(1, await context.InventoryReservationLines.CountAsync());
+
+            var released = await repository.ReleaseAsync(
+                new ReleaseServicePartReservationCommand(
+                    seed.ServiceOrderId, long.Parse(created.RequirementId), 1, null, Guid.NewGuid()),
+                actor);
+
+            Assert.Equal("PARTIALLY_RESERVED", released.Status);
+            Assert.Equal(2, released.CoveredQuantity);
+            Assert.Equal(2, await ScalarIntAsync(context,
+                $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
+            Assert.Equal(5, await ScalarIntAsync(context,
+                $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
+            Assert.Equal(3, await context.ServiceOrderEvents.CountAsync());
+            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
+    {
+        var now = DateTime.UtcNow;
+        var company = new CompanyRecord
+        {
+            Name = "Part Requirement Test",
+            Address = "Test",
+            ContactOne = "Test",
+            IsActive = true
+        };
+        context.Companies.Add(company);
+        await context.SaveChangesAsync();
+
+        var shop = new ShopRecord
+        {
+            CompanyId = company.Id,
+            Code = "PARTS",
+            Name = "Parts Test Shop",
+            IsActive = true
+        };
+        var person = new PersonRecord
+        {
+            CompanyId = company.Id,
+            FirstName = "Test",
+            LastName = "Customer",
+            ContactNo = "+353000000001"
+        };
+        var employee = new EmployeeRecord
+        {
+            CompanyId = company.Id,
+            EmployeeCode = "parts-employee",
+            PasswordHash = "unused",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.AddRange(shop, person, employee);
+        await context.SaveChangesAsync();
+
+        var customer = new CustomerRecord
+        {
+            CompanyId = company.Id,
+            PersonId = person.Id,
+            PhoneE164 = "+353000000001",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var device = new DeviceRecord
+        {
+            CompanyId = company.Id,
+            Brand = "Test",
+            Model = "Laptop",
+            SerialNumber = "PART-DEVICE",
+            IsActive = true
+        };
+        var category = new ProductCategoryRecord
+        {
+            CompanyId = company.Id,
+            Name = "Hardware",
+            Code = "HARDWARE",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.AddRange(customer, device, category);
+        await context.SaveChangesAsync();
+
+        var product = new CatalogItemRecord
+        {
+            CompanyId = company.Id,
+            Kind = "PRODUCT",
+            Name = "Memory",
+            ListPrice = 10m,
+            ProductCategoryId = category.Id,
+            InventoryTrackingMode = "QUANTITY",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.CatalogItems.Add(product);
+        await context.SaveChangesAsync();
+
+        var order = new ServiceOrderRecord
+        {
+            CompanyId = company.Id,
+            OriginShopId = shop.Id,
+            ShopId = shop.Id,
+            DisplayNumber = 1,
+            CustomerId = customer.Id,
+            DeviceId = device.Id,
+            CreatedAt = now,
+            CreatedByEmployeeId = employee.Id,
+            Status = "CREATED",
+            CurrencyCode = "EUR",
+            Subtotal = 80m,
+            TaxTotal = 0m,
+            Total = 80m,
+            BalanceDue = 80m
+        };
+        context.ServiceOrders.Add(order);
+        await context.SaveChangesAsync();
+
+        var orderItem = new ServiceOrderItemRecord
+        {
+            CompanyId = company.Id,
+            ServiceOrderId = order.Id,
+            CatalogItemId = product.Id,
+            ItemType = "PRODUCT",
+            NameSnapshot = "Memory",
+            Quantity = 8,
+            UnitPrice = 10m,
+            Discount = 0m,
+            TaxableAmount = 80m,
+            TaxAmount = 0m,
+            LineTotal = 80m
+        };
+        context.ServiceOrderItems.Add(orderItem);
+        await context.SaveChangesAsync();
+
+        var inventory = new ShopInventoryRecord
+        {
+            CompanyId = company.Id,
+            ShopId = shop.Id,
+            ProductCatalogItemId = product.Id,
+            IsQuantityTrackedProduct = true,
+            QuantityOnHand = 0,
+            QuantityReserved = 0
+        };
+        context.ShopInventories.Add(inventory);
+        await context.SaveChangesAsync();
+
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            inventory.QuantityOnHand = 5;
+            context.InventoryMovements.Add(new InventoryMovementRecord
+            {
+                CompanyId = company.Id,
+                ShopId = shop.Id,
+                ProductCatalogItemId = product.Id,
+                ShopInventoryId = inventory.Id,
+                QuantityDelta = 5,
+                MovementKind = "RECEIPT",
+                EmployeeId = employee.Id,
+                OccurredAt = now,
+                Reason = "Initial test receipt"
+            });
+            await context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+
+        return new Seed(company.Id, shop.Id, employee.Id, order.Id, orderItem.Id, inventory.Id);
+    }
+
+    private static async Task<int> ScalarIntAsync(PcHouseStoreDbContext context, string sql)
+    {
+        await context.Database.OpenConnectionAsync();
+        try
+        {
+            await using var command = context.Database.GetDbConnection().CreateCommand();
+            command.CommandText = sql;
+            command.Transaction = context.Database.CurrentTransaction?.GetDbTransaction();
+            return Convert.ToInt32(await command.ExecuteScalarAsync());
+        }
+        finally
+        {
+            await context.Database.CloseConnectionAsync();
+        }
+    }
+
+    private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
+    {
+        public long CompanyId { get; } = companyId;
+        public long ShopId { get; } = shopId;
+    }
+
+    private sealed class TestHistoryRepository(PcHouseStoreDbContext context) : IServiceOrderHistoryRepository
+    {
+        public Task<ServiceOrderHistoryReadPage> GetPageAsync(
+            long serviceOrderId, long companyId, long activeShopId,
+            ServiceOrderHistoryFilter? filters = null, string? cursor = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> IsOrderInActiveShopAsync(
+            long serviceOrderId, long companyId, long shopId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public void StageAppend(ServiceOrderHistoryAppendData entry)
+        {
+            context.ServiceOrderHistory.Add(new ServiceOrderHistoryRecord
+            {
+                CompanyId = entry.CompanyId,
+                ServiceOrderId = entry.ServiceOrderId,
+                ShopId = entry.ShopId,
+                EmployeeId = entry.EmployeeId,
+                EmployeeNameSnapshot = entry.EmployeeNameSnapshot,
+                EntryType = entry.EntryType,
+                Description = entry.Description,
+                ServiceOrderEventId = entry.Source?.Id,
+                CreatedAt = entry.CreatedAtUtc
+            });
+        }
+    }
+
+    private sealed record Seed(
+        long CompanyId,
+        long ShopId,
+        long EmployeeId,
+        long ServiceOrderId,
+        long ServiceOrderItemId,
+        long ShopInventoryId);
+}
