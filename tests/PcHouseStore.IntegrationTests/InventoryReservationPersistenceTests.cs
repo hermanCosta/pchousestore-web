@@ -235,6 +235,113 @@ public sealed class InventoryReservationPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task PartRequirement_CanBeUpdatedButCannotUnderstateCommittedStockOrCancelActiveReservations()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_part_requirement_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connectionString).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+
+            var requirement = new ServicePartRequirementRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                ServiceOrderId = seed.ServiceOrderId,
+                ServiceOrderItemId = seed.ServiceOrderItemId,
+                ProductCatalogItemId = seed.ProductCatalogItemId,
+                SourceItemType = "PRODUCT",
+                RequiredQuantity = 4,
+                BlocksWork = true,
+                Status = "OPEN",
+                CreatedByEmployeeId = seed.EmployeeId,
+                CreatedAt = DateTime.UtcNow
+            };
+            context.ServicePartRequirements.Add(requirement);
+            await context.SaveChangesAsync();
+
+            requirement.RequiredQuantity = 6;
+            requirement.BlocksWork = false;
+            await context.SaveChangesAsync();
+
+            var reservation = new InventoryReservationRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                ServiceOrderId = seed.ServiceOrderId,
+                CreatedByEmployeeId = seed.EmployeeId,
+                CreatedAt = DateTime.UtcNow,
+                Status = "ACTIVE"
+            };
+            context.InventoryReservations.Add(reservation);
+            await context.SaveChangesAsync();
+            context.InventoryReservationLines.Add(new InventoryReservationLineRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                ServiceOrderId = seed.ServiceOrderId,
+                ReservationId = reservation.Id,
+                ServiceOrderItemId = seed.ServiceOrderItemId,
+                ProductCatalogItemId = seed.ProductCatalogItemId,
+                ShopInventoryId = seed.ShopInventoryId,
+                SourceItemType = "PRODUCT",
+                QuantityRequested = 5,
+                QuantityReserved = 5
+            });
+            await context.SaveChangesAsync();
+
+            requirement.RequiredQuantity = 4;
+            var lowerThanCommitted = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+            Assert.Equal("ck_service_part_requirement_reserved_quantity",
+                Assert.IsType<PostgresException>(lowerThanCommitted.InnerException).ConstraintName);
+            await using (var rollback = await context.Database.BeginTransactionAsync())
+            {
+                await rollback.RollbackAsync();
+            }
+
+            context.ChangeTracker.Clear();
+            requirement = await context.ServicePartRequirements.SingleAsync();
+            requirement.Status = "CANCELLED";
+            requirement.CancelledAt = DateTime.UtcNow;
+            var activeReservation = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+            Assert.Equal("ck_service_part_requirement_active_reservations",
+                Assert.IsType<PostgresException>(activeReservation.InnerException).ConstraintName);
+            context.ChangeTracker.Clear();
+
+            var reservationLine = await context.InventoryReservationLines.SingleAsync();
+            reservationLine.QuantityReleased = 5;
+            await context.SaveChangesAsync();
+            requirement = await context.ServicePartRequirements.SingleAsync();
+            requirement.Status = "CANCELLED";
+            requirement.CancelledAt = DateTime.UtcNow;
+            await context.SaveChangesAsync();
+
+            Assert.Equal("CANCELLED", await context.ServicePartRequirements
+                .Select(item => item.Status).SingleAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task ConcurrentReservationInserts_CannotOverReserveOneShopInventory()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
