@@ -202,7 +202,12 @@ public sealed class PartsToBuyRepositoryTests
                 new UpdateManualPartsToBuyEntryCommand(
                     long.Parse(productEntry.Id), null, "SSD enclosure", 4, ["https://parts.example/ssd"], null),
                 actor);
-            Assert.Equal(switchedToText, noOp);
+            Assert.Equal(switchedToText.Id, noOp.Id);
+            Assert.Equal(switchedToText.ProductCatalogItemId, noOp.ProductCatalogItemId);
+            Assert.Equal(switchedToText.Description, noOp.Description);
+            Assert.Equal(switchedToText.Quantity, noOp.Quantity);
+            Assert.Equal(switchedToText.ReferenceUrls, noOp.ReferenceUrls);
+            Assert.Equal(switchedToText.UpdatedAtUtc, noOp.UpdatedAtUtc);
             Assert.Equal(auditCountBeforeNoOp, await context.CatalogueAuditEvents.CountAsync());
 
             await repository.DeleteAsync(
