@@ -31,6 +31,7 @@ public sealed class ServicePartRequirementRepository(
         CancellationToken cancellationToken = default) =>
         ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_REQUIREMENT_CREATE",
             new { command.ServiceOrderId, command.ServiceOrderItemId, command.RequiredQuantity, command.BlocksWork },
+            201,
             async (order, companyId, shopId, now) =>
             {
                 EnsureEditableStatus(order);
@@ -85,6 +86,7 @@ public sealed class ServicePartRequirementRepository(
         CancellationToken cancellationToken = default) =>
         ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_RESERVE",
             new { command.ServiceOrderId, command.RequirementId, command.RequestedQuantity },
+            200,
             async (order, companyId, shopId, now) =>
             {
                 EnsureEditableStatus(order);
@@ -195,6 +197,7 @@ public sealed class ServicePartRequirementRepository(
         CancellationToken cancellationToken = default) =>
         ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_RESERVATION_RELEASE",
             new { command.ServiceOrderId, command.RequirementId, command.Quantity },
+            200,
             async (order, companyId, shopId, now) =>
             {
                 EnsureEditableStatus(order);
@@ -253,6 +256,7 @@ public sealed class ServicePartRequirementRepository(
         long serviceOrderId,
         string operationCode,
         object request,
+        int responseStatus,
         Func<ServiceOrderRecord, long, long, DateTime, Task<ServicePartRequirementResult>> operation,
         Guid idempotencyKey,
         ValidatedEmployee actor,
@@ -298,7 +302,7 @@ public sealed class ServicePartRequirementRepository(
             var result = await operation(order, companyId, shopId, now);
             var response = JsonSerializer.Serialize(result, JsonOptions);
             await CompleteIdempotencyAsync(shopId, serviceOrderId, operationCode,
-                idempotencyKey, response, 200, now, cancellationToken);
+                idempotencyKey, response, responseStatus, now, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return result;
         }
