@@ -182,11 +182,29 @@ public sealed class PartsToBuyRepositoryTests
             ShopId = shop.Id,
             ProductCatalogItemId = product.Id,
             IsQuantityTrackedProduct = true,
-            QuantityOnHand = 5,
+            QuantityOnHand = 0,
             QuantityReserved = 0
         };
         context.ShopInventories.Add(inventory);
         await context.SaveChangesAsync();
+        await using (var transaction = await context.Database.BeginTransactionAsync())
+        {
+            inventory.QuantityOnHand = 5;
+            context.InventoryMovements.Add(new InventoryMovementRecord
+            {
+                CompanyId = company.Id,
+                ShopId = shop.Id,
+                ProductCatalogItemId = product.Id,
+                ShopInventoryId = inventory.Id,
+                QuantityDelta = 5,
+                MovementKind = "RECEIPT",
+                EmployeeId = employee.Id,
+                OccurredAt = now,
+                Reason = "Initial Parts to Buy test receipt"
+            });
+            await context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
         return new Seed(company.Id, shop.Id, employee.Id, order.Id, orderItem.Id, product.Id);
     }
 
