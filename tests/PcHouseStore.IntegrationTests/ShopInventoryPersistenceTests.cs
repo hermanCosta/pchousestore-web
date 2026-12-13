@@ -184,7 +184,7 @@ public sealed class ShopInventoryPersistenceTests
                     (id, company_id, shop_id, product_catalog_item_id, shop_inventory_id,
                      quantity_delta, movement_kind, employee_id, occurred_at, reason)
                 VALUES (73, 1, 10, 50, 60, 0, 'RECEIPT', 30, now(), 'Invalid zero movement')
-                """, "ck_inventory_movement_quantity_delta");
+                """, "ck_inventory_movement_kind_delta");
         }
         finally
         {
