@@ -25,6 +25,7 @@
     <Compile Include="Persistence/Configurations/ServicePartRequirementConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ManualPartsToBuyEntryConfiguration.cs" />
     <Compile Include="Persistence/Migrations/20261213030000_AddServicePartRequirements.cs" />
+    <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.cs" />
     <Compile Include="Persistence/Migrations/20261213030000_AddServicePartRequirements.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261213010000_AddQuantityTrackedShopInventory.cs" />
     <Compile Include="Persistence/Migrations/20261213010000_AddQuantityTrackedShopInventory.Designer.cs" />
