@@ -147,7 +147,7 @@ public static partial class CatalogueEndpoints
     {
         if (!ValidQuery(request, context)) return InvalidQuery(context);
         if (!TryCompany(user, out var companyId)) return Problem(context, 401, "invalid_shop_token", "Shop authentication is required.");
-        var query = db.CatalogItems.AsNoTracking().Where(x => x.CompanyId == companyId && (request.IncludeInactive || x.IsActive));
+        var query = db.CatalogItems.AsNoTracking().Include(x => x.ExternalReferences).Where(x => x.CompanyId == companyId && (request.IncludeInactive || x.IsActive));
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var term = request.Search.Trim().ToLowerInvariant();
@@ -163,7 +163,7 @@ public static partial class CatalogueEndpoints
     private static async Task<IResult> GetCatalogItemAsync(long id, ClaimsPrincipal user, PcHouseStoreDbContext db, HttpContext context, CancellationToken ct)
     {
         if (!TryCompany(user, out var companyId)) return Problem(context, 401, "invalid_shop_token", "Shop authentication is required.");
-        var item = await db.CatalogItems.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id && x.CompanyId == companyId, ct);
+        var item = await db.CatalogItems.AsNoTracking().Include(x => x.ExternalReferences).SingleOrDefaultAsync(x => x.Id == id && x.CompanyId == companyId, ct);
         return item is null ? Problem(context, 404, "catalog_item_not_found", "The catalogue item was not found.") : Results.Ok(ToCatalogItemDto(item));
     }
 
@@ -189,7 +189,6 @@ public static partial class CatalogueEndpoints
             Kind = kind!,
             Name = request.Name.Trim(),
             Sku = sku,
-            ReferenceUrls = kind == "PRODUCT" ? NormalizeReferenceUrls(request.ReferenceUrls) : [],
             ListPrice = request.ListPrice,
             ProductCategoryId = categoryId,
             InventoryTrackingMode = kind == "PRODUCT" ? NormalizeTrackingMode(request.InventoryTrackingMode) : null,
@@ -208,6 +207,15 @@ public static partial class CatalogueEndpoints
         {
             return Problem(context, 409, "catalog_sku_conflict", "This SKU is already used in the Company.");
         }
+        item.ExternalReferences = (kind == "PRODUCT" ? NormalizeReferenceUrls(request.ReferenceUrls) : [])
+            .Select((url, index) => new ProductExternalReferenceRecord
+            {
+                CompanyId = companyId,
+                ProductCatalogItemId = item.Id,
+                Url = url,
+                SortOrder = index
+            }).ToList();
+        db.ProductExternalReferences.AddRange(item.ExternalReferences);
         AddAudit(db, auth.Authorization!, "CatalogItem", item, "CATALOG_ITEM_CREATED", now);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -222,7 +230,7 @@ public static partial class CatalogueEndpoints
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var auth = await RequireActiveShopSessionAsync(user, db, context, ct);
         if (auth.Error is not null) return auth.Error;
-        var item = await db.CatalogItems.SingleOrDefaultAsync(x => x.Id == id && x.CompanyId == companyId, ct);
+        var item = await db.CatalogItems.Include(x => x.ExternalReferences).SingleOrDefaultAsync(x => x.Id == id && x.CompanyId == companyId, ct);
         if (item is null) return Problem(context, 404, "catalog_item_not_found", "The catalogue item was not found.");
         if (item.Kind != kind) return Problem(context, 409, "catalog_item_kind_immutable", "An item cannot change between Product and Service.");
         var categoryId = request.ProductCategoryId;
@@ -234,7 +242,20 @@ public static partial class CatalogueEndpoints
             return Problem(context, 409, "catalog_sku_conflict", "This SKU is already used in the Company.");
         item.Name = request.Name.Trim(); item.Sku = sku; item.ListPrice = request.ListPrice; item.ProductCategoryId = categoryId;
         if (request.ReferenceUrls is not null)
-            item.ReferenceUrls = kind == "PRODUCT" ? NormalizeReferenceUrls(request.ReferenceUrls) : [];
+        {
+            db.ProductExternalReferences.RemoveRange(item.ExternalReferences);
+            item.ExternalReferences.Clear();
+            var referenceUrls = kind == "PRODUCT" ? NormalizeReferenceUrls(request.ReferenceUrls) : [];
+            var references = referenceUrls.Select((url, index) => new ProductExternalReferenceRecord
+            {
+                CompanyId = companyId,
+                ProductCatalogItemId = item.Id,
+                Url = url,
+                SortOrder = index
+            }).ToArray();
+            db.ProductExternalReferences.AddRange(references);
+            item.ExternalReferences = references;
+        }
         item.InventoryTrackingMode = kind == "PRODUCT" ? NormalizeTrackingMode(request.InventoryTrackingMode) : null;
         item.ServiceDescription = kind == "SERVICE" ? request.Description!.Trim() : null;
         item.RequiresBadSectorCount = kind == "SERVICE" && (request.RequiresBadSectorCount ?? item.RequiresBadSectorCount);
@@ -531,7 +552,7 @@ public static partial class CatalogueEndpoints
         urls?.Select(url => url?.Trim()).Where(url => !string.IsNullOrWhiteSpace(url)).Select(url => url!).ToArray() ?? [];
     private static string? CleanOptional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static CustomerDto ToCustomerDto(CustomerRecord customer, PersonRecord person) => new(customer.Id.ToString(CultureInfo.InvariantCulture), person.FirstName, person.LastName, person.ContactNo, customer.PhoneE164, person.Email, customer.IsActive);
-    private static CatalogItemDto ToCatalogItemDto(CatalogItemRecord item) => new(item.Id.ToString(CultureInfo.InvariantCulture), item.Kind, item.Name, item.Sku, item.ListPrice, item.ProductCategoryId?.ToString(CultureInfo.InvariantCulture), item.InventoryTrackingMode, item.ServiceDescription, item.RequiresBadSectorCount, item.IsActive, item.ReferenceUrls);
+    private static CatalogItemDto ToCatalogItemDto(CatalogItemRecord item) => new(item.Id.ToString(CultureInfo.InvariantCulture), item.Kind, item.Name, item.Sku, item.ListPrice, item.ProductCategoryId?.ToString(CultureInfo.InvariantCulture), item.InventoryTrackingMode, item.ServiceDescription, item.RequiresBadSectorCount, item.IsActive, item.ExternalReferences.OrderBy(reference => reference.SortOrder).ThenBy(reference => reference.Id).Select(reference => reference.Url).ToArray());
     private static ProductCategoryDto ToCategoryDto(ProductCategoryRecord item, ProductCategoryRecord? parent) => new(item.Id.ToString(CultureInfo.InvariantCulture), item.Name, item.Code, item.ParentCategoryId?.ToString(CultureInfo.InvariantCulture), parent?.Name, item.Description, item.IsActive);
     private static FaultDto ToFaultDto(FaultRecord item) => new(item.Id.ToString(CultureInfo.InvariantCulture), item.Code, item.Description, item.IsActive);
 
