@@ -1,0 +1,29 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using PcHouseStore.Infrastructure.Persistence;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class ServicePartRequirementModelDiffTests(ITestOutputHelper output)
+{
+    [Fact]
+    public void RuntimeModel_MatchesMigrationSnapshot()
+    {
+        var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+            .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test")
+            .Options;
+        using var context = new PcHouseStoreDbContext(options);
+        var migrationsAssembly = context.GetService<IMigrationsAssembly>();
+        var differ = context.GetService<IMigrationsModelDiffer>();
+        var runtimeModel = context.GetService<IDesignTimeModel>().Model;
+        var differences = differ.GetDifferences(
+            migrationsAssembly.ModelSnapshot!.Model.GetRelationalModel(),
+            runtimeModel.GetRelationalModel());
+
+        foreach (var difference in differences)
+            output.WriteLine($"{difference.GetType().Name}: {difference}");
+
+        Assert.Empty(differences);
+    }
+}
