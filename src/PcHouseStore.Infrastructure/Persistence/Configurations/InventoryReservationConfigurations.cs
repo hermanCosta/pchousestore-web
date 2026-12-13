@@ -62,7 +62,7 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
                 "ck_inventory_reservation_line_quantities",
                 "quantity_requested > 0 AND quantity_reserved > 0 AND quantity_reserved <= quantity_requested " +
                 "AND quantity_consumed >= 0 AND quantity_released >= 0 " +
-                "AND quantity_consumed + quantity_released <= quantity_reserved");
+                "AND quantity_consumed::bigint + quantity_released::bigint <= quantity_reserved::bigint");
         });
 
         builder.HasKey(x => x.Id);
