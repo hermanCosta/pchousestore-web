@@ -20,6 +20,7 @@
     <Compile Include="Program.cs" />
     <Compile Include="ServiceOrderHistoryAdapters.cs" />
     <Compile Include="ServiceOrderEndpoints.cs" />
+    <Compile Include="PartsToBuyEndpoints.cs" />
   </ItemGroup>
 
   <ItemGroup>
