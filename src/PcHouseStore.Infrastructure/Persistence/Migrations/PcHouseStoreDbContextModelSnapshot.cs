@@ -248,9 +248,10 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at");
 
                     b.Property<bool>("IsQuantityTrackedProduct")
-                        .ValueGeneratedOnAddOrUpdate()
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
-                        .HasComputedColumnSql("(kind = 'PRODUCT' AND inventory_tracking_mode = 'QUANTITY')", true)
+                        .HasDefaultValue(false)
                         .HasColumnName("is_quantity_tracked_product");
 
                     b.Property<string>("InventoryTrackingMode")
@@ -330,7 +331,9 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_catalog_item_sku_format", "sku IS NULL OR (sku = upper(sku) AND sku ~ '^SKU-[A-Z0-9]{8}$')");
 
-                            t.HasCheckConstraint("ck_catalog_item_subtype", "(kind = 'PRODUCT' AND product_category_id IS NOT NULL AND inventory_tracking_mode IN ('QUANTITY', 'SERIALIZED_UNIT') AND service_description IS NULL AND requires_bad_sector_count = FALSE) OR (kind = 'SERVICE' AND product_category_id IS NULL AND inventory_tracking_mode IS NULL AND service_description IS NOT NULL)");
+                            t.HasCheckConstraint("ck_catalog_item_subtype", "(kind = 'PRODUCT' AND product_category_id IS NOT NULL AND inventory_tracking_mode IS NOT NULL AND inventory_tracking_mode IN ('QUANTITY', 'SERIALIZED_UNIT') AND service_description IS NULL AND requires_bad_sector_count = FALSE) OR (kind = 'SERVICE' AND product_category_id IS NULL AND inventory_tracking_mode IS NULL AND service_description IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_catalog_item_quantity_stock_eligibility", "is_quantity_tracked_product = (kind = 'PRODUCT' AND inventory_tracking_mode = 'QUANTITY')");
                         });
                 });
 
