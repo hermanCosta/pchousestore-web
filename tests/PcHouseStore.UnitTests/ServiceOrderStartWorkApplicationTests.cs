@@ -126,8 +126,18 @@ public sealed class ServiceOrderStartWorkApplicationTests
         {
             Command = command;
             Actor = actor;
+            var now = DateTime.UtcNow;
             return Task.FromResult(new ServiceOrderStartWorkResult(200,
-                new ServiceOrderStartedDto(command.ServiceOrderId.ToString(), "IN_PROGRESS", DateTime.UtcNow, actor.EmployeeNameSnapshot)));
+                new ServiceOrderStatusResponse(
+                    command.ServiceOrderId.ToString(),
+                    104,
+                    "CREATED",
+                    "IN_PROGRESS",
+                    null,
+                    now,
+                    new ServiceOrderStatusEmployeeDto(actor.EmployeeId.ToString(), actor.EmployeeNameSnapshot),
+                    new ServiceOrderStatusEventDto("501", "SERVICE_ORDER_STARTED", now),
+                    new ServiceOrderStatusNoteDto("601", "Work started by " + actor.EmployeeNameSnapshot + ".", now))));
         }
     }
 }

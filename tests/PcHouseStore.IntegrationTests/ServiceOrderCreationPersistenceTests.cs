@@ -226,6 +226,10 @@ public sealed class ServiceOrderCreationPersistenceTests
             Assert.Equal("CREATED", first.Resource.PreviousStatus);
             Assert.Equal("IN_PROGRESS", first.Resource.Status);
             Assert.Null(first.Resource.TechnicalOutcome);
+            var startEvent = await context.ServiceOrderEvents.SingleAsync(orderEvent =>
+                orderEvent.ServiceOrderId == orderId && orderEvent.EventType == "SERVICE_ORDER_STARTED");
+            var startHistory = await context.ServiceOrderHistory.SingleAsync(entry =>
+                entry.ServiceOrderId == orderId && entry.ServiceOrderEventId == startEvent.Id);
             Assert.Equal("Verified Start Actor", first.Resource.UpdatedBy.Name);
             Assert.Equal(seed.EmployeeId.ToString(), first.Resource.UpdatedBy.Id);
             Assert.Equal(startEvent.OccurredAt, first.Resource.UpdatedAt);
