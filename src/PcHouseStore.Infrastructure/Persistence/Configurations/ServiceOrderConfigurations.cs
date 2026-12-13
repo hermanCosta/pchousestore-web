@@ -29,6 +29,8 @@ public sealed class ServiceOrderRecordConfiguration : IEntityTypeConfiguration<S
 
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.Id, x.CompanyId }).HasName("ak_service_order_id_company");
+        builder.HasAlternateKey(x => new { x.Id, x.ShopId, x.CompanyId })
+            .HasName("ak_service_order_id_shop_company");
 
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
