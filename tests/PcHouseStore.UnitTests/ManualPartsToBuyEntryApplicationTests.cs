@@ -32,10 +32,10 @@ public sealed class ManualPartsToBuyEntryApplicationTests
         var handler = new ManualPartsToBuyEntryCommandHandler(
             validator, repository, new TestShopSession(71, 82));
 
-        var exception = Assert.Throws<ManualPartsToBuyEntryException>(() =>
-            handler.UpdateAsync(new UpdateManualPartsToBuyEntryCommand(
-                10, null, " ", 1, null,
-                new EmployeeCredentialChallenge("employee", "secret"))));
+        Action act = () => _ = handler.UpdateAsync(new UpdateManualPartsToBuyEntryCommand(
+            10, null, " ", 1, null,
+            new EmployeeCredentialChallenge("employee", "secret")));
+        var exception = Assert.Throws<ManualPartsToBuyEntryException>(act);
 
         Assert.Equal(400, exception.StatusCode);
         Assert.Null(repository.UpdateCommand);
