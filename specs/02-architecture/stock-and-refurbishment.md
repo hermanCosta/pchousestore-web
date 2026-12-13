@@ -220,5 +220,16 @@ This approval is limited to `ShopInventory` for `PRODUCT/QUANTITY` and its `Inve
 - STOCK-02 established reservation persistence without exposing a command/API. STOCK-03 adds ServicePartRequirement and implements create/update/cancel plus explicit reserve/release commands with fresh employee credential validation, idempotency and atomic ServiceOrderEvent/ServiceOrderHistory integration. Explicit consumption and lifecycle/settlement/Pickup disposition are handled by STOCK-04.
 - Reservation line source is a PRODUCT ServiceOrderItem and the target is the matching quantity-tracked ShopInventory row in the same Company and reservation Shop. The reservation Shop is validated against the ServiceOrder's current Shop at creation and remains immutable historical attribution if the order later transfers. STOCK-03 adds ServicePartRequirement and connects requirement coverage; no supplier/procurement workflow is introduced.
 
+### STOCK-03 — manual Parts to Buy entries and Product reference URLs
+
+The Shop-scoped `GET /api/v1/parts-to-buy` response exposes two separate collections: calculated `ServiceOrderDemand` and persisted `ManualEntries`. Manual entries never contribute to calculated demand totals and are never merged or deduplicated, even when multiple entries reference the same Product or free-text description. Both collections are sorted newest first and share one case-insensitive partial search across Product names and manual descriptions.
+
+Manual entries are persisted in `manual_parts_to_buy_entry` and are independent of stock availability and ServiceOrder reservations. Each entry is either Product-backed (`product_catalog_item_id`, no description and no entry-owned URLs) or free-text (description plus optional entry-owned reference URLs). Quantity is a positive whole number and defaults to one. Product-backed entries obtain their multiple informational reference URLs from the Product catalogue's `catalog_item.reference_urls`; free-text entries own their own URL array. URL values and descriptions are trimmed, blank URL values are ignored, and URL reachability is not validated.
+
+- `POST /api/v1/parts-to-buy/manual-entries`, `PUT /api/v1/parts-to-buy/manual-entries/{id}` and `DELETE /api/v1/parts-to-buy/manual-entries/{id}` are Shop-authorized. Create, edit and delete each require a fresh employee credential challenge; Company, Shop and Employee are server-resolved.
+- Editing may switch between Product-backed and free-text modes. A no-op edit does not create an audit event. Effective create/edit operations write a `CatalogueAuditEvent` with timestamp and employee attribution.
+- Delete permanently removes the entry and its entry-owned URLs. Delete is protected by the fresh employee challenge but deliberately creates no removal history or audit record. No restore operation exists.
+- Manual entries do not mutate ServiceOrder, ServiceOrderEvent or ServiceOrderHistory. They are informational reminders only; no supplier, purchase-order, delivery or procurement workflow is introduced.
+
 The physical key, trigger, index and PostgreSQL validation design is in Relational Database Model, section STOCK-02 — explicit ServiceOrder reservation persistence.
 
