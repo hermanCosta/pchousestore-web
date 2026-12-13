@@ -501,7 +501,7 @@ public static partial class CatalogueEndpoints
         if (kind == "PRODUCT" && request.RequiresBadSectorCount == true)
             return "Only a Service can require a bad-sector count.";
         if (kind == "SERVICE" && request.ReferenceUrls?.Any(url => !string.IsNullOrWhiteSpace(url)) == true)
-            return "Only Products can have external reference URLs."
+            return "Only Products can have external reference URLs.";
         return null;
     }
 
