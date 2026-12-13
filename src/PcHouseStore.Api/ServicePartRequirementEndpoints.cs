@@ -12,6 +12,8 @@ public static class ServicePartRequirementEndpoints
         var requirements = routes.MapGroup("/api/v1/service-orders/{serviceOrderId:long}/part-requirements")
             .RequireAuthorization("ShopApi");
         requirements.MapPost("", CreateAsync);
+        requirements.MapPut("/{requirementId:long}", UpdateAsync);
+        requirements.MapPost("/{requirementId:long}/cancellations", CancelAsync);
         requirements.MapPost("/{requirementId:long}/reservations", ReserveAsync);
         requirements.MapPost("/{requirementId:long}/reservation-releases", ReleaseAsync);
         return routes;
@@ -53,6 +55,82 @@ public static class ServicePartRequirementEndpoints
             loggerFactory.CreateLogger("ServicePartRequirement").LogError(exception,
                 "Part requirement creation failed. TraceId: {TraceId}", context.TraceIdentifier);
             return Error(context, 500, "internal_error", "The part requirement could not be created.");
+        }
+    }
+
+    private static async Task<IResult> UpdateAsync(
+        long serviceOrderId,
+        long requirementId,
+        UpdateServicePartRequirementHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServicePartRequirementCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        try
+        {
+            var result = await handler.UpdateAsync(new UpdateServicePartRequirementCommand(
+                serviceOrderId, requirementId, request.RequiredQuantity, request.BlocksWork,
+                Credentials(request.EmployeeCode, request.EmployeePassword), key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (ServicePartRequirementException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message, exception.Errors);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServicePartRequirement").LogError(exception,
+                "Part requirement update failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The part requirement could not be updated.");
+        }
+    }
+
+    private static async Task<IResult> CancelAsync(
+        long serviceOrderId,
+        long requirementId,
+        CancelServicePartRequirementHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServicePartRequirementCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        try
+        {
+            var result = await handler.CancelAsync(new CancelServicePartRequirementCommand(
+                serviceOrderId, requirementId, Credentials(request.EmployeeCode, request.EmployeePassword), key),
+                cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (ServicePartRequirementException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message, exception.Errors);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServicePartRequirement").LogError(exception,
+                "Part requirement cancellation failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The part requirement could not be cancelled.");
         }
     }
 
@@ -170,5 +248,15 @@ public sealed record ReserveServicePartHttpRequest(
 
 public sealed record ReleaseServicePartReservationHttpRequest(
     int Quantity,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record UpdateServicePartRequirementHttpRequest(
+    int RequiredQuantity,
+    bool BlocksWork,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record CancelServicePartRequirementHttpRequest(
     string? EmployeeCode,
     string? EmployeePassword);
