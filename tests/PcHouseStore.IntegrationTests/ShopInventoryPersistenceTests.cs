@@ -23,7 +23,8 @@ public sealed class ShopInventoryPersistenceTests
         Assert.Equal("ak_catalog_item_quantity_stock_eligibility", eligibilityKey.GetName());
         var eligibility = catalog.FindProperty("IsQuantityTrackedProduct")!;
         Assert.False(eligibility.IsNullable);
-        Assert.Contains("kind = 'PRODUCT'", eligibility.GetComputedColumnSql());
+        Assert.Equal(false, eligibility.GetDefaultValue());
+        Assert.Equal(Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.OnAdd, eligibility.ValueGenerated);
 
         var inventory = context.Model.FindEntityType("PcHouseStore.Infrastructure.Persistence.Entities.ShopInventoryRecord");
         Assert.NotNull(inventory);
