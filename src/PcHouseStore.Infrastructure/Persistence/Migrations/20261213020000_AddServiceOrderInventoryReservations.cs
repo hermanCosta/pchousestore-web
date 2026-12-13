@@ -9,11 +9,6 @@ public partial class AddServiceOrderInventoryReservations : Migration
     protected override void Up(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.AddUniqueConstraint(
-            name: "ak_service_order_id_shop_company",
-            table: "service_order",
-            columns: new[] { "id", "shop_id", "company_id" });
-
-        migrationBuilder.AddUniqueConstraint(
             name: "ak_service_order_item_stock_source",
             table: "service_order_item",
             columns: new[] { "id", "service_order_id", "company_id", "catalog_item_id", "item_type" });
@@ -39,8 +34,8 @@ public partial class AddServiceOrderInventoryReservations : Migration
                 table.CheckConstraint("ck_inventory_reservation_status",
                     "status IN ('ACTIVE', 'PARTIALLY_CONSUMED', 'CONSUMED', 'RELEASED')");
                 table.ForeignKey("FK_inventory_reservation_service_order_scope",
-                    x => new { x.service_order_id, x.shop_id, x.company_id },
-                    "service_order", new[] { "id", "shop_id", "company_id" }, onDelete: ReferentialAction.Restrict);
+                    x => new { x.service_order_id, x.company_id },
+                    "service_order", new[] { "id", "company_id" }, onDelete: ReferentialAction.Restrict);
                 table.ForeignKey("FK_inventory_reservation_shop_scope",
                     x => new { x.shop_id, x.company_id }, "shop", new[] { "id", "company_id" },
                     onDelete: ReferentialAction.Restrict);
@@ -157,10 +152,27 @@ public partial class AddServiceOrderInventoryReservations : Migration
             RETURNS trigger
             LANGUAGE plpgsql
             AS $function$
+            DECLARE
+                current_order_shop_id bigint;
             BEGIN
                 IF TG_OP = 'DELETE' THEN
                     RAISE EXCEPTION 'InventoryReservation records cannot be deleted.'
                         USING ERRCODE = '55000';
+                ELSIF TG_OP = 'INSERT' THEN
+                    SELECT shop_id
+                      INTO current_order_shop_id
+                      FROM service_order
+                     WHERE id = NEW.service_order_id
+                       AND company_id = NEW.company_id
+                     FOR SHARE;
+
+                    IF NOT FOUND OR current_order_shop_id <> NEW.shop_id THEN
+                        RAISE EXCEPTION 'Reservation Shop must match the ServiceOrder current Shop when the reservation is created.'
+                            USING ERRCODE = '23514',
+                                  CONSTRAINT = 'ck_inventory_reservation_order_shop';
+                    END IF;
+
+                    RETURN NEW;
                 END IF;
 
                 IF ROW(NEW.id, NEW.company_id, NEW.shop_id, NEW.service_order_id,
@@ -177,7 +189,7 @@ public partial class AddServiceOrderInventoryReservations : Migration
             $function$;
 
             CREATE TRIGGER trg_inventory_reservation_immutable
-            BEFORE UPDATE OR DELETE ON inventory_reservation
+            BEFORE INSERT OR UPDATE OR DELETE ON inventory_reservation
             FOR EACH ROW EXECUTE FUNCTION maintain_inventory_reservation_header();
 
             CREATE FUNCTION maintain_inventory_reservation_line()
@@ -530,8 +542,5 @@ public partial class AddServiceOrderInventoryReservations : Migration
         migrationBuilder.DropUniqueConstraint(
             name: "ak_service_order_item_stock_source",
             table: "service_order_item");
-        migrationBuilder.DropUniqueConstraint(
-            name: "ak_service_order_id_shop_company",
-            table: "service_order");
     }
 }
