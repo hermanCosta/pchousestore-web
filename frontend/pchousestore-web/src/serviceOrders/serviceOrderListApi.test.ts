@@ -3,6 +3,8 @@ import { getShopAccessToken } from "../auth/oidc";
 import {
   getServiceOrdersPage,
   ServiceOrderListApiError,
+  startServiceOrderWork,
+  ServiceOrderStartWorkApiError,
 } from "./serviceOrderListApi";
 
 vi.mock("../auth/oidc", () => ({
@@ -102,5 +104,96 @@ describe("getServiceOrdersPage", () => {
       code: "validation_failed",
       message: "Invalid date range.",
     } satisfies Partial<ServiceOrderListApiError>);
+  });
+});
+
+
+describe("startServiceOrderWork", () => {
+  const credentials = { employeeCode: "employee-1", password: "secret" };
+  const idempotencyKey = "2e7bcf9c-f40d-4f9e-bdc7-fef2e8e4c452";
+  const response = {
+    id: "123",
+    displayNumber: 125,
+    previousStatus: "CREATED",
+    status: "IN_PROGRESS",
+    technicalOutcome: null,
+    updatedAt: "2026-12-13T10:00:00Z",
+    updatedBy: { id: "91", name: "Verified Employee" },
+    event: {
+      id: "501",
+      eventType: "SERVICE_ORDER_STARTED",
+      occurredAt: "2026-12-13T10:00:00Z",
+    },
+    note: {
+      id: "601",
+      text: "Work started by Verified Employee.",
+      createdAt: "2026-12-13T10:00:00Z",
+    },
+  };
+
+  beforeEach(() => {
+    getShopAccessTokenMock.mockReset().mockResolvedValue("shop-token");
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("posts the employee challenge and Idempotency-Key without client-supplied Shop scope", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(response));
+
+    await expect(
+      startServiceOrderWork("123", credentials, idempotencyKey),
+    ).resolves.toEqual(response);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(
+      "https://api.test/api/v1/service-orders/123/start-work",
+    );
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      employeeCode: "employee-1",
+      employeePassword: "secret",
+    });
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
+  });
+
+  it("preserves the operation-specific conflict code and message", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          code: "service_order_start_work_conflict",
+          message: "Only a ServiceOrder in CREATED status can start work.",
+        },
+        409,
+      ),
+    );
+
+    await expect(
+      startServiceOrderWork("123", credentials, idempotencyKey),
+    ).rejects.toMatchObject({
+      name: "ServiceOrderStartWorkApiError",
+      status: 409,
+      code: "service_order_start_work_conflict",
+      message: "Only a ServiceOrder in CREATED status can start work.",
+    } satisfies Partial<ServiceOrderStartWorkApiError>);
+  });
+
+  it("does not send the command after the Shop session expires", async () => {
+    getShopAccessTokenMock.mockResolvedValue(null);
+
+    await expect(
+      startServiceOrderWork("123", credentials, idempotencyKey),
+    ).rejects.toThrow("Your Shop session has expired. Sign in again.");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

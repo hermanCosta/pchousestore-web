@@ -1520,3 +1520,22 @@ button:disabled {
     flex: 1;
   }
 }
+
+
+.service-order-actions {
+  min-width: 8rem;
+  white-space: nowrap;
+}
+.service-order-actions button {
+  min-height: 2.3rem;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.82rem;
+}
+.service-order-list-notice {
+  margin: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.6rem;
+  background: var(--app-card);
+  color: var(--pc-navy-900);
+}
