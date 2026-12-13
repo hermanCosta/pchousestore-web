@@ -85,12 +85,12 @@ public sealed class ShopInventoryPersistenceTests
                 VALUES
                     (40, 1, 'Hardware', 'HARDWARE', TRUE, now(), now()),
                     (41, 2, 'Other Hardware', 'HARDWARE', TRUE, now(), now());
-                INSERT INTO catalog_item (id, company_id, kind, name, list_price, product_category_id, inventory_tracking_mode, requires_bad_sector_count, is_active, created_at, updated_at)
+                INSERT INTO catalog_item (id, company_id, kind, name, list_price, product_category_id, inventory_tracking_mode, service_description, requires_bad_sector_count, is_active, created_at, updated_at)
                 VALUES
-                    (50, 1, 'PRODUCT', 'Quantity Product', 10, 40, 'QUANTITY', FALSE, TRUE, now(), now()),
-                    (51, 1, 'PRODUCT', 'Serialized Product', 10, 40, 'SERIALIZED_UNIT', FALSE, TRUE, now(), now()),
-                    (52, 1, 'SERVICE', 'Repair Service', 10, NULL, NULL, FALSE, TRUE, now(), now()),
-                    (53, 2, 'PRODUCT', 'Other Company Product', 10, 41, 'QUANTITY', FALSE, TRUE, now(), now());
+                    (50, 1, 'PRODUCT', 'Quantity Product', 10, 40, 'QUANTITY', NULL, FALSE, TRUE, now(), now()),
+                    (51, 1, 'PRODUCT', 'Serialized Product', 10, 40, 'SERIALIZED_UNIT', NULL, FALSE, TRUE, now(), now()),
+                    (52, 1, 'SERVICE', 'Repair Service', 10, NULL, NULL, 'Repair service details', FALSE, TRUE, now(), now()),
+                    (53, 2, 'PRODUCT', 'Other Company Product', 10, 41, 'QUANTITY', NULL, FALSE, TRUE, now(), now());
                 INSERT INTO shop_inventory (id, company_id, shop_id, product_catalog_item_id, quantity_on_hand, quantity_reserved)
                 VALUES (60, 1, 10, 50, 0, 0);
                 """);
