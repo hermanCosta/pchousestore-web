@@ -306,11 +306,6 @@ public sealed class InventoryReservationPersistenceTests
             var lowerThanCommitted = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
             Assert.Equal("ck_service_part_requirement_reserved_quantity",
                 Assert.IsType<PostgresException>(lowerThanCommitted.InnerException).ConstraintName);
-            await using (var rollback = await context.Database.BeginTransactionAsync())
-            {
-                await rollback.RollbackAsync();
-            }
-
             context.ChangeTracker.Clear();
             requirement = await context.ServicePartRequirements.SingleAsync();
             requirement.Status = "CANCELLED";
