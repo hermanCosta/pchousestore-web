@@ -50,7 +50,7 @@ public sealed class ServiceOrderStartWorkRepository(
             {
                 await transaction.CommitAsync(cancellationToken);
                 return new ServiceOrderStartWorkResult(replay.ResponseStatus,
-                    JsonSerializer.Deserialize<ServiceOrderStartedDto>(replay.ResponseBody, JsonOptions)
+                    JsonSerializer.Deserialize<ServiceOrderStatusResponse>(replay.ResponseBody, JsonOptions)
                     ?? throw new InvalidOperationException("The stored Start Work response is invalid."));
             }
 
@@ -68,7 +68,7 @@ public sealed class ServiceOrderStartWorkRepository(
                     "The ServiceOrder was not found in the active Shop.", 404);
 
             if (!string.Equals(order.Status, "CREATED", StringComparison.Ordinal))
-                throw new ServiceOrderStartWorkException("service_order_status_conflict",
+                throw new ServiceOrderStartWorkException("service_order_start_work_conflict",
                     "Only a ServiceOrder in CREATED status can start work.", 409);
 
             var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -102,11 +102,32 @@ public sealed class ServiceOrderStartWorkRepository(
                 new ServiceOrderHistorySourceReference(ServiceOrderHistorySourceType.ServiceOrderEvent, orderEvent.Id)));
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            var dto = new ServiceOrderStartedDto(
+            var note = await dbContext.ServiceOrderHistory.AsNoTracking()
+                .Where(entry =>
+                    entry.ServiceOrderEventId == orderEvent.Id &&
+                    entry.ServiceOrderId == order.Id &&
+                    entry.CompanyId == companyId)
+                .Select(entry => new ServiceOrderStatusNoteDto(
+                    entry.Id.ToString(),
+                    entry.Description,
+                    entry.CreatedAt))
+                .SingleAsync(cancellationToken);
+
+            var dto = new ServiceOrderStatusResponse(
                 order.Id.ToString(CultureInfo.InvariantCulture),
+                order.DisplayNumber,
+                "CREATED",
                 order.Status,
+                order.TechnicalOutcome,
                 now,
-                actor.EmployeeNameSnapshot);
+                new ServiceOrderStatusEmployeeDto(
+                    actor.EmployeeId.ToString(CultureInfo.InvariantCulture),
+                    actor.EmployeeNameSnapshot),
+                new ServiceOrderStatusEventDto(
+                    orderEvent.Id.ToString(CultureInfo.InvariantCulture),
+                    orderEvent.EventType,
+                    orderEvent.OccurredAt),
+                note);
             var responseJson = JsonSerializer.Serialize(dto, JsonOptions);
             await CompleteIdempotencyAsync(shopId, order.Id, command.IdempotencyKey, responseJson, 200, now, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
@@ -120,7 +141,7 @@ public sealed class ServiceOrderStartWorkRepository(
         catch (PostgresException exception) when (exception.SqlState is "55P03" or "57014")
         {
             dbContext.ChangeTracker.Clear();
-            throw new ServiceOrderStartWorkException("start_work_conflict",
+            throw new ServiceOrderStartWorkException("service_order_start_work_conflict",
                 "The ServiceOrder is being changed by another request. Retry with the same Idempotency-Key.", 409,
                 innerException: exception);
         }
@@ -135,6 +156,40 @@ public sealed class ServiceOrderStartWorkRepository(
         long shopId, long serviceOrderId, Guid key, string requestHash, CancellationToken cancellationToken)
     {
         var connection = dbContext.Database.GetDbConnection();
+        await using (var scopeLock = connection.CreateCommand())
+        {
+            scopeLock.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+            scopeLock.CommandText = "SELECT pg_advisory_xact_lock(hashtextextended(@lock_key, 0))";
+            AddParameter(scopeLock, "lock_key", NpgsqlDbType.Text, $"{shopId}:{OperationCode}:{key:D}");
+            await scopeLock.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var existing = await LoadExistingIdempotencyAsync(shopId, key, cancellationToken);
+        if (existing is not null)
+        {
+            if (existing.ExpiresAt is DateTime expiresAt && expiresAt <= timeProvider.GetUtcNow().UtcDateTime)
+            {
+                await using var delete = connection.CreateCommand();
+                delete.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+                delete.CommandText = "DELETE FROM idempotency_record WHERE id = @id AND expires_at <= @now";
+                AddParameter(delete, "id", NpgsqlDbType.Bigint, existing.Id);
+                AddParameter(delete, "now", NpgsqlDbType.TimestampTz, timeProvider.GetUtcNow().UtcDateTime);
+                await delete.ExecuteNonQueryAsync(cancellationToken);
+            }
+            else
+            {
+                if (!string.Equals(existing.ResourceType, ResourceType, StringComparison.Ordinal) ||
+                    existing.ResourceId != serviceOrderId ||
+                    !string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
+                    throw new ServiceOrderStartWorkException("idempotency_key_reused",
+                        "This Idempotency-Key was already used for a different Start Work request or ServiceOrder.", 409);
+                if (existing.ResponseStatus is not int status || existing.ResponseBody is null)
+                    throw new ServiceOrderStartWorkException("idempotency_request_in_progress",
+                        "The request is still being processed. Retry with the same Idempotency-Key.", 409);
+                return new IdempotencyClaim.Replay(status, existing.ResponseBody);
+            }
+        }
+
         await using var command = connection.CreateCommand();
         command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
         command.CommandText = """
@@ -155,53 +210,35 @@ public sealed class ServiceOrderStartWorkRepository(
         if (await command.ExecuteScalarAsync(cancellationToken) is long)
             return new IdempotencyClaim.Claimed();
 
-        var existing = await LoadExistingIdempotencyAsync(shopId, serviceOrderId, key, cancellationToken);
-        if (existing is null)
-            throw new InvalidOperationException("The idempotency claim could not be acquired or loaded.");
-        if (existing.ExpiresAt is DateTime expiresAt && expiresAt <= timeProvider.GetUtcNow().UtcDateTime)
-        {
-            await using var delete = connection.CreateCommand();
-            delete.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
-            delete.CommandText = "DELETE FROM idempotency_record WHERE id = @id AND expires_at <= @now";
-            AddParameter(delete, "id", NpgsqlDbType.Bigint, existing.Id);
-            AddParameter(delete, "now", NpgsqlDbType.TimestampTz, timeProvider.GetUtcNow().UtcDateTime);
-            await delete.ExecuteNonQueryAsync(cancellationToken);
-            return await ClaimIdempotencyAsync(shopId, serviceOrderId, key, requestHash, cancellationToken);
-        }
-        if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
-            throw new ServiceOrderStartWorkException("idempotency_key_reused",
-                "This Idempotency-Key was already used for a different Start Work request.", 409);
-        if (existing.ResponseStatus is not int status || existing.ResponseBody is null)
-            throw new ServiceOrderStartWorkException("idempotency_request_in_progress",
-                "The request is still being processed. Retry with the same Idempotency-Key.", 409);
-        return new IdempotencyClaim.Replay(status, existing.ResponseBody);
+        throw new InvalidOperationException("The Start Work idempotency claim could not be acquired.");
     }
 
     private async Task<ExistingIdempotency?> LoadExistingIdempotencyAsync(
-        long shopId, long serviceOrderId, Guid key, CancellationToken cancellationToken)
+        long shopId, Guid key, CancellationToken cancellationToken)
     {
         var connection = dbContext.Database.GetDbConnection();
         await using var command = connection.CreateCommand();
         command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
         command.CommandText = """
-            SELECT id, request_hash, response_status, response_body::text, expires_at
+            SELECT id, resource_type, resource_id, request_hash, response_status, response_body::text, expires_at
             FROM idempotency_record
             WHERE shop_id = @shop_id AND operation_code = @operation_code
-              AND resource_type = @resource_type AND resource_id = @resource_id
               AND idempotency_key = @idempotency_key
             FOR UPDATE
             """;
         AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
         AddParameter(command, "operation_code", NpgsqlDbType.Varchar, OperationCode);
-        AddParameter(command, "resource_type", NpgsqlDbType.Varchar, ResourceType);
-        AddParameter(command, "resource_id", NpgsqlDbType.Bigint, serviceOrderId);
         AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken)) return null;
-        return new ExistingIdempotency(reader.GetInt64(0), reader.GetString(1).Trim(),
-            reader.IsDBNull(2) ? null : reader.GetInt32(2),
-            reader.IsDBNull(3) ? null : reader.GetString(3),
-            reader.IsDBNull(4) ? null : DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc));
+        return new ExistingIdempotency(
+            reader.GetInt64(0),
+            reader.GetString(1),
+            reader.GetInt64(2),
+            reader.GetString(3).Trim(),
+            reader.IsDBNull(4) ? null : reader.GetInt32(4),
+            reader.IsDBNull(5) ? null : reader.GetString(5),
+            reader.IsDBNull(6) ? null : DateTime.SpecifyKind(reader.GetDateTime(6), DateTimeKind.Utc));
     }
 
     private async Task CompleteIdempotencyAsync(
@@ -239,7 +276,14 @@ public sealed class ServiceOrderStartWorkRepository(
     private static void AddParameter(DbCommand command, string name, NpgsqlDbType type, object value) =>
         command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value });
 
-    private sealed record ExistingIdempotency(long Id, string RequestHash, int? ResponseStatus, string? ResponseBody, DateTime? ExpiresAt);
+    private sealed record ExistingIdempotency(
+        long Id,
+        string ResourceType,
+        long ResourceId,
+        string RequestHash,
+        int? ResponseStatus,
+        string? ResponseBody,
+        DateTime? ExpiresAt);
     private abstract record IdempotencyClaim
     {
         public sealed record Claimed : IdempotencyClaim;

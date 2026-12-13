@@ -221,21 +221,47 @@ public sealed class ServiceOrderCreationPersistenceTests
             Assert.Equal(200, first.StatusCode);
             Assert.Equal(first.StatusCode, replay.StatusCode);
             Assert.Equal(first.Resource, replay.Resource);
+            Assert.Equal(orderId.ToString(), first.Resource.Id);
+            Assert.Equal(created.Resource.DisplayNumber, first.Resource.DisplayNumber);
+            Assert.Equal("CREATED", first.Resource.PreviousStatus);
+            Assert.Equal("IN_PROGRESS", first.Resource.Status);
+            Assert.Null(first.Resource.TechnicalOutcome);
+            Assert.Equal("Verified Start Actor", first.Resource.UpdatedBy.Name);
+            Assert.Equal(seed.EmployeeId.ToString(), first.Resource.UpdatedBy.Id);
+            Assert.Equal(startEvent.OccurredAt, first.Resource.UpdatedAt);
+            Assert.Equal(startEvent.Id.ToString(), first.Resource.Event.Id);
+            Assert.Equal("SERVICE_ORDER_STARTED", first.Resource.Event.EventType);
+            Assert.Equal(startEvent.OccurredAt, first.Resource.Event.OccurredAt);
+            Assert.Equal(startHistory.Id.ToString(), first.Resource.Note.Id);
+            Assert.Equal("Work started by Verified Start Actor.", first.Resource.Note.Text);
+            Assert.Equal(startHistory.CreatedAt, first.Resource.Note.CreatedAt);
             Assert.Equal("IN_PROGRESS", await context.ServiceOrders.Where(order => order.Id == orderId).Select(order => order.Status).SingleAsync());
             Assert.Equal(2, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
-            var startEvent = await context.ServiceOrderEvents.SingleAsync(orderEvent =>
-                orderEvent.ServiceOrderId == orderId && orderEvent.EventType == "SERVICE_ORDER_STARTED");
-            var startHistory = await context.ServiceOrderHistory.SingleAsync(entry =>
-                entry.ServiceOrderId == orderId && entry.ServiceOrderEventId == startEvent.Id);
             Assert.Equal("STATUS_CHANGE", startHistory.EntryType);
             Assert.Equal("Verified Start Actor", startHistory.EmployeeNameSnapshot);
 
             var differentKey = await Assert.ThrowsAsync<ServiceOrderStartWorkException>(() =>
                 repository.StartAsync(command with { IdempotencyKey = Guid.NewGuid() }, actor));
             Assert.Equal(409, differentKey.StatusCode);
-            Assert.Equal("service_order_status_conflict", differentKey.Code);
+            Assert.Equal("service_order_start_work_conflict", differentKey.Code);
             Assert.Equal(2, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
             Assert.Equal(2, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
+
+            var secondCreated = await NewRepository(context, session).CreateAsync(
+                createCommand with { IdempotencyKey = Guid.NewGuid() }, actor);
+            var secondOrderId = long.Parse(secondCreated.Resource.Id);
+            var reusedForAnotherOrder = await Assert.ThrowsAsync<ServiceOrderStartWorkException>(() =>
+                repository.StartAsync(
+                    new StartServiceOrderWorkCommand(secondOrderId, null, command.IdempotencyKey),
+                    actor));
+            Assert.Equal(409, reusedForAnotherOrder.StatusCode);
+            Assert.Equal("idempotency_key_reused", reusedForAnotherOrder.Code);
+            Assert.Equal("CREATED", await context.ServiceOrders
+                .Where(order => order.Id == secondOrderId)
+                .Select(order => order.Status)
+                .SingleAsync());
+            Assert.Equal(1, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == secondOrderId));
+            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == secondOrderId));
         }
         finally
         {

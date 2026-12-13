@@ -8,13 +8,24 @@ public sealed record StartServiceOrderWorkCommand(
     EmployeeCredentialChallenge? EmployeeCredentials,
     Guid IdempotencyKey);
 
-public sealed record ServiceOrderStartedDto(
-    string Id,
-    string Status,
-    DateTime StartedAtUtc,
-    string EmployeeName);
+public sealed record ServiceOrderStatusEmployeeDto(string Id, string Name);
 
-public sealed record ServiceOrderStartWorkResult(int StatusCode, ServiceOrderStartedDto Resource);
+public sealed record ServiceOrderStatusEventDto(string Id, string EventType, DateTime OccurredAt);
+
+public sealed record ServiceOrderStatusNoteDto(string Id, string Text, DateTime CreatedAt);
+
+public sealed record ServiceOrderStatusResponse(
+    string Id,
+    long DisplayNumber,
+    string PreviousStatus,
+    string Status,
+    string? TechnicalOutcome,
+    DateTime UpdatedAt,
+    ServiceOrderStatusEmployeeDto UpdatedBy,
+    ServiceOrderStatusEventDto Event,
+    ServiceOrderStatusNoteDto Note);
+
+public sealed record ServiceOrderStartWorkResult(int StatusCode, ServiceOrderStatusResponse Resource);
 
 public sealed record ServiceOrderStartWorkValidationError(string Field, string Code, string Message);
 
