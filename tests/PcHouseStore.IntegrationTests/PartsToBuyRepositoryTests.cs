@@ -156,8 +156,21 @@ public sealed class PartsToBuyRepositoryTests
             await using var context = new PcHouseStoreDbContext(options);
             await context.Database.MigrateAsync();
             var seed = await SeedAsync(context);
-            var product = await context.CatalogItems.SingleAsync(item => item.Id == seed.ProductCatalogItemId);
-            product.ReferenceUrls = ["https://parts.example/memory", "https://parts.example/memory-alt"];
+            context.ProductExternalReferences.AddRange(
+                new ProductExternalReferenceRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ProductCatalogItemId = seed.ProductCatalogItemId,
+                    Url = "https://parts.example/memory",
+                    SortOrder = 0
+                },
+                new ProductExternalReferenceRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ProductCatalogItemId = seed.ProductCatalogItemId,
+                    Url = "https://parts.example/memory-alt",
+                    SortOrder = 1
+                });
             await context.SaveChangesAsync();
 
             var repository = new ManualPartsToBuyEntryRepository(
