@@ -97,7 +97,7 @@ public sealed class ManualPartsToBuyEntryCommandHandler(
             actor => repository.UpdateAsync(command, actor, cancellationToken), cancellationToken);
     }
 
-    public Task DeleteAsync(
+    public async Task DeleteAsync(
         DeleteManualPartsToBuyEntryCommand command,
         CancellationToken cancellationToken = default)
     {
@@ -108,11 +108,11 @@ public sealed class ManualPartsToBuyEntryCommandHandler(
             string.IsNullOrWhiteSpace(command.EmployeeCredentials.Password))
             throw new ManualPartsToBuyEntryException("invalid_employee_credentials",
                 "Fresh employee credentials are required.", 401);
-        return ExecuteAsync(command.EmployeeCredentials,
+        await ExecuteAsync(command.EmployeeCredentials,
             async actor =>
             {
                 await repository.DeleteAsync(command, actor, cancellationToken);
-                return new ManualPartsToBuyEntryDto(command.EntryId.ToString(), null, null, null, 0, [], default, default);
+                return true;
             }, cancellationToken);
     }
 
