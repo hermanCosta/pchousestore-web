@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PcHouseStore.Application.PartsToBuy;
+using PcHouseStore.Application.Security;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
@@ -127,6 +128,100 @@ public sealed class PartsToBuyRepositoryTests
             drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
             await drop.ExecuteNonQueryAsync();
         }
+    }
+
+    [PostgreSqlFact]
+    public async Task ManualEntryCommands_SupportDuplicatesModeSwitchingAuditAndPermanentRemoval()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_manual_parts_commands_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connectionString).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var product = await context.CatalogItems.SingleAsync(item => item.Id == seed.ProductCatalogItemId);
+            product.ReferenceUrls = ["https://parts.example/memory", "https://parts.example/memory-alt"];
+            await context.SaveChangesAsync();
+
+            var repository = new ManualPartsToBuyEntryRepository(
+                context, new TestShopSession(seed.CompanyId, seed.ShopId), TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Parts Employee", "EMPLOYEE");
+
+            var freeText = await repository.CreateAsync(
+                new CreateManualPartsToBuyEntryCommand(
+                    null, "USB-C adapter", 1, [" https://parts.example/usb-c ", " ", "https://parts.example/usb-c-alt"], null),
+                actor);
+            Assert.Null(freeText.ProductCatalogItemId);
+            Assert.Equal("USB-C adapter", freeText.Description);
+            Assert.Equal(1, freeText.Quantity);
+            Assert.Equal(new[] { "https://parts.example/usb-c", "https://parts.example/usb-c-alt" }, freeText.ReferenceUrls);
+
+            var duplicate = await repository.CreateAsync(
+                new CreateManualPartsToBuyEntryCommand(null, "USB-C adapter", 2, null, null), actor);
+            Assert.NotEqual(freeText.Id, duplicate.Id);
+
+            var productEntry = await repository.CreateAsync(
+                new CreateManualPartsToBuyEntryCommand(
+                    seed.ProductCatalogItemId, "ignored description", 2, ["https://ignored.example"], null),
+                actor);
+            Assert.Equal(seed.ProductCatalogItemId.ToString(), productEntry.ProductCatalogItemId);
+            Assert.Equal("Memory", productEntry.ProductName);
+            Assert.Null(productEntry.Description);
+            Assert.Equal(new[] { "https://parts.example/memory", "https://parts.example/memory-alt" }, productEntry.ReferenceUrls);
+
+            var switchedToProduct = await repository.UpdateAsync(
+                new UpdateManualPartsToBuyEntryCommand(
+                    long.Parse(freeText.Id), seed.ProductCatalogItemId, null, 3, ["https://ignored.example"], null),
+                actor);
+            Assert.Equal(seed.ProductCatalogItemId.ToString(), switchedToProduct.ProductCatalogItemId);
+            Assert.Equal(new[] { "https://parts.example/memory", "https://parts.example/memory-alt" }, switchedToProduct.ReferenceUrls);
+
+            var switchedToText = await repository.UpdateAsync(
+                new UpdateManualPartsToBuyEntryCommand(
+                    long.Parse(productEntry.Id), null, "SSD enclosure", 4, ["https://parts.example/ssd"], null),
+                actor);
+            Assert.Null(switchedToText.ProductCatalogItemId);
+            Assert.Equal("SSD enclosure", switchedToText.Description);
+            Assert.Equal(new[] { "https://parts.example/ssd" }, switchedToText.ReferenceUrls);
+
+            var auditCountBeforeNoOp = await context.CatalogueAuditEvents.CountAsync();
+            var noOp = await repository.UpdateAsync(
+                new UpdateManualPartsToBuyEntryCommand(
+                    long.Parse(productEntry.Id), null, "SSD enclosure", 4, ["https://parts.example/ssd"], null),
+                actor);
+            Assert.Equal(switchedToText, noOp);
+            Assert.Equal(auditCountBeforeNoOp, await context.CatalogueAuditEvents.CountAsync());
+
+            await repository.DeleteAsync(
+                new DeleteManualPartsToBuyEntryCommand(long.Parse(freeText.Id), null), actor);
+            Assert.Equal(2, await context.ManualPartsToBuyEntries.CountAsync());
+            Assert.Equal(auditCountBeforeNoOp, await context.CatalogueAuditEvents.CountAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
+    {
+        public long CompanyId { get; } = companyId;
+        public long ShopId { get; } = shopId;
     }
 
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
