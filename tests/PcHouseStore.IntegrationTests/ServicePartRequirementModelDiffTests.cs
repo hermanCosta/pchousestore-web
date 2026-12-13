@@ -19,8 +19,10 @@ public sealed class ServicePartRequirementModelDiffTests(ITestOutputHelper outpu
         var migrationsAssembly = context.GetService<IMigrationsAssembly>();
         var differ = context.GetService<IMigrationsModelDiffer>();
         var runtimeModel = context.GetService<IDesignTimeModel>().Model;
+        var snapshotModel = context.GetService<IModelRuntimeInitializer>()
+            .Initialize(migrationsAssembly.ModelSnapshot!.Model, designTime: true);
         var differences = differ.GetDifferences(
-            migrationsAssembly.ModelSnapshot!.Model.GetRelationalModel(),
+            snapshotModel.GetRelationalModel(),
             runtimeModel.GetRelationalModel());
 
         foreach (var difference in differences)
