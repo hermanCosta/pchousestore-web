@@ -47,7 +47,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(11, appendOnlyTriggers.Length);
+            Assert.Equal(16, appendOnlyTriggers.Length);
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_service_order_history_no_new_corrections|service_order_history", StringComparison.Ordinal));
 
