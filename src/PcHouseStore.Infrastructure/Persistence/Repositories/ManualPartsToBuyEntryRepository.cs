@@ -64,7 +64,9 @@ public sealed class ManualPartsToBuyEntryRepository(
 
         var product = await ResolveProductAsync(command.ProductCatalogItemId, companyId, cancellationToken);
         var description = product is null ? command.Description!.Trim() : null;
-        var referenceUrls = product is null ? NormalizeReferenceUrls(command.ReferenceUrls) : [];
+        var referenceUrls = product is null
+            ? command.ReferenceUrls is null ? entry.ReferenceUrls : NormalizeReferenceUrls(command.ReferenceUrls)
+            : [];
         var unchanged = entry.ProductCatalogItemId == product?.Id &&
                         string.Equals(entry.Description, description, StringComparison.Ordinal) &&
                         entry.Quantity == command.Quantity &&
