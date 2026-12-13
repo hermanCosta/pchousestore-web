@@ -12,7 +12,7 @@ public static class PartsToBuyEndpoints
         group.MapGet("", ListAsync);
         group.MapPost("/manual-entries", CreateManualEntryAsync);
         group.MapPut("/manual-entries/{entryId:long}", UpdateManualEntryAsync);
-        group.MapDelete("/manual-entries/{entryId:long}", DeleteManualEntryAsync);
+        group.MapPost("/manual-entries/{entryId:long}/removals", DeleteManualEntryAsync);
         return routes;
     }
 
