@@ -214,7 +214,7 @@ public sealed class ServicePartRequirementRepository(
                     toRelease -= release;
                 }
 
-                var covered = await GetCoveredQuantityAsync(requirement, cancellationToken);
+                var covered = lines.Sum(line => line.QuantityReserved - line.QuantityReleased);
                 requirement.Status = covered >= requirement.RequiredQuantity
                     ? "RESERVED"
                     : covered > 0 ? "PARTIALLY_RESERVED" : "OPEN";
