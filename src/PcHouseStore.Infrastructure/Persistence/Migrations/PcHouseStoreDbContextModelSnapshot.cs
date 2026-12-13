@@ -3144,11 +3144,13 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .WithMany()
                         .HasForeignKey("ProductCatalogItemId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .HasConstraintName("fk_manual_parts_to_buy_entry_product_company")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CompanyRecord", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .HasConstraintName("fk_manual_parts_to_buy_entry_company")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3156,6 +3158,7 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .WithMany()
                         .HasForeignKey("CreatedByEmployeeId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .HasConstraintName("fk_manual_parts_to_buy_entry_created_by")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3163,6 +3166,7 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .WithMany()
                         .HasForeignKey("UpdatedByEmployeeId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .HasConstraintName("fk_manual_parts_to_buy_entry_updated_by")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3170,6 +3174,7 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .WithMany()
                         .HasForeignKey("ShopId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .HasConstraintName("fk_manual_parts_to_buy_entry_shop")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
