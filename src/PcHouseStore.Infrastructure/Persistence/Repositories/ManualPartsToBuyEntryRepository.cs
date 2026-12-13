@@ -27,7 +27,6 @@ public sealed class ManualPartsToBuyEntryRepository(
             ProductCatalogItemId = product?.Id,
             Description = product is null ? command.Description!.Trim() : null,
             Quantity = command.Quantity,
-            ReferenceUrls = product is null ? NormalizeReferenceUrls(command.ReferenceUrls) : [],
             CreatedByEmployeeId = actor.EmployeeId,
             CreatedAt = now,
             UpdatedByEmployeeId = actor.EmployeeId,
@@ -35,6 +34,8 @@ public sealed class ManualPartsToBuyEntryRepository(
         };
         dbContext.ManualPartsToBuyEntries.Add(entry);
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (product is null)
+            AddManualReferences(entry, NormalizeReferenceUrls(command.ReferenceUrls));
         AddAudit(entry, actor, "PARTS_TO_BUY_MANUAL_ENTRY_CREATED", now);
         await dbContext.SaveChangesAsync(cancellationToken);
         var result = await ToDtoAsync(entry, product, cancellationToken);
@@ -64,13 +65,21 @@ public sealed class ManualPartsToBuyEntryRepository(
 
         var product = await ResolveProductAsync(command.ProductCatalogItemId, companyId, cancellationToken);
         var description = product is null ? command.Description!.Trim() : null;
+        var existingReferences = await dbContext.ManualPartsToBuyReferences
+            .Where(reference => reference.ManualPartToBuyId == entry.Id &&
+                                reference.CompanyId == companyId &&
+                                reference.ShopId == shopId)
+            .OrderBy(reference => reference.SortOrder)
+            .ThenBy(reference => reference.Id)
+            .ToListAsync(cancellationToken);
+        var existingUrls = existingReferences.Select(reference => reference.Url).ToArray();
         var referenceUrls = product is null
-            ? command.ReferenceUrls is null ? entry.ReferenceUrls : NormalizeReferenceUrls(command.ReferenceUrls)
+            ? command.ReferenceUrls is null ? existingUrls : NormalizeReferenceUrls(command.ReferenceUrls)
             : [];
         var unchanged = entry.ProductCatalogItemId == product?.Id &&
                         string.Equals(entry.Description, description, StringComparison.Ordinal) &&
                         entry.Quantity == command.Quantity &&
-                        entry.ReferenceUrls.SequenceEqual(referenceUrls, StringComparer.Ordinal);
+                        existingUrls.SequenceEqual(referenceUrls, StringComparer.Ordinal);
         if (unchanged)
         {
             var current = await ToDtoAsync(entry, product, cancellationToken);
@@ -82,7 +91,9 @@ public sealed class ManualPartsToBuyEntryRepository(
         entry.ProductCatalogItemId = product?.Id;
         entry.Description = description;
         entry.Quantity = command.Quantity;
-        entry.ReferenceUrls = referenceUrls;
+        dbContext.ManualPartsToBuyReferences.RemoveRange(existingReferences);
+        if (product is null)
+            AddManualReferences(entry, referenceUrls);
         entry.UpdatedByEmployeeId = actor.EmployeeId;
         entry.UpdatedAt = now;
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -158,15 +169,45 @@ public sealed class ManualPartsToBuyEntryRepository(
                 item => item.Id == productId && item.CompanyId == entry.CompanyId,
                 cancellationToken)
             : null;
+        var referenceUrls = product is not null
+            ? await dbContext.ProductExternalReferences.AsNoTracking()
+                .Where(reference => reference.ProductCatalogItemId == product.Id && reference.CompanyId == entry.CompanyId)
+                .OrderBy(reference => reference.SortOrder)
+                .ThenBy(reference => reference.Id)
+                .Select(reference => reference.Url)
+                .ToListAsync(cancellationToken)
+            : await dbContext.ManualPartsToBuyReferences.AsNoTracking()
+                .Where(reference => reference.ManualPartToBuyId == entry.Id &&
+                                    reference.CompanyId == entry.CompanyId &&
+                                    reference.ShopId == entry.ShopId)
+                .OrderBy(reference => reference.SortOrder)
+                .ThenBy(reference => reference.Id)
+                .Select(reference => reference.Url)
+                .ToListAsync(cancellationToken);
         return new ManualPartsToBuyEntryDto(
             entry.Id.ToString(),
             entry.ProductCatalogItemId?.ToString(),
             product?.Name,
             entry.Description,
             entry.Quantity,
-            product?.ReferenceUrls ?? entry.ReferenceUrls,
+            referenceUrls,
             entry.CreatedAt,
             entry.UpdatedAt);
+    }
+
+    private void AddManualReferences(ManualPartsToBuyEntryRecord entry, IReadOnlyList<string> urls)
+    {
+        for (var index = 0; index < urls.Count; index++)
+        {
+            dbContext.ManualPartsToBuyReferences.Add(new ManualPartsToBuyReferenceRecord
+            {
+                CompanyId = entry.CompanyId,
+                ShopId = entry.ShopId,
+                ManualPartToBuyId = entry.Id,
+                Url = urls[index],
+                SortOrder = index
+            });
+        }
     }
 
     private void AddAudit(
