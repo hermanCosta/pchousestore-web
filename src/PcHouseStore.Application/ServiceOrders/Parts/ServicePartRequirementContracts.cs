@@ -11,6 +11,20 @@ public sealed record CreateServicePartRequirementCommand(
     EmployeeCredentialChallenge? EmployeeCredentials,
     Guid IdempotencyKey);
 
+public sealed record UpdateServicePartRequirementCommand(
+    long ServiceOrderId,
+    long RequirementId,
+    int RequiredQuantity,
+    bool BlocksWork,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
+public sealed record CancelServicePartRequirementCommand(
+    long ServiceOrderId,
+    long RequirementId,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
 public sealed record ReserveServicePartCommand(
     long ServiceOrderId,
     long RequirementId,
@@ -57,6 +71,16 @@ public interface IServicePartRequirementRepository
         ValidatedEmployee actor,
         CancellationToken cancellationToken = default);
 
+    Task<ServicePartRequirementResult> UpdateAsync(
+        UpdateServicePartRequirementCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default);
+
+    Task<ServicePartRequirementResult> CancelAsync(
+        CancelServicePartRequirementCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default);
+
     Task<ServicePartRequirementResult> ReserveAsync(
         ReserveServicePartCommand command,
         ValidatedEmployee actor,
@@ -72,6 +96,14 @@ public interface IServicePartRequirementCommandHandler
 {
     Task<ServicePartRequirementResult> CreateAsync(
         CreateServicePartRequirementCommand command,
+        CancellationToken cancellationToken = default);
+
+    Task<ServicePartRequirementResult> UpdateAsync(
+        UpdateServicePartRequirementCommand command,
+        CancellationToken cancellationToken = default);
+
+    Task<ServicePartRequirementResult> CancelAsync(
+        CancelServicePartRequirementCommand command,
         CancellationToken cancellationToken = default);
 
     Task<ServicePartRequirementResult> ReserveAsync(
@@ -97,6 +129,28 @@ public sealed class ServicePartRequirementCommandHandler(
             throw InvalidRequest("A valid Product ServiceOrderItem and positive required quantity are required.");
         return ExecuteAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.ServiceOrderPartStock,
             actor => repository.CreateAsync(command, actor, cancellationToken), cancellationToken);
+    }
+
+    public Task<ServicePartRequirementResult> UpdateAsync(
+        UpdateServicePartRequirementCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateCommon(command.ServiceOrderId, command.EmployeeCredentials, command.IdempotencyKey);
+        if (command.RequirementId <= 0 || command.RequiredQuantity <= 0)
+            throw InvalidRequest("A valid requirement and positive required quantity are required.");
+        return ExecuteAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.ServiceOrderPartStock,
+            actor => repository.UpdateAsync(command, actor, cancellationToken), cancellationToken);
+    }
+
+    public Task<ServicePartRequirementResult> CancelAsync(
+        CancelServicePartRequirementCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateCommon(command.ServiceOrderId, command.EmployeeCredentials, command.IdempotencyKey);
+        if (command.RequirementId <= 0)
+            throw InvalidRequest("A valid requirement is required.");
+        return ExecuteAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.ServiceOrderPartStock,
+            actor => repository.CancelAsync(command, actor, cancellationToken), cancellationToken);
     }
 
     public Task<ServicePartRequirementResult> ReserveAsync(
