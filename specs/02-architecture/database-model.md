@@ -804,7 +804,7 @@ This is the first reservation persistence slice. It stores quantity-tracked Prod
 
 - Columns: id BIGINT, company_id, shop_id, required service_order_id, created_by_employee_id, created_at TIMESTAMPTZ, status.
 - Candidate key: (id, service_order_id, shop_id, company_id).
-- Composite FKs bind (service_order_id, shop_id, company_id) to the same ServiceOrder and its current Shop; (shop_id, company_id) to Shop; and (created_by_employee_id, company_id) to Employee.
+- Composite FKs bind (service_order_id, company_id) to ServiceOrder; (shop_id, company_id) to Shop; and (created_by_employee_id, company_id) to Employee. On INSERT, a PostgreSQL trigger locks the ServiceOrder and verifies that its current Shop equals the reservation Shop. The reservation's Shop attribution is immutable thereafter; a later cross-Shop ServiceOrder transfer must not rewrite historical reservation ownership or be blocked by this FK.
 - No expiry columns or automatic expiry job. Each successful reserve request creates a new reservation header; a released reservation is never reactivated.
 - Status is maintained from its lines at commit: ACTIVE when any quantity remains active and none has been consumed; PARTIALLY_CONSUMED when some quantity has been consumed and some remains active; CONSUMED when no quantity remains active and at least one unit was consumed (the remaining units may have been released); RELEASED when no quantity remains active and none was consumed.
 
