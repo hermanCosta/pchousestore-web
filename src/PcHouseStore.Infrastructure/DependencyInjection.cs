@@ -9,6 +9,7 @@ using PcHouseStore.Application.ServiceOrders.StartWork;
 using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.PartsToBuy;
+using PcHouseStore.Application.ServiceOrders.Parts;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
@@ -40,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IServiceOrderMarkNotFixedRepository, ServiceOrderMarkNotFixedRepository>();
         services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
         services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
+        services.AddScoped<IServicePartRequirementRepository, ServicePartRequirementRepository>();
         return services;
     }
 }
