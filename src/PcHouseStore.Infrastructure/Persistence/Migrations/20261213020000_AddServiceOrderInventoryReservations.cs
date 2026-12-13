@@ -192,6 +192,32 @@ public partial class AddServiceOrderInventoryReservations : Migration
             BEFORE INSERT OR UPDATE OR DELETE ON inventory_reservation
             FOR EACH ROW EXECUTE FUNCTION maintain_inventory_reservation_header();
 
+            CREATE FUNCTION prevent_reserved_service_order_item_mutation()
+            RETURNS trigger
+            LANGUAGE plpgsql
+            AS $function$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1
+                      FROM inventory_reservation_line
+                     WHERE service_order_item_id = OLD.id
+                ) THEN
+                    RAISE EXCEPTION 'ServiceOrderItem cannot be changed or removed after its first stock reservation.'
+                        USING ERRCODE = '55000';
+                END IF;
+
+                IF TG_OP = 'DELETE' THEN
+                    RETURN OLD;
+                END IF;
+
+                RETURN NEW;
+            END;
+            $function$;
+
+            CREATE TRIGGER trg_service_order_item_locked_after_reservation
+            BEFORE UPDATE OR DELETE ON service_order_item
+            FOR EACH ROW EXECUTE FUNCTION prevent_reserved_service_order_item_mutation();
+
             CREATE FUNCTION maintain_inventory_reservation_line()
             RETURNS trigger
             LANGUAGE plpgsql
@@ -199,6 +225,9 @@ public partial class AddServiceOrderInventoryReservations : Migration
             DECLARE
                 current_on_hand integer;
                 current_reserved integer;
+                source_item_quantity integer;
+                source_item_removed_at timestamptz;
+                committed_item_quantity bigint;
                 active_delta bigint;
             BEGIN
                 IF TG_OP = 'DELETE' THEN
@@ -209,6 +238,39 @@ public partial class AddServiceOrderInventoryReservations : Migration
                         RAISE EXCEPTION 'New reservation lines must start with zero consumed and released quantities.'
                             USING ERRCODE = '23514',
                                   CONSTRAINT = 'ck_inventory_reservation_line_initial_state';
+                    END IF;
+
+                    SELECT quantity, removed_at
+                      INTO source_item_quantity, source_item_removed_at
+                      FROM service_order_item
+                     WHERE id = NEW.service_order_item_id
+                       AND service_order_id = NEW.service_order_id
+                       AND company_id = NEW.company_id
+                       AND catalog_item_id = NEW.product_catalog_item_id
+                       AND item_type = NEW.source_item_type
+                     FOR UPDATE;
+
+                    IF NOT FOUND OR source_item_removed_at IS NOT NULL THEN
+                        RAISE EXCEPTION 'Reservation source must be an active Product line on this ServiceOrder.'
+                            USING ERRCODE = '23514',
+                                  CONSTRAINT = 'ck_inventory_reservation_line_source_active';
+                    END IF;
+
+                    IF NEW.quantity_requested > source_item_quantity THEN
+                        RAISE EXCEPTION 'Requested reservation quantity exceeds the ServiceOrderItem quantity.'
+                            USING ERRCODE = '23514',
+                                  CONSTRAINT = 'ck_inventory_reservation_line_source_quantity';
+                    END IF;
+
+                    SELECT COALESCE(SUM(quantity_reserved::bigint - quantity_released::bigint), 0)
+                      INTO committed_item_quantity
+                      FROM inventory_reservation_line
+                     WHERE service_order_item_id = NEW.service_order_item_id;
+
+                    IF committed_item_quantity + NEW.quantity_reserved::bigint > source_item_quantity::bigint THEN
+                        RAISE EXCEPTION 'Committed reserved and consumed quantity exceeds the ServiceOrderItem quantity.'
+                            USING ERRCODE = '23514',
+                                  CONSTRAINT = 'ck_inventory_reservation_line_source_quantity';
                     END IF;
 
                     SELECT quantity_on_hand, quantity_reserved
@@ -513,6 +575,8 @@ public partial class AddServiceOrderInventoryReservations : Migration
             DROP FUNCTION IF EXISTS refresh_inventory_reservation_status();
             DROP TRIGGER IF EXISTS trg_inventory_reservation_line_maintain_counter ON inventory_reservation_line;
             DROP FUNCTION IF EXISTS maintain_inventory_reservation_line();
+            DROP TRIGGER IF EXISTS trg_service_order_item_locked_after_reservation ON service_order_item;
+            DROP FUNCTION IF EXISTS prevent_reserved_service_order_item_mutation();
             DROP TRIGGER IF EXISTS trg_inventory_reservation_immutable ON inventory_reservation;
             DROP FUNCTION IF EXISTS maintain_inventory_reservation_header();
             """);
