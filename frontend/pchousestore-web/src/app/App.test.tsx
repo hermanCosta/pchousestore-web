@@ -41,6 +41,10 @@ vi.mock("../serviceOrders/ServiceOrderList", () => ({
   default: () => <div data-testid="service-order-list">Service order list</div>,
 }));
 
+vi.mock("../partsToBuy/PartsToBuy", () => ({
+  default: () => <div data-testid="parts-to-buy">Parts to Buy workspace</div>,
+}));
+
 const shopSession = {
   companyId: "1",
   shopId: "10",
@@ -167,6 +171,18 @@ describe("Application shell navigation", () => {
       );
     },
   );
+
+  it("navigates to the Parts to Buy workspace", async () => {
+    const user = userEvent.setup();
+    await renderAuthenticatedApp();
+
+    await user.click(screen.getByRole("button", { name: "Parts to Buy" }));
+
+    expect(
+      screen.getByRole("button", { name: "Parts to Buy" }),
+    ).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("parts-to-buy")).toBeInTheDocument();
+  });
 
   it("navigates to the Service orders workspace", async () => {
     const user = userEvent.setup();
