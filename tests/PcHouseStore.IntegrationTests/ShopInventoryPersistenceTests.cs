@@ -68,55 +68,85 @@ public sealed class ShopInventoryPersistenceTests
 
             await ExecuteAsync(context, """
                 INSERT INTO company (id, name, address, contact_one, country_code, default_currency_code, time_zone, is_active)
-                VALUES (1, 'Test Company', 'Address', 'Contact', 'IE', 'EUR', 'Europe/Dublin', TRUE);
+                VALUES
+                    (1, 'Test Company', 'Address', 'Contact', 'IE', 'EUR', 'Europe/Dublin', TRUE),
+                    (2, 'Other Company', 'Address', 'Contact', 'IE', 'EUR', 'Europe/Dublin', TRUE);
                 INSERT INTO shop (id, company_id, code, name, time_zone, is_active, next_service_order_display_number)
-                VALUES (10, 1, 'MAIN', 'Main Shop', 'Europe/Dublin', TRUE, 1);
+                VALUES
+                    (10, 1, 'MAIN', 'Main Shop', 'Europe/Dublin', TRUE, 1),
+                    (20, 2, 'OTHER', 'Other Shop', 'Europe/Dublin', TRUE, 1);
                 INSERT INTO employee (id, company_id, employee_code, password_hash, is_active, must_change_password_at_next_use, credential_version, created_at, updated_at)
-                VALUES (20, 1, 'EMP001', 'hash', TRUE, FALSE, 1, now(), now());
+                VALUES
+                    (30, 1, 'EMP001', 'hash', TRUE, FALSE, 1, now(), now()),
+                    (31, 2, 'EMP002', 'hash', TRUE, FALSE, 1, now(), now());
                 INSERT INTO product_category (id, company_id, name, code, is_active, created_at, updated_at)
-                VALUES (30, 1, 'Hardware', 'HARDWARE', TRUE, now(), now());
+                VALUES
+                    (40, 1, 'Hardware', 'HARDWARE', TRUE, now(), now()),
+                    (41, 2, 'Other Hardware', 'HARDWARE', TRUE, now(), now());
                 INSERT INTO catalog_item (id, company_id, kind, name, list_price, product_category_id, inventory_tracking_mode, requires_bad_sector_count, is_active, created_at, updated_at)
                 VALUES
-                    (40, 1, 'PRODUCT', 'Quantity Product', 10, 30, 'QUANTITY', FALSE, TRUE, now(), now()),
-                    (41, 1, 'PRODUCT', 'Serialized Product', 10, 30, 'SERIALIZED_UNIT', FALSE, TRUE, now(), now()),
-                    (42, 1, 'SERVICE', 'Repair Service', 10, NULL, NULL, FALSE, TRUE, now(), now());
+                    (50, 1, 'PRODUCT', 'Quantity Product', 10, 40, 'QUANTITY', FALSE, TRUE, now(), now()),
+                    (51, 1, 'PRODUCT', 'Serialized Product', 10, 40, 'SERIALIZED_UNIT', FALSE, TRUE, now(), now()),
+                    (52, 1, 'SERVICE', 'Repair Service', 10, NULL, NULL, FALSE, TRUE, now(), now()),
+                    (53, 2, 'PRODUCT', 'Other Company Product', 10, 41, 'QUANTITY', FALSE, TRUE, now(), now());
                 INSERT INTO shop_inventory (id, company_id, shop_id, product_catalog_item_id, quantity_on_hand, quantity_reserved)
-                VALUES (50, 1, 10, 40, 0, 0);
+                VALUES (60, 1, 10, 50, 0, 0);
                 """);
 
             await AssertForeignKeyViolationAsync(context, """
                 INSERT INTO shop_inventory (id, company_id, shop_id, product_catalog_item_id)
-                VALUES (51, 1, 10, 41)
+                VALUES (61, 1, 10, 51)
                 """);
             await AssertForeignKeyViolationAsync(context, """
                 INSERT INTO shop_inventory (id, company_id, shop_id, product_catalog_item_id)
-                VALUES (52, 1, 10, 42)
+                VALUES (62, 1, 10, 52)
+                """);
+            await AssertForeignKeyViolationAsync(context, """
+                INSERT INTO shop_inventory (id, company_id, shop_id, product_catalog_item_id)
+                VALUES (63, 1, 10, 53)
+                """);
+            await AssertForeignKeyViolationAsync(context, """
+                INSERT INTO shop_inventory (id, company_id, shop_id, product_catalog_item_id)
+                VALUES (64, 1, 20, 50)
                 """);
 
             await using (var transaction = await context.Database.BeginTransactionAsync())
             {
                 await ExecuteAsync(context, """
-                    UPDATE shop_inventory SET quantity_on_hand = quantity_on_hand + 3 WHERE id = 50;
+                    UPDATE shop_inventory SET quantity_on_hand = quantity_on_hand + 3 WHERE id = 60;
                     INSERT INTO inventory_movement
                         (id, company_id, shop_id, product_catalog_item_id, shop_inventory_id,
                          quantity_delta, movement_kind, employee_id, occurred_at, reason)
-                    VALUES (60, 1, 10, 40, 50, 3, 'RECEIPT', 20, now(), 'Initial receipt');
+                    VALUES (70, 1, 10, 50, 60, 3, 'RECEIPT', 30, now(), 'Initial receipt');
                     """);
                 await transaction.CommitAsync();
             }
 
-            var balance = await ScalarLongAsync(context, "SELECT quantity_on_hand FROM shop_inventory WHERE id = 50");
-            var ledger = await ScalarLongAsync(context, "SELECT COALESCE(SUM(quantity_delta), 0) FROM inventory_movement WHERE shop_inventory_id = 50");
+            var balance = await ScalarLongAsync(context, "SELECT quantity_on_hand FROM shop_inventory WHERE id = 60");
+            var ledger = await ScalarLongAsync(context, "SELECT COALESCE(SUM(quantity_delta), 0) FROM inventory_movement WHERE shop_inventory_id = 60");
             Assert.Equal(3, balance);
             Assert.Equal(balance, ledger);
 
-            await AssertAppendOnlyViolationAsync(context, "UPDATE inventory_movement SET reason = 'changed' WHERE id = 60");
+            await AssertForeignKeyViolationAsync(context, """
+                INSERT INTO inventory_movement
+                    (id, company_id, shop_id, product_catalog_item_id, shop_inventory_id,
+                     quantity_delta, movement_kind, employee_id, occurred_at, reason)
+                VALUES (71, 1, 10, 50, 60, 1, 'RECEIPT', 31, now(), 'Wrong company employee')
+                """);
+            await AssertForeignKeyViolationAsync(context, """
+                INSERT INTO inventory_movement
+                    (id, company_id, shop_id, product_catalog_item_id, shop_inventory_id,
+                     quantity_delta, movement_kind, employee_id, occurred_at, reason)
+                VALUES (72, 1, 10, 51, 60, 1, 'RECEIPT', 30, now(), 'Wrong inventory product')
+                """);
+
+            await AssertAppendOnlyViolationAsync(context, "UPDATE inventory_movement SET reason = 'changed' WHERE id = 70");
             await AssertAppendOnlyViolationAsync(context, "DELETE FROM inventory_movement WHERE id = 60");
             await AssertAppendOnlyViolationAsync(context, "TRUNCATE inventory_movement");
 
             await using (var transaction = await context.Database.BeginTransactionAsync())
             {
-                await ExecuteAsync(context, "UPDATE shop_inventory SET quantity_on_hand = 99 WHERE id = 50");
+                await ExecuteAsync(context, "UPDATE shop_inventory SET quantity_on_hand = 99 WHERE id = 60");
                 var exception = await Assert.ThrowsAsync<PostgresException>(
                     () => ExecuteAsync(context, "SET CONSTRAINTS ALL IMMEDIATE"));
                 Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
@@ -127,24 +157,31 @@ public sealed class ShopInventoryPersistenceTests
             await using (var transaction = await context.Database.BeginTransactionAsync())
             {
                 await ExecuteAsync(context, """
-                    UPDATE shop_inventory SET quantity_on_hand = quantity_on_hand - 4 WHERE id = 50;
+                    UPDATE shop_inventory SET quantity_on_hand = quantity_on_hand - 4 WHERE id = 60;
                     INSERT INTO inventory_movement
                         (id, company_id, shop_id, product_catalog_item_id, shop_inventory_id,
                          quantity_delta, movement_kind, employee_id, occurred_at, reason)
-                    VALUES (61, 1, 10, 40, 50, -4, 'ADJUSTMENT_OUT', 20, now(), 'Write-off');
+                    VALUES (72, 1, 10, 50, 60, -4, 'ADJUSTMENT_OUT', 30, now(), 'Write-off');
                     """);
                 await transaction.CommitAsync();
             }
 
-            Assert.Equal(-1, await ScalarLongAsync(context, "SELECT quantity_on_hand FROM shop_inventory WHERE id = 50"));
+            Assert.Equal(-1, await ScalarLongAsync(context, "SELECT quantity_on_hand FROM shop_inventory WHERE id = 60"));
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var firstAdjustment = ApplyConcurrentReceiptAsync(connectionString, start);
+            var secondAdjustment = ApplyConcurrentReceiptAsync(connectionString, start);
+            start.SetResult();
+            await Task.WhenAll(firstAdjustment, secondAdjustment);
+            Assert.Equal(1, await ScalarLongAsync(context, "SELECT quantity_on_hand FROM shop_inventory WHERE id = 60"));
+            Assert.Equal(1, await ScalarLongAsync(context, "SELECT COALESCE(SUM(quantity_delta), 0) FROM inventory_movement WHERE shop_inventory_id = 60"));
             await AssertCheckViolationAsync(context,
-                "UPDATE shop_inventory SET quantity_reserved = -1 WHERE id = 50",
+                "UPDATE shop_inventory SET quantity_reserved = -1 WHERE id = 60",
                 "ck_shop_inventory_quantity_reserved");
             await AssertCheckViolationAsync(context, """
                 INSERT INTO inventory_movement
                     (id, company_id, shop_id, product_catalog_item_id, shop_inventory_id,
                      quantity_delta, movement_kind, employee_id, occurred_at, reason)
-                VALUES (62, 1, 10, 40, 50, 0, 'RECEIPT', 20, now(), 'Invalid zero movement')
+                VALUES (73, 1, 10, 50, 60, 0, 'RECEIPT', 30, now(), 'Invalid zero movement')
                 """, "ck_inventory_movement_quantity_delta");
         }
         finally
@@ -155,6 +192,37 @@ public sealed class ShopInventoryPersistenceTests
             drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
             await drop.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task ApplyConcurrentReceiptAsync(
+        string connectionString,
+        TaskCompletionSource start)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await start.Task;
+
+        await using (var update = connection.CreateCommand())
+        {
+            update.Transaction = transaction;
+            update.CommandText = "UPDATE shop_inventory SET quantity_on_hand = quantity_on_hand + 1 WHERE id = 60";
+            await update.ExecuteNonQueryAsync();
+        }
+
+        await using (var movement = connection.CreateCommand())
+        {
+            movement.Transaction = transaction;
+            movement.CommandText = """
+                INSERT INTO inventory_movement
+                    (company_id, shop_id, product_catalog_item_id, shop_inventory_id,
+                     quantity_delta, movement_kind, employee_id, occurred_at, reason)
+                VALUES (1, 10, 50, 60, 1, 'RECEIPT', 30, now(), 'Concurrent receipt')
+                """;
+            await movement.ExecuteNonQueryAsync();
+        }
+
+        await transaction.CommitAsync();
     }
 
     private static async Task ExecuteAsync(PcHouseStoreDbContext context, string sql)
