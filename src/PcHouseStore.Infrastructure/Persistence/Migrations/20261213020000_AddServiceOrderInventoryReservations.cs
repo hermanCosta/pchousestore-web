@@ -77,7 +77,7 @@ public partial class AddServiceOrderInventoryReservations : Migration
                 table.CheckConstraint("ck_inventory_reservation_line_quantities",
                     "quantity_requested > 0 AND quantity_reserved > 0 AND quantity_reserved <= quantity_requested " +
                     "AND quantity_consumed >= 0 AND quantity_released >= 0 " +
-                    "AND quantity_consumed + quantity_released <= quantity_reserved");
+                    "AND quantity_consumed::bigint + quantity_released::bigint <= quantity_reserved::bigint");
                 table.ForeignKey("FK_inventory_reservation_line_header_scope",
                     x => new { x.reservation_id, x.service_order_id, x.shop_id, x.company_id },
                     "inventory_reservation", new[] { "id", "service_order_id", "shop_id", "company_id" },
