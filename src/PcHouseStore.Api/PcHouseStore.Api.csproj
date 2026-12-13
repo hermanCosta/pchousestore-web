@@ -21,6 +21,7 @@
     <Compile Include="ServiceOrderHistoryAdapters.cs" />
     <Compile Include="ServiceOrderEndpoints.cs" />
     <Compile Include="PartsToBuyEndpoints.cs" />
+    <Compile Include="ServicePartRequirementEndpoints.cs" />
   </ItemGroup>
 
   <ItemGroup>
