@@ -298,11 +298,6 @@ export default function ServiceOrderList() {
           {startWorkNotice}
         </p>
       )}
-      {startWorkError && (
-        <p className="service-order-list-error" role="alert">
-          {startWorkError}
-        </p>
-      )}
 
       <div className="service-order-list-results" aria-busy={loading}>
         <div className="service-order-list-summary" aria-live="polite">
