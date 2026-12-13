@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.History;
