@@ -47,6 +47,10 @@ jobs:
           cache-dependency-path: frontend/pchousestore-web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - name: Preview Start Work Prettier output
+        run: |
+          npx prettier --write src/serviceOrders/ServiceOrderList.tsx src/serviceOrders/ServiceOrderList.test.tsx src/serviceOrders/serviceOrderListApi.ts src/serviceOrders/serviceOrderListApi.test.ts src/styles.css
+          git diff -- src/serviceOrders/ServiceOrderList.tsx src/serviceOrders/ServiceOrderList.test.tsx src/serviceOrders/serviceOrderListApi.ts src/serviceOrders/serviceOrderListApi.test.ts src/styles.css
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
