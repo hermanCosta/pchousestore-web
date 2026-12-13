@@ -70,7 +70,6 @@ public sealed class CatalogItemRecordConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.Kind).HasColumnName("kind").HasMaxLength(20).IsRequired();
         builder.Property(x => x.Name).HasColumnName("name").HasMaxLength(200).IsRequired();
         builder.Property(x => x.Sku).HasColumnName("sku").HasMaxLength(12);
-        builder.Property(x => x.ReferenceUrls).HasColumnName("reference_urls").HasColumnType("text[]").HasDefaultValueSql("ARRAY[]::text[]").IsRequired();
         builder.Property(x => x.ListPrice).HasColumnName("list_price").HasPrecision(19, 2).IsRequired();
         builder.Property(x => x.ProductCategoryId).HasColumnName("product_category_id");
         builder.Property(x => x.InventoryTrackingMode).HasColumnName("inventory_tracking_mode").HasMaxLength(24);
@@ -85,6 +84,11 @@ public sealed class CatalogItemRecordConfiguration : IEntityTypeConfiguration<Ca
         builder.HasOne<CompanyRecord>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ProductCategoryRecord>().WithMany().HasForeignKey(x => new { x.ProductCategoryId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(x => x.ExternalReferences).WithOne()
+            .HasForeignKey(x => new { x.ProductCatalogItemId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_product_external_reference_catalog_item")
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }
 
