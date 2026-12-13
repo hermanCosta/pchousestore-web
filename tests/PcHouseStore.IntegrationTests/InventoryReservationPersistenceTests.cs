@@ -61,7 +61,7 @@ public sealed class InventoryReservationPersistenceTests
         using var context = new PcHouseStoreDbContext(options);
         var snapshot = context.GetService<IModelRuntimeInitializer>().Initialize(
             context.GetService<IMigrationsAssembly>().ModelSnapshot!.Model,
-            designTime: true);
+            designTime: false);
         var current = context.GetService<IDesignTimeModel>().Model;
         var differences = context.GetService<IMigrationsModelDiffer>().GetDifferences(
             snapshot.GetRelationalModel(),
