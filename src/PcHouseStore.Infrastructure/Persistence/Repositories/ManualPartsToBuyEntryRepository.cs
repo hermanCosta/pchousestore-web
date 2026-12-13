@@ -222,7 +222,7 @@ public sealed class ManualPartsToBuyEntryRepository(
             ShopSessionId = null,
             ActorType = "EMPLOYEE",
             ActorEmployeeId = actor.EmployeeId,
-            ResourceType = "ManualPartsToBuyEntry",
+            ResourceType = "ManualPartToBuy",
             ResourceId = entry.Id,
             ActionCode = actionCode,
             OccurredAt = occurredAt
