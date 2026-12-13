@@ -117,7 +117,8 @@ public sealed class ShopInventoryPersistenceTests
             await using (var transaction = await context.Database.BeginTransactionAsync())
             {
                 await ExecuteAsync(context, "UPDATE shop_inventory SET quantity_on_hand = 99 WHERE id = 50");
-                var exception = await Assert.ThrowsAsync<PostgresException>(() => transaction.CommitAsync());
+                var exception = await Assert.ThrowsAsync<PostgresException>(
+                    () => ExecuteAsync(context, "SET CONSTRAINTS ALL IMMEDIATE"));
                 Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
                 Assert.Equal("ck_shop_inventory_ledger_balance", exception.ConstraintName);
                 await transaction.RollbackAsync();
