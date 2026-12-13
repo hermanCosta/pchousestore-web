@@ -52,7 +52,7 @@ public sealed class ManualPartsToBuyEntryRepository(
         var (companyId, shopId) = await GetActiveScopeAsync(cancellationToken);
         var entry = await dbContext.ManualPartsToBuyEntries
             .FromSqlInterpolated($"""
-                SELECT * FROM manual_parts_to_buy_entry
+                SELECT * FROM manual_part_to_buy
                 WHERE id = {command.EntryId}
                   AND company_id = {companyId}
                   AND shop_id = {shopId}
@@ -60,7 +60,7 @@ public sealed class ManualPartsToBuyEntryRepository(
                 """)
             .SingleOrDefaultAsync(cancellationToken);
         if (entry is null)
-            throw new ManualPartsToBuyEntryException("manual_parts_to_buy_entry_not_found",
+            throw new ManualPartsToBuyEntryException("manual_part_to_buy_not_found",
                 "The manual Parts to Buy entry was not found in the active Shop.", 404);
 
         var product = await ResolveProductAsync(command.ProductCatalogItemId, companyId, cancellationToken);
@@ -114,7 +114,7 @@ public sealed class ManualPartsToBuyEntryRepository(
         var (companyId, shopId) = await GetActiveScopeAsync(cancellationToken);
         var entry = await dbContext.ManualPartsToBuyEntries
             .FromSqlInterpolated($"""
-                SELECT * FROM manual_parts_to_buy_entry
+                SELECT * FROM manual_part_to_buy
                 WHERE id = {command.EntryId}
                   AND company_id = {companyId}
                   AND shop_id = {shopId}
@@ -122,7 +122,7 @@ public sealed class ManualPartsToBuyEntryRepository(
                 """)
             .SingleOrDefaultAsync(cancellationToken);
         if (entry is null)
-            throw new ManualPartsToBuyEntryException("manual_parts_to_buy_entry_not_found",
+            throw new ManualPartsToBuyEntryException("manual_part_to_buy_not_found",
                 "The manual Parts to Buy entry was not found in the active Shop.", 404);
 
         dbContext.ManualPartsToBuyEntries.Remove(entry);
