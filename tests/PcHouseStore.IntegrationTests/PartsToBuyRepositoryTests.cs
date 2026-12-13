@@ -104,6 +104,9 @@ public sealed class PartsToBuyRepositoryTests
             Assert.Equal(3, group.QuantityToBuy);
             var order = Assert.Single(group.ServiceOrders);
             Assert.Equal(seed.ServiceOrderId.ToString(), order.ServiceOrderId);
+            Assert.Equal("Test Customer", order.CustomerName);
+            Assert.Equal("Test", order.DeviceBrand);
+            Assert.Equal("Laptop", order.DeviceModel);
             Assert.Equal(8, order.UncoveredQuantity);
 
             Assert.Equal(3, result.ManualEntries.Count);

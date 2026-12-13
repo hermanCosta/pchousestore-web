@@ -6,6 +6,9 @@ public sealed record PartsToBuyServiceOrderContributionDto(
     string ServiceOrderId,
     long DisplayNumber,
     DateTime CreatedAtUtc,
+    string CustomerName,
+    string DeviceBrand,
+    string DeviceModel,
     int UncoveredQuantity);
 
 public sealed record PartsToBuyProductGroupDto(

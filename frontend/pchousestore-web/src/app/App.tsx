@@ -49,7 +49,8 @@ const adminPageTitles: Record<AdminPage, string> = {
 };
 const adminPageDescriptions: Record<AdminPage, string> = {
   "service-orders": "Search and review service orders for this Shop.",
-  "parts-to-buy": "Review uncovered service order demand and independent manual reminders for this Shop.",
+  "parts-to-buy":
+    "Review uncovered service order demand and independent manual reminders for this Shop.",
   "shop-profile": "Your active Shop details.",
   "shop-access-credential": "Manage this Shop's sign-in credential.",
   "employee-password-change":

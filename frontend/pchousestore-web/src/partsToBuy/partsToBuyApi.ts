@@ -4,6 +4,9 @@ export type PartsToBuyServiceOrderContribution = {
   serviceOrderId: string;
   displayNumber: number;
   createdAtUtc: string;
+  customerName: string;
+  deviceBrand: string;
+  deviceModel: string;
   uncoveredQuantity: number;
 };
 

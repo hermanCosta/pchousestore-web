@@ -32,6 +32,9 @@ const demandResponse = {
           serviceOrderId: "90",
           displayNumber: 104,
           createdAtUtc: "2026-12-13T10:00:00Z",
+          customerName: "Test Customer",
+          deviceBrand: "Dell",
+          deviceModel: "Latitude 5420",
           uncoveredQuantity: 6,
         },
       ],
@@ -106,7 +109,11 @@ describe("Parts to Buy workspace", () => {
     expect(screen.getByText("SSD 1TB")).toBeInTheDocument();
     expect(screen.getByText("4 unit(s) to buy")).toBeInTheDocument();
     expect(screen.getByText("#104")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Manual entries" })).toBeInTheDocument();
+    expect(screen.getByText("Test Customer")).toBeInTheDocument();
+    expect(screen.getByText("Dell Latitude 5420")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Manual entries" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("USB-C adapter")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "https://parts.example/usb-c" }),

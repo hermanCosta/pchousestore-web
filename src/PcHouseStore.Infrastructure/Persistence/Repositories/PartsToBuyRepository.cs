@@ -22,6 +22,12 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
                 on new { requirement.ServiceOrderId, requirement.CompanyId } equals new { ServiceOrderId = order.Id, order.CompanyId }
             join product in dbContext.CatalogItems.AsNoTracking()
                 on new { requirement.ProductCatalogItemId, requirement.CompanyId } equals new { ProductCatalogItemId = product.Id, product.CompanyId }
+            join customer in dbContext.Customers.AsNoTracking()
+                on new { order.CustomerId, order.CompanyId } equals new { CustomerId = customer.Id, customer.CompanyId }
+            join person in dbContext.People.AsNoTracking()
+                on new { customer.PersonId, customer.CompanyId } equals new { PersonId = person.Id, person.CompanyId }
+            join device in dbContext.Devices.AsNoTracking()
+                on new { order.DeviceId, order.CompanyId } equals new { DeviceId = device.Id, device.CompanyId }
             where requirement.CompanyId == companyId &&
                   requirement.ShopId == shopId &&
                   requirement.Status != "CANCELLED"
@@ -30,6 +36,8 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
                 Requirement = requirement,
                 Order = order,
                 Product = product,
+                Person = person,
+                Device = device,
                 ReservedQuantity = dbContext.InventoryReservationLines
                     .Where(line => line.ServiceOrderItemId == requirement.ServiceOrderItemId &&
                                    line.ServiceOrderId == requirement.ServiceOrderId &&
@@ -62,6 +70,9 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
                 row.Order.Id,
                 row.Order.DisplayNumber,
                 row.Order.CreatedAt,
+                row.Person.FirstName + " " + row.Person.LastName,
+                row.Device.Brand,
+                row.Device.Model,
                 row.Requirement.RequiredQuantity,
                 row.ReservedQuantity,
                 row.Inventory == null
@@ -79,11 +90,22 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
             .Select(group =>
             {
                 var contributions = group
-                    .GroupBy(row => new { row.ServiceOrderId, row.DisplayNumber, row.ServiceOrderCreatedAtUtc })
+                    .GroupBy(row => new
+                    {
+                        row.ServiceOrderId,
+                        row.DisplayNumber,
+                        row.ServiceOrderCreatedAtUtc,
+                        row.CustomerName,
+                        row.DeviceBrand,
+                        row.DeviceModel
+                    })
                     .Select(orderGroup => new PartsToBuyServiceOrderContributionDto(
                         orderGroup.Key.ServiceOrderId.ToString(),
                         orderGroup.Key.DisplayNumber,
                         orderGroup.Key.ServiceOrderCreatedAtUtc,
+                        orderGroup.Key.CustomerName,
+                        orderGroup.Key.DeviceBrand,
+                        orderGroup.Key.DeviceModel,
                         orderGroup.Sum(row => row.UncoveredQuantity)))
                     .OrderByDescending(order => order.CreatedAtUtc)
                     .ThenByDescending(order => order.DisplayNumber)
@@ -205,6 +227,9 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
         long ServiceOrderId,
         long DisplayNumber,
         DateTime ServiceOrderCreatedAtUtc,
+        string CustomerName,
+        string DeviceBrand,
+        string DeviceModel,
         int RequiredQuantity,
         int ReservedQuantity,
         int AvailableStockQuantity)

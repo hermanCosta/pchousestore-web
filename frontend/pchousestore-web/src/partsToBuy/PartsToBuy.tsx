@@ -122,6 +122,9 @@ export default function PartsToBuy() {
   const selectedProduct = products.find(
     (product) => product.id === productCatalogItemId,
   );
+  const hasNoResults =
+    response.serviceOrderDemand.length === 0 &&
+    response.manualEntries.length === 0;
 
   function resetForm() {
     setEditingEntry(null);
@@ -280,6 +283,12 @@ export default function PartsToBuy() {
         </p>
       )}
 
+      {!loading && hasNoResults && (
+        <p className="parts-to-buy-empty" role="status">
+          {debouncedSearch ? "No parts found" : "No parts to buy yet"}
+        </p>
+      )}
+
       <section
         className="parts-to-buy-section"
         aria-labelledby="parts-to-buy-demand-title"
@@ -300,9 +309,7 @@ export default function PartsToBuy() {
             Loading service order demand…
           </p>
         ) : response.serviceOrderDemand.length === 0 ? (
-          <p className="parts-to-buy-empty">
-            No uncovered service order demand requires purchasing.
-          </p>
+          !hasNoResults && <p className="parts-to-buy-empty">No items</p>
         ) : (
           <div className="parts-to-buy-demand-list">
             {response.serviceOrderDemand.map((group) => (
@@ -333,6 +340,10 @@ export default function PartsToBuy() {
                     {group.serviceOrders.map((order) => (
                       <li key={order.serviceOrderId}>
                         <strong>#{order.displayNumber}</strong>
+                        <span>{order.customerName}</span>
+                        <span>
+                          {order.deviceBrand} {order.deviceModel}
+                        </span>
                         <span>{formatDate(order.createdAtUtc)}</span>
                         <span>{order.uncoveredQuantity} uncovered</span>
                       </li>
@@ -366,9 +377,7 @@ export default function PartsToBuy() {
             Loading manual entries…
           </p>
         ) : response.manualEntries.length === 0 ? (
-          <p className="parts-to-buy-empty">
-            No manual entries match this search.
-          </p>
+          !hasNoResults && <p className="parts-to-buy-empty">No items</p>
         ) : (
           <div className="parts-to-buy-manual-list">
             {response.manualEntries.map((entry) => (
