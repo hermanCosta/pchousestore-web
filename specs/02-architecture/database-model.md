@@ -348,7 +348,7 @@ Only explicitly selected `StockReturnLine` quantities are physically received. A
 
 | Table | Key columns / purpose | Important constraints |
 |---|---|---|
-| `service_part_requirement` | `id`, `company_id`, `shop_id`, `service_order_id`, `service_order_item_id`, `product_catalog_item_id`, `required_quantity INT`, `blocks_work`, `status` (`OPEN`/`PARTIALLY_RESERVED`/`RESERVED`/`CANCELLED`), `created_by_employee_id`, `created_at`, `cancelled_at` | Migration `20261213030000_AddServicePartRequirements`; exactly one requirement per Product ServiceOrderItem; positive whole-unit quantity; composite FKs enforce Company, Shop, order, employee and Product source; source and requirement facts are immutable; cancellation is terminal and requires all active reservation quantity released; reserved quantity is derived from active reservation lines |
+| `service_part_requirement` | `id`, `company_id`, `shop_id`, `service_order_id`, `service_order_item_id`, `product_catalog_item_id`, `required_quantity INT`, `blocks_work`, `status` (`OPEN`/`PARTIALLY_RESERVED`/`RESERVED`/`CANCELLED`), `created_by_employee_id`, `created_at`, `cancelled_at` | Migration `20261213030000_AddServicePartRequirements`; exactly one requirement per Product ServiceOrderItem; positive whole-unit quantity; composite FKs enforce Company, Shop, order, employee and Product source; requirement identity and source attribution are immutable; required quantity and blocking flag may be updated while quantity remains positive, does not exceed the source Product line, and does not fall below already reserved/consumed quantity; cancellation is terminal and requires all active reservation quantity released; reserved quantity is derived from active reservation lines |
 
 Parts to Buy behavior:
 
