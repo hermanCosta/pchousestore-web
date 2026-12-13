@@ -167,10 +167,10 @@ public sealed class ShopInventoryPersistenceTests
             }
 
             Assert.Equal(-1, await ScalarLongAsync(context, "SELECT quantity_on_hand FROM shop_inventory WHERE id = 60"));
-            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var start = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var firstAdjustment = ApplyConcurrentReceiptAsync(connectionString, start);
             var secondAdjustment = ApplyConcurrentReceiptAsync(connectionString, start);
-            start.SetResult();
+            start.SetResult(true);
             await Task.WhenAll(firstAdjustment, secondAdjustment);
             Assert.Equal(1, await ScalarLongAsync(context, "SELECT quantity_on_hand FROM shop_inventory WHERE id = 60"));
             Assert.Equal(1, await ScalarLongAsync(context, "SELECT COALESCE(SUM(quantity_delta), 0) FROM inventory_movement WHERE shop_inventory_id = 60"));
@@ -196,7 +196,7 @@ public sealed class ShopInventoryPersistenceTests
 
     private static async Task ApplyConcurrentReceiptAsync(
         string connectionString,
-        TaskCompletionSource start)
+        TaskCompletionSource<bool> start)
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync();
