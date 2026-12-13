@@ -70,6 +70,7 @@ public sealed class CatalogItemRecord
     public string Kind { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Sku { get; set; }
+    public string[] ReferenceUrls { get; set; } = [];
     public decimal ListPrice { get; set; }
     public long? ProductCategoryId { get; set; }
     public string? InventoryTrackingMode { get; set; }
