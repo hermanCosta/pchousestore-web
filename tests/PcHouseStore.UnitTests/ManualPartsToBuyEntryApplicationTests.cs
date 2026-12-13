@@ -25,7 +25,7 @@ public sealed class ManualPartsToBuyEntryApplicationTests
     }
 
     [Fact]
-    public async Task Update_RejectsMissingFreeTextDescription()
+    public Task Update_RejectsMissingFreeTextDescription()
     {
         var validator = new CapturingValidator();
         var repository = new CapturingRepository();
@@ -40,6 +40,7 @@ public sealed class ManualPartsToBuyEntryApplicationTests
         Assert.Equal(400, exception.StatusCode);
         Assert.Null(repository.UpdateCommand);
         Assert.False(validator.Called);
+        return Task.CompletedTask;
     }
 
     [Fact]
