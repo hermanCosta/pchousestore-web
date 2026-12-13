@@ -70,6 +70,7 @@ public sealed class CatalogItemRecordConfiguration : IEntityTypeConfiguration<Ca
         builder.Property(x => x.Kind).HasColumnName("kind").HasMaxLength(20).IsRequired();
         builder.Property(x => x.Name).HasColumnName("name").HasMaxLength(200).IsRequired();
         builder.Property(x => x.Sku).HasColumnName("sku").HasMaxLength(12);
+        builder.Property(x => x.ReferenceUrls).HasColumnName("reference_urls").HasColumnType("text[]").HasDefaultValueSql("ARRAY[]::text[]").IsRequired();
         builder.Property(x => x.ListPrice).HasColumnName("list_price").HasPrecision(19, 2).IsRequired();
         builder.Property(x => x.ProductCategoryId).HasColumnName("product_category_id");
         builder.Property(x => x.InventoryTrackingMode).HasColumnName("inventory_tracking_mode").HasMaxLength(24);
