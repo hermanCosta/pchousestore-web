@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.Security;
@@ -185,8 +186,8 @@ public sealed class ManualPartsToBuyEntryRepository(
                 .Select(reference => reference.Url)
                 .ToListAsync(cancellationToken);
         return new ManualPartsToBuyEntryDto(
-            entry.Id.ToString(),
-            entry.ProductCatalogItemId?.ToString(),
+            entry.Id.ToString(CultureInfo.InvariantCulture),
+            entry.ProductCatalogItemId?.ToString(CultureInfo.InvariantCulture),
             product?.Name,
             entry.Description,
             entry.Quantity,
