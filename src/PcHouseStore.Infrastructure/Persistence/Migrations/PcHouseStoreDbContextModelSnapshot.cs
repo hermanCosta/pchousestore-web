@@ -1461,6 +1461,36 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServicePartRequirementRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<bool>("BlocksWork").ValueGeneratedOnAdd().HasColumnType("boolean").HasDefaultValue(true).HasColumnName("blocks_work");
+                    b.Property<DateTime?>("CancelledAt").HasColumnType("timestamp with time zone").HasColumnName("cancelled_at");
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<DateTime>("CreatedAt").IsRequired().HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<long>("CreatedByEmployeeId").HasColumnType("bigint").HasColumnName("created_by_employee_id");
+                    b.Property<long>("ProductCatalogItemId").HasColumnType("bigint").HasColumnName("product_catalog_item_id");
+                    b.Property<int>("RequiredQuantity").HasColumnType("integer").HasColumnName("required_quantity");
+                    b.Property<long>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long>("ServiceOrderItemId").HasColumnType("bigint").HasColumnName("service_order_item_id");
+                    b.Property<string>("SourceItemType").IsRequired().ValueGeneratedOnAdd().HasMaxLength(20).HasColumnType("character varying(20)").HasDefaultValue("PRODUCT").HasColumnName("source_item_type");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd().HasMaxLength(24).HasColumnType("character varying(24)").HasDefaultValue("OPEN").HasColumnName("status");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "ServiceOrderId", "ShopId", "CompanyId").HasName("ak_service_part_requirement_order_shop_scope");
+                    b.HasIndex("ServiceOrderItemId").IsUnique().HasDatabaseName("uq_service_part_requirement_order_item");
+                    b.HasIndex("ServiceOrderId", "CompanyId", "ShopId").HasDatabaseName("ix_service_part_requirement_order_scope");
+                    b.HasIndex("ProductCatalogItemId", "ShopId", "CompanyId", "Status").HasDatabaseName("ix_service_part_requirement_product_shop_status");
+                    b.HasIndex("ShopId", "CompanyId", "Status", "CreatedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_service_part_requirement_shop_status_time");
+                    b.ToTable("service_part_requirement", t =>
+                    {
+                        t.HasCheckConstraint("ck_service_part_requirement_cancelled", "(status = 'CANCELLED' AND cancelled_at IS NOT NULL) OR (status <> 'CANCELLED' AND cancelled_at IS NULL)");
+                        t.HasCheckConstraint("ck_service_part_requirement_product_source", "source_item_type = 'PRODUCT'");
+                        t.HasCheckConstraint("ck_service_part_requirement_quantity", "required_quantity > 0");
+                        t.HasCheckConstraint("ck_service_part_requirement_status", "status IN ('OPEN', 'PARTIALLY_RESERVED', 'RESERVED', 'CANCELLED')");
+                    });
+                });
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderItemRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -2852,6 +2882,13 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServicePartRequirementRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("CreatedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderItemRecord", null).WithMany().HasForeignKey("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasPrincipalKey("Id", "ServiceOrderId", "CompanyId", "CatalogItemId", "ItemType").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderRecord", null).WithMany().HasForeignKey("ServiceOrderId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany().HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderItemRecord", b =>
                 {
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CatalogItemRecord", null)
