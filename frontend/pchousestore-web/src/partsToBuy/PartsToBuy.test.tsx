@@ -124,20 +124,23 @@ describe("Parts to Buy workspace", () => {
     },
   );
 
-  it("shows the empty workspace message and keeps manual entry available", async () => {
-    getPartsMock.mockResolvedValue({
-      serviceOrderDemand: [],
-      manualEntries: [],
-    });
-    render(<PartsToBuy />);
+  it(
+    "shows the empty workspace message and keeps manual entry available",
+    async () => {
+      getPartsMock.mockResolvedValue({
+        serviceOrderDemand: [],
+        manualEntries: [],
+      });
+      render(<PartsToBuy />);
 
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "No parts to buy yet",
-    );
-    expect(
-      screen.getByRole("button", { name: "Add manual entry" }),
-    ).toBeInTheDocument();
-  });
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "No parts to buy yet",
+      );
+      expect(
+        screen.getByRole("button", { name: "Add manual entry" }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it(
     "creates a free-text manual entry only after employee verification",
@@ -145,7 +148,9 @@ describe("Parts to Buy workspace", () => {
       const user = userEvent.setup();
       render(<PartsToBuy />);
 
-      await user.click(screen.getByRole("button", { name: "Add manual entry" }));
+      await user.click(
+        screen.getByRole("button", { name: "Add manual entry" }),
+      );
       await user.selectOptions(
         screen.getByLabelText("Entry type"),
         "description",
