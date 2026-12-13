@@ -8,14 +8,14 @@ public sealed class ManualPartsToBuyEntryRecordConfiguration : IEntityTypeConfig
 {
     public void Configure(EntityTypeBuilder<ManualPartsToBuyEntryRecord> builder)
     {
-        builder.ToTable("manual_parts_to_buy_entry", table =>
+        builder.ToTable("manual_part_to_buy", table =>
         {
-            table.HasCheckConstraint("ck_manual_parts_to_buy_entry_quantity", "quantity > 0");
+            table.HasCheckConstraint("ck_manual_part_to_buy_quantity", "quantity > 0");
             table.HasCheckConstraint(
-                "ck_manual_parts_to_buy_entry_source",
-                "(product_catalog_item_id IS NOT NULL AND description IS NULL AND cardinality(reference_urls) = 0) OR (product_catalog_item_id IS NULL AND description IS NOT NULL AND length(btrim(description)) > 0)");
+                "ck_manual_part_to_buy_source",
+                "(product_catalog_item_id IS NOT NULL AND description IS NULL) OR (product_catalog_item_id IS NULL AND description IS NOT NULL AND length(btrim(description)) > 0)");
         });
-        builder.HasKey(x => x.Id).HasName("pk_manual_parts_to_buy_entry");
+        builder.HasKey(x => x.Id).HasName("pk_manual_part_to_buy");
         builder.HasAlternateKey(x => new { x.Id, x.ShopId, x.CompanyId })
             .HasName("ak_manual_parts_to_buy_entry_shop_scope");
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
@@ -24,8 +24,6 @@ public sealed class ManualPartsToBuyEntryRecordConfiguration : IEntityTypeConfig
         builder.Property(x => x.ProductCatalogItemId).HasColumnName("product_catalog_item_id");
         builder.Property(x => x.Description).HasColumnName("description").HasColumnType("text");
         builder.Property(x => x.Quantity).HasColumnName("quantity").HasDefaultValue(1).IsRequired();
-        builder.Property(x => x.ReferenceUrls).HasColumnName("reference_urls").HasColumnType("text[]")
-            .HasDefaultValueSql("ARRAY[]::text[]").IsRequired();
         builder.Property(x => x.CreatedByEmployeeId).HasColumnName("created_by_employee_id").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(x => x.UpdatedByEmployeeId).HasColumnName("updated_by_employee_id").IsRequired();
