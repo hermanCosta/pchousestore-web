@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
         services.TryAddSingleton<IServiceOrderListQueryValidator, ServiceOrderListQueryValidator>();
         services.TryAddScoped<IPartsToBuyQueryHandler, PartsToBuyQueryHandler>();
+        services.TryAddScoped<IManualPartsToBuyEntryCommandHandler, ManualPartsToBuyEntryCommandHandler>();
         services.TryAddScoped<IServicePartRequirementCommandHandler, ServicePartRequirementCommandHandler>();
         services.TryAddScoped<IServiceOrderListQueryHandler, ServiceOrderListQueryHandler>();
         return services;
