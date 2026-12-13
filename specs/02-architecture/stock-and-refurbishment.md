@@ -217,7 +217,7 @@ STOCK-02 implements the quantity-tracked ServiceOrder reservation slice. It does
 - Release closes the remaining active quantity and restores availability only. It does not change on-hand or create an InventoryMovement.
 - Consume may be partial. It reduces reserved and on-hand by the same quantity and appends a negative SERVICE_CONSUMPTION movement referencing the reservation line in the same transaction.
 - Reservation lines preserve immutable source/target/requested/reserved identity. Consumed and released quantities are monotonic and cannot exceed the reserved amount. Header status is reconciled from line quantities at commit.
-- Every successful reserve/release/consume operation requires fresh employee credentials and writes the server-resolved employee, Shop and timestamp to the ServiceOrder event and History/Notes in the same transaction. Commands are idempotent; failures leave no stock, reservation, movement, event or History side effect.
+- STOCK-02 exposes no reservation command/API: ServicePartRequirement does not exist yet. STOCK-03 adds the reserve/release/consume commands, fresh employee credential validation, idempotency and ServiceOrder event plus History/Notes integration. Those records must commit atomically with the stock mutation.
 - Reservation line source is a PRODUCT ServiceOrderItem and the target is the matching quantity-tracked ShopInventory row in the same Company and Shop. STOCK-03 adds ServicePartRequirement and connects requirement coverage; no supplier/procurement workflow is introduced.
 
 The physical key, trigger, index and PostgreSQL validation design is in Relational Database Model, section STOCK-02 — explicit ServiceOrder reservation persistence.
