@@ -121,8 +121,8 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
         {
             var pattern = $"%{EscapeLikePattern(query.Search.Trim())}%";
             manualQuery = manualQuery.Where(row =>
-                (row.ProductName != null && EF.Functions.ILike(row.ProductName, pattern, "\\\\")) ||
-                (row.Entry.Description != null && EF.Functions.ILike(row.Entry.Description, pattern, "\\\\")));
+                (row.ProductName != null && EF.Functions.ILike(row.ProductName, pattern, "\\")) ||
+                (row.Entry.Description != null && EF.Functions.ILike(row.Entry.Description, pattern, "\\")));
         }
 
         var manualRows = await manualQuery
