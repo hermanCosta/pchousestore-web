@@ -59,7 +59,9 @@ public sealed class InventoryReservationPersistenceTests
             .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test")
             .Options;
         using var context = new PcHouseStoreDbContext(options);
-        var snapshot = context.GetService<IMigrationsAssembly>().ModelSnapshot!.Model;
+        var snapshot = context.GetService<IModelRuntimeInitializer>().Initialize(
+            context.GetService<IMigrationsAssembly>().ModelSnapshot!.Model,
+            designTime: true);
         var current = context.GetService<IDesignTimeModel>().Model;
         var differences = context.GetService<IMigrationsModelDiffer>().GetDifferences(
             snapshot.GetRelationalModel(),
