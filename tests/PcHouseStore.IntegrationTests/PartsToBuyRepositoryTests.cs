@@ -46,6 +46,46 @@ public sealed class PartsToBuyRepositoryTests
             });
             await context.SaveChangesAsync();
 
+            var createdAt = DateTime.UtcNow;
+            context.ManualPartsToBuyEntries.AddRange(
+                new ManualPartsToBuyEntryRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    ProductCatalogItemId = seed.ProductCatalogItemId,
+                    Quantity = 2,
+                    ReferenceUrls = [],
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = createdAt.AddMinutes(-2),
+                    UpdatedByEmployeeId = seed.EmployeeId,
+                    UpdatedAt = createdAt.AddMinutes(-2)
+                },
+                new ManualPartsToBuyEntryRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    Description = "USB-C adapter",
+                    Quantity = 1,
+                    ReferenceUrls = ["https://parts.example/usb-c-adapter"],
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = createdAt.AddMinutes(-1),
+                    UpdatedByEmployeeId = seed.EmployeeId,
+                    UpdatedAt = createdAt.AddMinutes(-1)
+                },
+                new ManualPartsToBuyEntryRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    Description = "USB-C adapter",
+                    Quantity = 3,
+                    ReferenceUrls = [],
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = createdAt,
+                    UpdatedByEmployeeId = seed.EmployeeId,
+                    UpdatedAt = createdAt
+                });
+            await context.SaveChangesAsync();
+
             var repository = new PartsToBuyRepository(context);
             var result = await repository.ListAsync(seed.CompanyId, seed.ShopId, new PartsToBuyQuery());
 
@@ -59,11 +99,25 @@ public sealed class PartsToBuyRepositoryTests
             Assert.Equal(seed.ServiceOrderId.ToString(), order.ServiceOrderId);
             Assert.Equal(8, order.UncoveredQuantity);
 
+            Assert.Equal(3, result.ManualEntries.Count);
+            var productEntry = Assert.Single(result.ManualEntries.Where(entry => entry.ProductCatalogItemId == seed.ProductCatalogItemId.ToString()));
+            Assert.Equal("Memory", productEntry.ProductName);
+            Assert.Equal(new[] { "https://parts.example/memory", "https://parts.example/memory-alt" }, productEntry.ReferenceUrls);
+            var textEntries = result.ManualEntries.Where(entry => entry.Description == "USB-C adapter").ToArray();
+            Assert.Equal(2, textEntries.Length);
+            Assert.Contains("https://parts.example/usb-c-adapter", textEntries[0].ReferenceUrls);
+
             var matchingSearch = await repository.ListAsync(seed.CompanyId, seed.ShopId, new PartsToBuyQuery("mem"));
             Assert.Single(matchingSearch.ServiceOrderDemand);
+            Assert.Single(matchingSearch.ManualEntries);
+
+            var textSearch = await repository.ListAsync(seed.CompanyId, seed.ShopId, new PartsToBuyQuery("usb"));
+            Assert.Empty(textSearch.ServiceOrderDemand);
+            Assert.Equal(2, textSearch.ManualEntries.Count);
 
             var emptySearch = await repository.ListAsync(seed.CompanyId, seed.ShopId, new PartsToBuyQuery("ssd"));
             Assert.Empty(emptySearch.ServiceOrderDemand);
+            Assert.Empty(emptySearch.ManualEntries);
         }
         finally
         {
@@ -132,6 +186,7 @@ public sealed class PartsToBuyRepositoryTests
             ListPrice = 10m,
             ProductCategoryId = category.Id,
             InventoryTrackingMode = "QUANTITY",
+            ReferenceUrls = ["https://parts.example/memory", "https://parts.example/memory-alt"],
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now
