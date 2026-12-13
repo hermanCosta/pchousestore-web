@@ -18,7 +18,8 @@ public enum EmployeeProtectedOperation
     ServiceOrderStartWork,
     ServiceOrderDiagnosis,
     ServiceOrderMarkNotFixed,
-    ServiceOrderPartStock
+    ServiceOrderPartStock,
+    PartsToBuyManualEntry
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -50,6 +51,12 @@ public interface IEmployeeCredentialChallengeValidator
 }
 
 public static class ServiceOrderPartStockPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class PartsToBuyManualEntryPermission
 {
     public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
         "EMPLOYEE" or "MANAGER" or "ADMIN";
