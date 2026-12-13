@@ -106,6 +106,22 @@ public sealed class ServicePartRequirementRepository(
                     throw new ServicePartRequirementException("reservation_exceeds_uncovered_requirement",
                         "Requested reservation quantity cannot exceed the uncovered requirement quantity.", 422);
 
+                var sourceItem = await dbContext.ServiceOrderItems
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM service_order_item
+                        WHERE id = {requirement.ServiceOrderItemId}
+                          AND service_order_id = {order.Id}
+                          AND company_id = {companyId}
+                          AND catalog_item_id = {requirement.ProductCatalogItemId}
+                          AND item_type = 'PRODUCT'
+                          AND removed_at IS NULL
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (sourceItem is null)
+                    throw new ServicePartRequirementException("part_requirement_source_unavailable",
+                        "The Product ServiceOrderItem is no longer active.", 409);
+
                 var inventory = await dbContext.ShopInventories
                     .FromSqlInterpolated($"""
                         SELECT * FROM shop_inventory
