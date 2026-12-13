@@ -71,7 +71,12 @@ public sealed class ServiceOrderStartWorkRepository(
                 throw new ServiceOrderStartWorkException("service_order_start_work_conflict",
                     "Only a ServiceOrder in CREATED status can start work.", 409);
 
-            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+            // PostgreSQL timestamps have microsecond precision. Normalize before
+            // persisting the event/history so the response matches committed values.
+            var now = new DateTime(
+                utcNow.Ticks - utcNow.Ticks % 10,
+                DateTimeKind.Utc);
             order.Status = "IN_PROGRESS";
             var description = $"Work started by {actor.EmployeeNameSnapshot}.";
             var orderEvent = new ServiceOrderEventRecord
