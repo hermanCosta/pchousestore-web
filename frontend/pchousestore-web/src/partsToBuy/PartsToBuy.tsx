@@ -58,8 +58,9 @@ export default function PartsToBuy() {
   const [referenceUrls, setReferenceUrls] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [pendingAction, setPendingAction] =
-    useState<PendingAction | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(
+    null,
+  );
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -206,10 +207,7 @@ export default function PartsToBuy() {
 
   function requestRemove(entry: ManualPartsToBuyEntry) {
     setDialogError(null);
-    setNotice(
-      "Permanent removal of this manual entry was requested. " +
-        "The entry cannot be restored.",
-    );
+    setNotice(null);
     setPendingAction({ kind: "remove", entryId: entry.id });
   }
 
@@ -312,9 +310,8 @@ export default function PartsToBuy() {
             Loading service order demand…
           </p>
         ) : response.serviceOrderDemand.length === 0 ? (
-          !error && !hasNoResults && (
-            <p className="parts-to-buy-empty">No items</p>
-          )
+          !error &&
+          !hasNoResults && <p className="parts-to-buy-empty">No items</p>
         ) : (
           <div className="parts-to-buy-demand-list">
             {response.serviceOrderDemand.map((group) => (
@@ -383,9 +380,8 @@ export default function PartsToBuy() {
             Loading manual entries…
           </p>
         ) : response.manualEntries.length === 0 ? (
-          !error && !hasNoResults && (
-            <p className="parts-to-buy-empty">No items</p>
-          )
+          !error &&
+          !hasNoResults && <p className="parts-to-buy-empty">No items</p>
         ) : (
           <div className="parts-to-buy-manual-list">
             {response.manualEntries.map((entry) => (
