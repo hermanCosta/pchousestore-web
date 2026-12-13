@@ -9,7 +9,10 @@ public sealed class ManualPartsToBuyReferenceRecordConfiguration : IEntityTypeCo
     public void Configure(EntityTypeBuilder<ManualPartsToBuyReferenceRecord> builder)
     {
         builder.ToTable("manual_part_to_buy_reference", table =>
-            table.HasCheckConstraint("ck_manual_part_to_buy_reference_sort_order", "sort_order >= 0"));
+        {
+            table.HasCheckConstraint("ck_manual_part_to_buy_reference_sort_order", "sort_order >= 0");
+            table.HasCheckConstraint("ck_manual_part_to_buy_reference_url", "length(btrim(url)) > 0");
+        });
         builder.HasKey(x => x.Id).HasName("pk_manual_part_to_buy_reference");
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
