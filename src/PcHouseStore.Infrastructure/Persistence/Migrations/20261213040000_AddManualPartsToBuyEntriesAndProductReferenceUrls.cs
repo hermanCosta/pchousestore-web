@@ -1,11 +1,7 @@
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
-using PcHouseStore.Infrastructure.Persistence;
 
 namespace PcHouseStore.Infrastructure.Persistence.Migrations;
 
-[DbContext(typeof(PcHouseStoreDbContext))]
-[Migration("20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls")]
 public partial class AddManualPartsToBuyEntriesAndProductReferenceUrls : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
