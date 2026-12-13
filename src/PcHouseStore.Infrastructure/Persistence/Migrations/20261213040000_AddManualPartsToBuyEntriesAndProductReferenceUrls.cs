@@ -43,31 +43,31 @@ public partial class AddManualPartsToBuyEntriesAndProductReferenceUrls : Migrati
                     "ck_manual_parts_to_buy_entry_source",
                     "(product_catalog_item_id IS NOT NULL AND description IS NULL AND cardinality(reference_urls) = 0) OR (product_catalog_item_id IS NULL AND description IS NOT NULL AND length(btrim(description)) > 0)");
                 table.ForeignKey(
-                    name: "fk_manual_parts_to_buy_entry_company_company_id",
+                    name: "fk_manual_parts_to_buy_entry_company",
                     column: x => x.company_id,
                     principalTable: "company",
                     principalColumn: "id",
                     onDelete: ReferentialAction.Restrict);
                 table.ForeignKey(
-                    name: "fk_manual_parts_to_buy_entry_shop_shop_id_company_id",
+                    name: "fk_manual_parts_to_buy_entry_shop",
                     columns: x => new { x.shop_id, x.company_id },
                     principalTable: "shop",
                     principalColumns: new[] { "id", "company_id" },
                     onDelete: ReferentialAction.Restrict);
                 table.ForeignKey(
-                    name: "fk_manual_parts_to_buy_entry_catalog_item_product_catalog_item_id_company_id",
+                    name: "fk_manual_parts_to_buy_entry_product_company",
                     columns: x => new { x.product_catalog_item_id, x.company_id },
                     principalTable: "catalog_item",
                     principalColumns: new[] { "id", "company_id" },
                     onDelete: ReferentialAction.Restrict);
                 table.ForeignKey(
-                    name: "fk_manual_parts_to_buy_entry_employee_created_by_employee_id_company_id",
+                    name: "fk_manual_parts_to_buy_entry_created_by",
                     columns: x => new { x.created_by_employee_id, x.company_id },
                     principalTable: "employee",
                     principalColumns: new[] { "id", "company_id" },
                     onDelete: ReferentialAction.Restrict);
                 table.ForeignKey(
-                    name: "fk_manual_parts_to_buy_entry_employee_updated_by_employee_id_company_id",
+                    name: "fk_manual_parts_to_buy_entry_updated_by",
                     columns: x => new { x.updated_by_employee_id, x.company_id },
                     principalTable: "employee",
                     principalColumns: new[] { "id", "company_id" },
