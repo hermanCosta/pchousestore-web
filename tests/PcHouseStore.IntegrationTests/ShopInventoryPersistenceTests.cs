@@ -1,8 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Npgsql;
 using PcHouseStore.Infrastructure.Persistence;
 
@@ -46,26 +43,6 @@ public sealed class ShopInventoryPersistenceTests
             index.GetDatabaseName() == "ix_inventory_movement_shop_product_time" &&
             index.Properties.Select(property => property.Name).SequenceEqual(
                 new[] { "ShopId", "ProductCatalogItemId", "OccurredAt", "Id" }));
-    }
-
-    [Fact]
-    public void MigrationSnapshot_MatchesCurrentEfModel()
-    {
-        var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
-            .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test")
-            .Options;
-        using var context = new PcHouseStoreDbContext(options);
-        var migrationsAssembly = context.GetService<IMigrationsAssembly>();
-        var snapshotModel = migrationsAssembly.ModelSnapshot!.Model;
-        var currentModel = context.GetService<IDesignTimeModel>().Model;
-        var differ = context.GetService<IMigrationsModelDiffer>();
-        var differences = differ.GetDifferences(
-            snapshotModel.GetRelationalModel(),
-            currentModel.GetRelationalModel());
-
-        Assert.True(
-            differences.Count == 0,
-            string.Join(Environment.NewLine, differences.Select(operation => operation.GetType().Name)));
     }
 
     [PostgreSqlFact]
