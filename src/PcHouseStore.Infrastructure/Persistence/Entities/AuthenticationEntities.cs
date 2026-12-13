@@ -73,6 +73,7 @@ public sealed class CatalogItemRecord
     public decimal ListPrice { get; set; }
     public long? ProductCategoryId { get; set; }
     public string? InventoryTrackingMode { get; set; }
+    public bool IsQuantityTrackedProduct { get; private set; }
     public string? ServiceDescription { get; set; }
     public bool RequiresBadSectorCount { get; set; }
     public bool IsActive { get; set; }
@@ -201,5 +202,30 @@ public sealed class SystemServiceKeyEventRecord
     public DateTime OccurredAt { get; set; }
     public string ActorType { get; set; } = string.Empty;
     public long? ActorEmployeeId { get; set; }
+    public string Reason { get; set; } = string.Empty;
+}
+
+public sealed class ShopInventoryRecord
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ShopId { get; set; }
+    public long ProductCatalogItemId { get; set; }
+    public bool IsQuantityTrackedProduct { get; set; } = true;
+    public int QuantityOnHand { get; set; }
+    public int QuantityReserved { get; set; }
+}
+
+public sealed class InventoryMovementRecord
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ShopId { get; set; }
+    public long ProductCatalogItemId { get; set; }
+    public long ShopInventoryId { get; set; }
+    public int QuantityDelta { get; set; }
+    public string MovementKind { get; set; } = string.Empty;
+    public long EmployeeId { get; set; }
+    public DateTime OccurredAt { get; set; }
     public string Reason { get; set; } = string.Empty;
 }
