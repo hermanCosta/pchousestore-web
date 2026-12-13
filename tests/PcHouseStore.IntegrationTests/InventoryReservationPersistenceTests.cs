@@ -105,6 +105,48 @@ public sealed class InventoryReservationPersistenceTests
                 Assert.Equal(5, await ScalarIntAsync(context, "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
             }
 
+            var sourceMutation = await Assert.ThrowsAsync<PostgresException>(() =>
+                context.Database.ExecuteSqlRawAsync(
+                    "UPDATE service_order_item SET quantity = quantity + 1 WHERE id = {0}",
+                    seed.ServiceOrderItemId));
+            Assert.Equal("55000", sourceMutation.SqlState);
+
+            await using (var transaction = await context.Database.BeginTransactionAsync())
+            {
+                var invalidReservation = new InventoryReservationRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    ServiceOrderId = seed.ServiceOrderId,
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = DateTime.UtcNow,
+                    Status = "ACTIVE"
+                };
+                context.InventoryReservations.Add(invalidReservation);
+                await context.SaveChangesAsync();
+                context.InventoryReservationLines.Add(new InventoryReservationLineRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    ServiceOrderId = seed.ServiceOrderId,
+                    ReservationId = invalidReservation.Id,
+                    ServiceOrderItemId = seed.ServiceOrderItemId,
+                    ProductCatalogItemId = seed.ProductCatalogItemId,
+                    ShopInventoryId = seed.ShopInventoryId,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = 5,
+                    QuantityReserved = 5
+                });
+
+                var overCommit = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+                var postgresException = Assert.IsType<PostgresException>(overCommit.InnerException);
+                Assert.Equal("ck_inventory_reservation_line_source_quantity", postgresException.ConstraintName);
+                await transaction.RollbackAsync();
+            }
+
+            context.ChangeTracker.Clear();
+            Assert.Equal(5, await ScalarIntAsync(context,
+                "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
             var reservationLine = await context.InventoryReservationLines.SingleAsync();
             var movementCountBeforeRelease = await context.InventoryMovements.CountAsync();
             reservationLine.QuantityReleased = 5;
