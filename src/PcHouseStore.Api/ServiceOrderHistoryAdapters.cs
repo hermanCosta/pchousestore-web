@@ -41,7 +41,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         EmployeeProtectedOperation operation,
         CancellationToken cancellationToken = default)
     {
-        if (operation is not (EmployeeProtectedOperation.ServiceOrderHistoryNote or EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork or EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or EmployeeProtectedOperation.ServiceOrderPartStock))
+        if (operation is not (EmployeeProtectedOperation.ServiceOrderHistoryNote or EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork or EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or EmployeeProtectedOperation.ServiceOrderPartStock or EmployeeProtectedOperation.PartsToBuyManualEntry))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -84,6 +84,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.ServiceOrderDiagnosis => ServiceOrderDiagnosisPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderMarkNotFixed => ServiceOrderMarkNotFixedPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderPartStock => ServiceOrderPartStockPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.PartsToBuyManualEntry => PartsToBuyManualEntryPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)
