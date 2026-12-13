@@ -144,7 +144,7 @@ public sealed class ManualPartsToBuyEntryRepository(
             cancellationToken);
         if (product is null)
             throw new ManualPartsToBuyEntryException("product_not_found",
-                "Choose an active Product from the Company catalogue.", 404);
+                "Choose a Product from the Company catalogue.", 404);
         return product;
     }
 
