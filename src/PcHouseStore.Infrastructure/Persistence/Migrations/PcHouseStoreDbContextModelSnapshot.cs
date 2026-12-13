@@ -301,6 +301,13 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(12)")
                         .HasColumnName("sku");
 
+                    b.Property<string[]>("ReferenceUrls")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("ARRAY[]::text[]")
+                        .HasColumnName("reference_urls");
+
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -1493,6 +1500,33 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         t.HasCheckConstraint("ck_service_part_requirement_status", "status IN ('OPEN', 'PARTIALLY_RESERVED', 'RESERVED', 'CANCELLED')");
                     });
                 });
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ManualPartsToBuyEntryRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<DateTime>("CreatedAt").IsRequired().HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<long>("CreatedByEmployeeId").HasColumnType("bigint").HasColumnName("created_by_employee_id");
+                    b.Property<string>("Description").HasColumnType("text").HasColumnName("description");
+                    b.Property<long?>( "ProductCatalogItemId").HasColumnType("bigint").HasColumnName("product_catalog_item_id");
+                    b.Property<int>("Quantity").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(1).HasColumnName("quantity");
+                    b.Property<string[]>("ReferenceUrls").IsRequired().ValueGeneratedOnAdd().HasColumnType("text[]").HasDefaultValueSql("ARRAY[]::text[]").HasColumnName("reference_urls");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<DateTime>("UpdatedAt").IsRequired().HasColumnType("timestamp with time zone").HasColumnName("updated_at");
+                    b.Property<long>("UpdatedByEmployeeId").HasColumnType("bigint").HasColumnName("updated_by_employee_id");
+                    b.HasKey("Id").HasName("pk_manual_parts_to_buy_entry");
+                    b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_manual_parts_to_buy_entry_shop_scope");
+                    b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_manual_parts_to_buy_entry_created_by_company");
+                    b.HasIndex("ProductCatalogItemId", "CompanyId").HasDatabaseName("ix_manual_parts_to_buy_entry_product_company");
+                    b.HasIndex("ShopId", "CompanyId", "CreatedAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_manual_parts_to_buy_entry_shop_created");
+                    b.HasIndex("UpdatedByEmployeeId", "CompanyId").HasDatabaseName("ix_manual_parts_to_buy_entry_updated_by_company");
+                    b.ToTable("manual_parts_to_buy_entry", t =>
+                    {
+                        t.HasCheckConstraint("ck_manual_parts_to_buy_entry_quantity", "quantity > 0");
+                        t.HasCheckConstraint("ck_manual_parts_to_buy_entry_source", "(product_catalog_item_id IS NOT NULL AND description IS NULL AND cardinality(reference_urls) = 0) OR (product_catalog_item_id IS NULL AND description IS NOT NULL AND length(btrim(description)) > 0)");
+                    });
+                });
+
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderItemRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -3102,6 +3136,42 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .HasForeignKey("UpdatedByEmployeeId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ManualPartsToBuyEntryRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CatalogItemRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ProductCatalogItemId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CompanyRecord", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByEmployeeId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByEmployeeId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ShopId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", b =>
