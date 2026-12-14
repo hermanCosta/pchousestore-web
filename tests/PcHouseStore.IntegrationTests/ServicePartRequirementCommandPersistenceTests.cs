@@ -231,7 +231,7 @@ public sealed class ServicePartRequirementCommandPersistenceTests
             Assert.Equal(5, await context.ServiceOrderEvents.CountAsync());
             Assert.Equal(5, await context.ServiceOrderHistory.CountAsync());
             Assert.Equal(5, await context.IdempotencyRecords.CountAsync());
-            Assert.Equal(4, await context.ServiceOrderHistory
+            Assert.Equal(5, await context.ServiceOrderHistory
                 .Where(x => x.ServiceOrderEventId != null).Select(x => x.ServiceOrderEventId).Distinct().CountAsync());
         }
         finally
