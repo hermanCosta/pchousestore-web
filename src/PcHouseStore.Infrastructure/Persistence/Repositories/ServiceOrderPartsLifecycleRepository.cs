@@ -175,7 +175,7 @@ public sealed class ServiceOrderPartsLifecycleRepository(
     }
 
     private static string Hash(long id, string target) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{id}|{target}")));
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{id}|{target}"))).ToLowerInvariant();
 
     private static void Add(System.Data.Common.DbCommand command, string name, NpgsqlDbType type, object value)
     {
