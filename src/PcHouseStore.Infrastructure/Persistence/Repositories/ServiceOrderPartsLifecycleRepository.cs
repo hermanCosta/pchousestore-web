@@ -54,19 +54,22 @@ public sealed class ServiceOrderPartsLifecycleRepository(
             var existing = await dbContext.IdempotencyRecords.AsNoTracking().SingleOrDefaultAsync(x =>
                 x.ShopId == shopId && x.OperationCode == operationCode && x.ResourceType == "ServiceOrder" &&
                 x.ResourceId == command.ServiceOrderId && x.IdempotencyKey == command.IdempotencyKey, cancellationToken);
-            if (existing is not null && existing.ExpiresAt > timeProvider.GetUtcNow().UtcDateTime)
-            {
-                var expectedHash = Hash(command.ServiceOrderId, target);
-                if (existing.RequestHash.Trim() != expectedHash)
-                    throw new ServiceOrderPartsLifecycleException("idempotency_key_reused", "This Idempotency-Key was already used for a different request.", 409);
-                if (existing.ResponseBody is null)
-                    throw new ServiceOrderPartsLifecycleException("idempotency_request_in_progress", "The request is still being processed.", 409);
-                await transaction.CommitAsync(cancellationToken);
-                return JsonSerializer.Deserialize<ServiceOrderPartsLifecycleResponse>(existing.ResponseBody, JsonOptions)
-                    ?? throw new InvalidOperationException("Stored lifecycle response is invalid.");
-            }
             if (existing is not null)
+            {
+                if (existing.ExpiresAt is DateTime expiresAt && expiresAt > timeProvider.GetUtcNow().UtcDateTime)
+                {
+                    var expectedHash = Hash(command.ServiceOrderId, target);
+                    if (existing.RequestHash.Trim() != expectedHash)
+                        throw new ServiceOrderPartsLifecycleException("idempotency_key_reused", "This Idempotency-Key was already used for a different request.", 409);
+                    if (existing.ResponseBody is null)
+                        throw new ServiceOrderPartsLifecycleException("idempotency_request_in_progress", "The request is still being processed.", 409);
+                    await transaction.CommitAsync(cancellationToken);
+                    return JsonSerializer.Deserialize<ServiceOrderPartsLifecycleResponse>(existing.ResponseBody, JsonOptions)
+                        ?? throw new InvalidOperationException("Stored lifecycle response is invalid.");
+                }
                 dbContext.IdempotencyRecords.Remove(existing);
+                await dbContext.SaveChangesAsync(cancellationToken);
+            }
 
             var order = await dbContext.ServiceOrders.FromSqlInterpolated($"""
                 SELECT * FROM service_order
