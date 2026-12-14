@@ -204,6 +204,7 @@ public sealed class ServicePartRequirementCommandPersistenceTests
 
             var line = await context.InventoryReservationLines.SingleAsync(x => x.Id == reservationLineId);
             var inventory = await context.ShopInventories.SingleAsync(x => x.Id == seed.ShopInventoryId);
+            await context.Entry(inventory).ReloadAsync();
             Assert.Equal(3, line.QuantityConsumed);
             Assert.Equal(0, line.QuantityReleased);
             Assert.Equal(1, line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased);
