@@ -803,6 +803,18 @@ The client refreshes the History query after a successful response. No response 
 
 Manual notes are append-only. Incorrect information is clarified with a new note; no correction, edit or delete endpoint is available. Each separate accepted POST creates a separate History entry.
 
+### 7.22 Resume a NOT_FIXED ServiceOrder — implemented
+
+The existing Resume command also supports an explicit transition from `NOT_FIXED` to `IN_PROGRESS`, provided the device has not been handed over. The request uses `POST /api/v1/service-orders/{serviceOrderId}/resume`, the authenticated ShopSession, fresh employee credentials and a UUID `Idempotency-Key`.
+
+- `EMPLOYEE`, `MANAGER` and `ADMIN` may resume the repair.
+- The command locks the same-Shop ServiceOrder and accepts only the current status `NOT_FIXED`. `PICKED` remains terminal and cannot be resumed.
+- A successful transition sets lifecycle status to `IN_PROGRESS` and clears the current `technicalOutcome` to `null`, because the new repair attempt has no final technical outcome yet.
+- The previous `NOT_FIXED` outcome remains preserved in its immutable `SERVICE_ORDER_MARKED_NOT_FIXED` event and linked History entry. The resume event also snapshots the previous and resulting technical outcome.
+- This transition does not require part reservations and does not modify payments, deposits, stock, reservations, customer/device details or the original Faults.
+- Persist the status/outcome update, immutable `SERVICE_ORDER_RESUMED` event, exactly one linked append-only `ServiceOrderHistory` entry and completed idempotency response atomically. Same-key replay returns the original response without duplicate effects; competing distinct commands are serialized and stale transitions return `409 Conflict`.
+- Resuming from `AWAITING_PARTS` retains its separate rule: every blocking part requirement must be fully reserved before work can resume.
+
 ### 7.21 Mark Not Fixed command — implemented
 
 **Endpoint**

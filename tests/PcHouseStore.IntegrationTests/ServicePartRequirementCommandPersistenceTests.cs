@@ -208,11 +208,29 @@ public sealed class ServicePartRequirementCommandPersistenceTests
                 lifecycle.ChangeAsync(awaitingCommand with { IdempotencyKey = Guid.NewGuid() }, actor));
             Assert.Equal("blocking_parts_shortage_required", blockedAwaiting.Code);
 
+            var orderForNotFixedResume = await context.ServiceOrders.SingleAsync(x => x.Id == seed.ServiceOrderId);
+            orderForNotFixedResume.Status = "NOT_FIXED";
+            orderForNotFixedResume.TechnicalOutcome = "NOT_FIXED";
+            await context.SaveChangesAsync();
+
+            var notFixedResumeCommand = new ChangeServiceOrderPartsLifecycleCommand(
+                seed.ServiceOrderId, "IN_PROGRESS", null, Guid.NewGuid());
+            var resumedAfterNotFixed = await lifecycle.ChangeAsync(notFixedResumeCommand, actor);
+            Assert.Equal("NOT_FIXED", resumedAfterNotFixed.PreviousStatus);
+            Assert.Equal("IN_PROGRESS", resumedAfterNotFixed.Status);
+            Assert.Equal("SERVICE_ORDER_RESUMED", resumedAfterNotFixed.EventType);
+            Assert.Contains("after NOT_FIXED", resumedAfterNotFixed.Note);
+            Assert.Equal("IN_PROGRESS", orderForNotFixedResume.Status);
+            Assert.Null(orderForNotFixedResume.TechnicalOutcome);
+            Assert.Equal(resumedAfterNotFixed, await lifecycle.ChangeAsync(notFixedResumeCommand, actor));
+
             Assert.Equal("IN_PROGRESS", await context.ServiceOrders
                 .Where(x => x.Id == seed.ServiceOrderId).Select(x => x.Status).SingleAsync());
-            Assert.Equal(4, await context.ServiceOrderEvents.CountAsync());
-            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
-            Assert.Equal(4, await context.IdempotencyRecords.CountAsync());
+            Assert.Null(await context.ServiceOrders
+                .Where(x => x.Id == seed.ServiceOrderId).Select(x => x.TechnicalOutcome).SingleAsync());
+            Assert.Equal(5, await context.ServiceOrderEvents.CountAsync());
+            Assert.Equal(5, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(5, await context.IdempotencyRecords.CountAsync());
             Assert.Equal(4, await context.ServiceOrderHistory
                 .Where(x => x.ServiceOrderEventId != null).Select(x => x.ServiceOrderEventId).Distinct().CountAsync());
         }

@@ -79,10 +79,12 @@ public sealed class ServiceOrderPartsLifecycleRepository(
             if (order is null)
                 throw new ServiceOrderPartsLifecycleException("service_order_not_found", "The ServiceOrder was not found in the active Shop.", 404);
 
+            var resumingFromAwaitingParts = target == "IN_PROGRESS" && order.Status == "AWAITING_PARTS";
+            var resumingFromNotFixed = target == "IN_PROGRESS" && order.Status == "NOT_FIXED";
             if (target == "AWAITING_PARTS" && !previous.Contains(order.Status, StringComparer.Ordinal))
                 throw new ServiceOrderPartsLifecycleException("service_order_awaiting_parts_conflict", "Only CREATED or IN_PROGRESS orders can move to AWAITING_PARTS.", 409);
-            if (target == "IN_PROGRESS" && order.Status != "AWAITING_PARTS")
-                throw new ServiceOrderPartsLifecycleException("service_order_resume_conflict", "Only an AWAITING_PARTS order can be resumed.", 409);
+            if (target == "IN_PROGRESS" && !resumingFromAwaitingParts && !resumingFromNotFixed)
+                throw new ServiceOrderPartsLifecycleException("service_order_resume_conflict", "Only AWAITING_PARTS or NOT_FIXED orders can be resumed.", 409);
 
             var blocking = await dbContext.ServicePartRequirements.AsNoTracking()
                 .Where(x => x.ServiceOrderId == order.Id && x.CompanyId == companyId && x.ShopId == shopId &&
@@ -99,16 +101,21 @@ public sealed class ServiceOrderPartsLifecycleRepository(
             var hasShortage = blocking.Any(x => x.Covered < x.RequiredQuantity);
             if (target == "AWAITING_PARTS" && !hasShortage)
                 throw new ServiceOrderPartsLifecycleException("blocking_parts_shortage_required", "At least one blocking part requirement must remain uncovered before moving to AWAITING_PARTS.", 409);
-            if (target == "IN_PROGRESS" && hasShortage)
-                throw new ServiceOrderPartsLifecycleException("blocking_parts_not_reserved", "Every blocking part requirement must be fully reserved before resuming work.", 409);
+            if (resumingFromAwaitingParts && hasShortage)
+                throw new ServiceOrderPartsLifecycleException("blocking_parts_not_reserved", "Every blocking part requirement must be fully reserved before resuming work from AWAITING_PARTS.", 409);
 
             var utcNow = timeProvider.GetUtcNow().UtcDateTime;
             var now = new DateTime(utcNow.Ticks - utcNow.Ticks % 10, DateTimeKind.Utc);
             var oldStatus = order.Status;
+            var previousTechnicalOutcome = order.TechnicalOutcome;
             order.Status = target;
+            if (resumingFromNotFixed)
+                order.TechnicalOutcome = null;
             var description = target == "AWAITING_PARTS"
                 ? $"Service order moved to AWAITING_PARTS by {actor.EmployeeNameSnapshot}."
-                : $"Work resumed by {actor.EmployeeNameSnapshot}.";
+                : resumingFromNotFixed
+                    ? $"Repair resumed after NOT_FIXED by {actor.EmployeeNameSnapshot}."
+                    : $"Work resumed after awaiting parts by {actor.EmployeeNameSnapshot}.";
             var orderEvent = new ServiceOrderEventRecord
             {
                 CompanyId = companyId,
@@ -120,7 +127,14 @@ public sealed class ServiceOrderPartsLifecycleRepository(
                 ToStatus = target,
                 Description = description,
                 PayloadJson = JsonSerializer.Serialize(
-                    new { serviceOrderId = order.Id, fromStatus = oldStatus, toStatus = target },
+                    new
+                    {
+                        serviceOrderId = order.Id,
+                        fromStatus = oldStatus,
+                        toStatus = target,
+                        previousTechnicalOutcome,
+                        technicalOutcome = order.TechnicalOutcome
+                    },
                     JsonOptions),
                 OccurredAt = now
             };
