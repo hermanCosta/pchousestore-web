@@ -39,6 +39,14 @@ public sealed record ReleaseServicePartReservationCommand(
     EmployeeCredentialChallenge? EmployeeCredentials,
     Guid IdempotencyKey);
 
+public sealed record ConsumeServicePartCommand(
+    long ServiceOrderId,
+    long RequirementId,
+    long ReservationLineId,
+    int Quantity,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
 public sealed record ServicePartRequirementResult(
     string RequirementId,
     string Status,
@@ -47,7 +55,9 @@ public sealed record ServicePartRequirementResult(
     int UncoveredQuantity,
     int? ReservedQuantity = null,
     int? ReleasedQuantity = null,
-    string? ReservationId = null);
+    string? ReservationId = null,
+    int? ConsumedQuantity = null,
+    string? ReservationLineId = null);
 
 public sealed record ServicePartRequirementValidationError(string Field, string Code, string Message);
 
@@ -90,6 +100,11 @@ public interface IServicePartRequirementRepository
         ReleaseServicePartReservationCommand command,
         ValidatedEmployee actor,
         CancellationToken cancellationToken = default);
+
+    Task<ServicePartRequirementResult> ConsumeAsync(
+        ConsumeServicePartCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IServicePartRequirementCommandHandler
@@ -112,6 +127,10 @@ public interface IServicePartRequirementCommandHandler
 
     Task<ServicePartRequirementResult> ReleaseAsync(
         ReleaseServicePartReservationCommand command,
+        CancellationToken cancellationToken = default);
+
+    Task<ServicePartRequirementResult> ConsumeAsync(
+        ConsumeServicePartCommand command,
         CancellationToken cancellationToken = default);
 }
 
@@ -173,6 +192,17 @@ public sealed class ServicePartRequirementCommandHandler(
             throw InvalidRequest("A valid requirement and positive release quantity are required.");
         return ExecuteAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.ServiceOrderPartStock,
             actor => repository.ReleaseAsync(command, actor, cancellationToken), cancellationToken);
+    }
+
+    public Task<ServicePartRequirementResult> ConsumeAsync(
+        ConsumeServicePartCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateCommon(command.ServiceOrderId, command.EmployeeCredentials, command.IdempotencyKey);
+        if (command.RequirementId <= 0 || command.ReservationLineId <= 0 || command.Quantity <= 0)
+            throw InvalidRequest("A valid requirement, reservation line and positive consumed quantity are required.");
+        return ExecuteAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.ServiceOrderPartStock,
+            actor => repository.ConsumeAsync(command, actor, cancellationToken), cancellationToken);
     }
 
     private async Task<ServicePartRequirementResult> ExecuteAsync(

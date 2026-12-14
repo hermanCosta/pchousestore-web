@@ -1124,6 +1124,8 @@ Each command commits its domain event, exactly one linked `ServiceOrderHistory` 
 
 ### Explicit Product-part consumption during repair — approved (2026-11-23)
 
+The employee-authorized consumption command is exposed as `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/consumptions`. The request contains `reservationLineId` (positive decimal string), positive whole-number `quantity`, `employeeCode` and `employeePassword`, plus a UUID `Idempotency-Key` header. The reservation line must belong to the selected requirement, ServiceOrder and active Shop. Only `IN_PROGRESS` orders accept consumption. The command may consume a partial quantity and returns the consumed quantity and reservation-line identity; it does not change lifecycle status, requirement quantity or financial balances.
+
 #### Multiple partial consumption records per reservation — approved (2026-11-23)
 
 #### Correcting a recorded part consumption — approved (2026-11-23)

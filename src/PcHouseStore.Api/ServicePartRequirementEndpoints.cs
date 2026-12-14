@@ -16,6 +16,7 @@ public static class ServicePartRequirementEndpoints
         requirements.MapPost("/{requirementId:long}/cancellations", CancelAsync);
         requirements.MapPost("/{requirementId:long}/reservations", ReserveAsync);
         requirements.MapPost("/{requirementId:long}/reservation-releases", ReleaseAsync);
+        requirements.MapPost("/{requirementId:long}/consumptions", ConsumeAsync);
         return routes;
     }
 
@@ -210,6 +211,47 @@ public static class ServicePartRequirementEndpoints
         }
     }
 
+    private static async Task<IResult> ConsumeAsync(
+        long serviceOrderId,
+        long requirementId,
+        ConsumeServicePartHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServicePartRequirementCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+        if (!long.TryParse(request.ReservationLineId, NumberStyles.None, CultureInfo.InvariantCulture, out var reservationLineId) ||
+            reservationLineId <= 0)
+            return Error(context, 400, "validation_failed", "ReservationLineId must be a positive decimal identifier.");
+
+        try
+        {
+            var result = await handler.ConsumeAsync(new ConsumeServicePartCommand(
+                serviceOrderId, requirementId, reservationLineId, request.Quantity,
+                Credentials(request.EmployeeCode, request.EmployeePassword), key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (ServicePartRequirementException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message, exception.Errors);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServicePartConsumption").LogError(exception,
+                "Part consumption failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The reserved part could not be consumed.");
+        }
+    }
+
     private static EmployeeCredentialChallenge? Credentials(string? employeeCode, string? employeePassword) =>
         employeeCode is null || employeePassword is null
             ? null
@@ -247,6 +289,12 @@ public sealed record ReserveServicePartHttpRequest(
     string? EmployeePassword);
 
 public sealed record ReleaseServicePartReservationHttpRequest(
+    int Quantity,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ConsumeServicePartHttpRequest(
+    string? ReservationLineId,
     int Quantity,
     string? EmployeeCode,
     string? EmployeePassword);

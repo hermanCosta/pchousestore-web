@@ -446,6 +446,115 @@ public sealed class ServicePartRequirementRepository(
                     ReleasedQuantity: command.Quantity);
             }, command.IdempotencyKey, actor, cancellationToken);
 
+    public Task<ServicePartRequirementResult> ConsumeAsync(
+        ConsumeServicePartCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_CONSUME",
+            new { command.ServiceOrderId, command.RequirementId, command.ReservationLineId, command.Quantity },
+            200,
+            async (order, companyId, shopId, now) =>
+            {
+                if (order.Status != "IN_PROGRESS")
+                    throw new ServicePartRequirementException("service_order_status_conflict",
+                        "Product parts can only be consumed while the ServiceOrder is IN_PROGRESS.", 409);
+
+                var requirement = await LoadRequirementForUpdateAsync(
+                    command.RequirementId, order.Id, companyId, shopId, cancellationToken);
+                if (requirement is null)
+                    throw new ServicePartRequirementException("part_requirement_not_found",
+                        "The part requirement was not found in the active Shop.", 404);
+                if (requirement.Status == "CANCELLED")
+                    throw new ServicePartRequirementException("part_requirement_cancelled",
+                        "A cancelled part requirement cannot be consumed.", 409);
+
+                var line = await dbContext.InventoryReservationLines
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM inventory_reservation_line
+                        WHERE id = {command.ReservationLineId}
+                          AND service_order_id = {order.Id}
+                          AND company_id = {companyId}
+                          AND shop_id = {shopId}
+                          AND service_order_item_id = {requirement.ServiceOrderItemId}
+                          AND product_catalog_item_id = {requirement.ProductCatalogItemId}
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (line is null)
+                    throw new ServicePartRequirementException("reservation_line_not_found",
+                        "The selected reservation line does not belong to this part requirement and active Shop.", 404);
+
+                var activeQuantity = line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased;
+                if (activeQuantity <= 0)
+                    throw new ServicePartRequirementException("reservation_line_not_active",
+                        "The selected reservation line has no active reserved quantity remaining.", 409);
+                if (command.Quantity > activeQuantity)
+                    throw new ServicePartRequirementException("consumption_exceeds_active_reservation",
+                        "Consumed quantity cannot exceed the remaining active reserved quantity.", 422);
+
+                var inventory = await dbContext.ShopInventories
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM shop_inventory
+                        WHERE id = {line.ShopInventoryId}
+                          AND shop_id = {shopId}
+                          AND company_id = {companyId}
+                          AND product_catalog_item_id = {requirement.ProductCatalogItemId}
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (inventory is null)
+                    throw new ServicePartRequirementException("stock_unavailable",
+                        "The reserved Product inventory record could not be found in the active Shop.", 409);
+                if (inventory.QuantityOnHand < command.Quantity)
+                    throw new ServicePartRequirementException("stock_balance_insufficient",
+                        "Physical stock is insufficient for the reserved part consumption.", 409);
+
+                line.QuantityConsumed = checked(line.QuantityConsumed + command.Quantity);
+                inventory.QuantityOnHand = checked(inventory.QuantityOnHand - command.Quantity);
+                dbContext.InventoryMovements.Add(new InventoryMovementRecord
+                {
+                    CompanyId = companyId,
+                    ShopId = shopId,
+                    ProductCatalogItemId = requirement.ProductCatalogItemId,
+                    ShopInventoryId = inventory.Id,
+                    QuantityDelta = -command.Quantity,
+                    MovementKind = "SERVICE_CONSUMPTION",
+                    EmployeeId = actor.EmployeeId,
+                    OccurredAt = now,
+                    Reason = $"Service order {order.DisplayNumber} part consumption.",
+                    InventoryReservationLineId = line.Id
+                });
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                var remainingActiveQuantity = activeQuantity - command.Quantity;
+                var covered = await GetCoveredQuantityAsync(requirement, cancellationToken);
+                var description = $"Consumed {command.Quantity} unit(s) from reservation line {line.Id} for part requirement {requirement.Id}.";
+                await AppendAuditAsync(
+                    order,
+                    actor,
+                    "SERVICE_PART_CONSUMED",
+                    "STOCK_CONSUMPTION",
+                    description,
+                    new
+                    {
+                        requirementId = requirement.Id,
+                        reservationLineId = line.Id,
+                        productCatalogItemId = requirement.ProductCatalogItemId,
+                        consumedQuantity = command.Quantity,
+                        remainingActiveReservedQuantity = remainingActiveQuantity,
+                        quantityOnHand = inventory.QuantityOnHand
+                    },
+                    now,
+                    cancellationToken);
+
+                return new ServicePartRequirementResult(
+                    requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
+                    requirement.RequiredQuantity, covered,
+                    Math.Max(requirement.RequiredQuantity - covered, 0),
+                    ConsumedQuantity: command.Quantity,
+                    ReservationLineId: line.Id.ToString(CultureInfo.InvariantCulture));
+            }, command.IdempotencyKey, actor, cancellationToken);
+
     private async Task<ServicePartRequirementResult> ExecuteAsync(
         long serviceOrderId,
         string operationCode,
