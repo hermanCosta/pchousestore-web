@@ -111,10 +111,17 @@ public sealed class ServiceOrderPartsLifecycleRepository(
                 : $"Work resumed by {actor.EmployeeNameSnapshot}.";
             var orderEvent = new ServiceOrderEventRecord
             {
-                CompanyId = companyId, ServiceOrderId = order.Id, ShopId = shopId,
-                EmployeeId = actor.EmployeeId, EventType = eventType, FromStatus = oldStatus,
-                ToStatus = target, Description = description,
-                PayloadJson = JsonSerializer.Serialize(new { serviceOrderId = order.Id, fromStatus = oldStatus, toStatus = target }, JsonOptions),
+                CompanyId = companyId,
+                ServiceOrderId = order.Id,
+                ShopId = shopId,
+                EmployeeId = actor.EmployeeId,
+                EventType = eventType,
+                FromStatus = oldStatus,
+                ToStatus = target,
+                Description = description,
+                PayloadJson = JsonSerializer.Serialize(
+                    new { serviceOrderId = order.Id, fromStatus = oldStatus, toStatus = target },
+                    JsonOptions),
                 OccurredAt = now
             };
             dbContext.ServiceOrderEvents.Add(orderEvent);
