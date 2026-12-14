@@ -87,6 +87,25 @@ public sealed class ServicePartRequirementApplicationTests
     }
 
     [Fact]
+    public async Task Consume_UsesFreshEmployeeCredentialsAndPreservesReservationLineAndQuantity()
+    {
+        var validator = new CapturingValidator();
+        var repository = new CapturingRepository();
+        var handler = new ServicePartRequirementCommandHandler(validator, repository, new TestShopSession(71, 82));
+        var command = new ConsumeServicePartCommand(
+            123, 789, 987, 2, new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+
+        await handler.ConsumeAsync(command);
+
+        Assert.Equal(EmployeeProtectedOperation.ServiceOrderPartStock, validator.Operation);
+        Assert.Equal(71, validator.CompanyId);
+        Assert.Equal(789, repository.ConsumeCommand!.RequirementId);
+        Assert.Equal(987, repository.ConsumeCommand.ReservationLineId);
+        Assert.Equal(2, repository.ConsumeCommand.Quantity);
+        Assert.Equal(91, repository.Actor!.EmployeeId);
+    }
+
+    [Fact]
     public async Task Reserve_RejectsMissingCredentialsBeforeRepository()
     {
         var validator = new CapturingValidator();
@@ -133,6 +152,7 @@ public sealed class ServicePartRequirementApplicationTests
         public CancelServicePartRequirementCommand? CancelCommand { get; private set; }
         public ReserveServicePartCommand? ReserveCommand { get; private set; }
         public ReleaseServicePartReservationCommand? ReleaseCommand { get; private set; }
+        public ConsumeServicePartCommand? ConsumeCommand { get; private set; }
         public ValidatedEmployee? Actor { get; private set; }
 
         public Task<ServicePartRequirementResult> CreateAsync(
@@ -187,6 +207,18 @@ public sealed class ServicePartRequirementApplicationTests
             Actor = actor;
             return Task.FromResult(new ServicePartRequirementResult("10", "OPEN",
                 3, 0, 3, ReleasedQuantity: command.Quantity));
+        }
+
+        public Task<ServicePartRequirementResult> ConsumeAsync(
+            ConsumeServicePartCommand command,
+            ValidatedEmployee actor,
+            CancellationToken cancellationToken = default)
+        {
+            ConsumeCommand = command;
+            Actor = actor;
+            return Task.FromResult(new ServicePartRequirementResult("10", "RESERVED",
+                3, 3, 0, ConsumedQuantity: command.Quantity,
+                ReservationLineId: command.ReservationLineId.ToString()));
         }
     }
 }
