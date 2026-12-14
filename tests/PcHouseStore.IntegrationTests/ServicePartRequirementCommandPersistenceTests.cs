@@ -4,6 +4,7 @@ using Npgsql;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Parts;
+using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
@@ -120,6 +121,100 @@ public sealed class ServicePartRequirementCommandPersistenceTests
                 $"SELECT quantity_released FROM inventory_reservation_line WHERE service_order_id = {seed.ServiceOrderId}"));
             Assert.Equal(5, await context.ServiceOrderEvents.CountAsync());
             Assert.Equal(5, await context.ServiceOrderHistory.CountAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task AwaitingPartsAndResume_RequireReservationCoverageAndPersistAtomicHistoryWithReplay()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_parts_lifecycle_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var history = new TestHistoryRepository(context);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Employee", "EMPLOYEE");
+            var requirements = new ServicePartRequirementRepository(context, history, session, TimeProvider.System);
+            var lifecycle = new ServiceOrderPartsLifecycleRepository(context, history, session, TimeProvider.System);
+
+            var requirement = await requirements.CreateAsync(
+                new CreateServicePartRequirementCommand(
+                    seed.ServiceOrderId, seed.ServiceOrderItemId, 3, true, null, Guid.NewGuid()),
+                actor);
+            Assert.Equal("OPEN", requirement.Status);
+            Assert.Equal(3, requirement.UncoveredQuantity);
+
+            var awaitingCommand = new ChangeServiceOrderPartsLifecycleCommand(
+                seed.ServiceOrderId, "AWAITING_PARTS", null, Guid.NewGuid());
+            var awaiting = await lifecycle.ChangeAsync(awaitingCommand, actor);
+
+            Assert.Equal("CREATED", awaiting.PreviousStatus);
+            Assert.Equal("AWAITING_PARTS", awaiting.Status);
+            Assert.Equal("SERVICE_ORDER_AWAITING_PARTS", awaiting.EventType);
+            Assert.Equal("Verified Employee", awaiting.EmployeeName);
+            var awaitingReplay = await lifecycle.ChangeAsync(awaitingCommand, actor);
+            Assert.Equal(awaiting, awaitingReplay);
+            Assert.Equal("AWAITING_PARTS", await context.ServiceOrders
+                .Where(x => x.Id == seed.ServiceOrderId).Select(x => x.Status).SingleAsync());
+
+            var resumeCommand = new ChangeServiceOrderPartsLifecycleCommand(
+                seed.ServiceOrderId, "IN_PROGRESS", null, Guid.NewGuid());
+            var blockedResume = await Assert.ThrowsAsync<ServiceOrderPartsLifecycleException>(
+                () => lifecycle.ChangeAsync(resumeCommand, actor));
+            Assert.Equal("blocking_parts_not_reserved", blockedResume.Code);
+            Assert.Equal(2, await context.ServiceOrderEvents.CountAsync());
+
+            var reserved = await requirements.ReserveAsync(
+                new ReserveServicePartCommand(
+                    seed.ServiceOrderId, long.Parse(requirement.RequirementId), 3, null, Guid.NewGuid()),
+                actor);
+            Assert.Equal(3, reserved.CoveredQuantity);
+            Assert.Equal(0, reserved.UncoveredQuantity);
+
+            var resumed = await lifecycle.ChangeAsync(resumeCommand, actor);
+            Assert.Equal("AWAITING_PARTS", resumed.PreviousStatus);
+            Assert.Equal("IN_PROGRESS", resumed.Status);
+            Assert.Equal("SERVICE_ORDER_RESUMED", resumed.EventType);
+            var resumeReplay = await lifecycle.ChangeAsync(resumeCommand, actor);
+            Assert.Equal(resumed, resumeReplay);
+
+            var blockedAwaiting = await Assert.ThrowsAsync<ServiceOrderPartsLifecycleException>(() =>
+                lifecycle.ChangeAsync(awaitingCommand with { IdempotencyKey = Guid.NewGuid() }, actor));
+            Assert.Equal("blocking_parts_shortage_required", blockedAwaiting.Code);
+
+            Assert.Equal("IN_PROGRESS", await context.ServiceOrders
+                .Where(x => x.Id == seed.ServiceOrderId).Select(x => x.Status).SingleAsync());
+            Assert.Equal(4, await context.ServiceOrderEvents.CountAsync());
+            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(4, await context.IdempotencyRecords.CountAsync());
+            Assert.Equal(4, await context.ServiceOrderHistory
+                .Where(x => x.ServiceOrderEventId != null).Select(x => x.ServiceOrderEventId).Distinct().CountAsync());
         }
         finally
         {
