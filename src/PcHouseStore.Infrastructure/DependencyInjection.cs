@@ -8,6 +8,7 @@ using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.StartWork;
 using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
 using PcHouseStore.Infrastructure.Persistence;
@@ -39,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<IServiceOrderStartWorkRepository, ServiceOrderStartWorkRepository>();
         services.AddScoped<IServiceOrderDiagnosisRepository, ServiceOrderDiagnosisRepository>();
         services.AddScoped<IServiceOrderMarkNotFixedRepository, ServiceOrderMarkNotFixedRepository>();
+        services.AddScoped<IServiceOrderPartsLifecycleRepository, ServiceOrderPartsLifecycleRepository>();
         services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
         services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
         services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();

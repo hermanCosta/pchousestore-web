@@ -4,6 +4,7 @@ using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.ServiceOrders.StartWork;
 using System.Globalization;
 
@@ -18,6 +19,8 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("", CreateAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/awaiting-parts", AwaitingPartsAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/resume", ResumeAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/diagnosis", RecordDiagnosisAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/notes", AddHistoryNoteAsync);
         serviceOrders.MapGet("/{serviceOrderId:long}/history", GetHistoryAsync);
@@ -473,6 +476,71 @@ public static class ServiceOrderEndpoints
         }
     }
 
+
+    private static Task<IResult> AwaitingPartsAsync(
+        long serviceOrderId,
+        ServiceOrderLifecycleHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceOrderPartsLifecycleCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken) =>
+        ChangePartsLifecycleAsync(serviceOrderId, "AWAITING_PARTS", request, idempotencyKey,
+            handler, context, loggerFactory, cancellationToken);
+
+    private static Task<IResult> ResumeAsync(
+        long serviceOrderId,
+        ServiceOrderLifecycleHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceOrderPartsLifecycleCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken) =>
+        ChangePartsLifecycleAsync(serviceOrderId, "IN_PROGRESS", request, idempotencyKey,
+            handler, context, loggerFactory, cancellationToken);
+
+    private static async Task<IResult> ChangePartsLifecycleAsync(
+        long serviceOrderId,
+        string targetStatus,
+        ServiceOrderLifecycleHttpRequest? request,
+        string? idempotencyKey,
+        IServiceOrderPartsLifecycleCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Results.Json(new { code = "invalid_request", message = "A request body is required." }, statusCode: 400);
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Results.Json(new { code = "invalid_request", message = "A valid UUID Idempotency-Key header is required." }, statusCode: 400);
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new PcHouseStore.Application.Security.EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.HandleAsync(
+                new ChangeServiceOrderPartsLifecycleCommand(serviceOrderId, targetStatus, credentials, key),
+                cancellationToken);
+            return Results.Json(result, statusCode: 200);
+        }
+        catch (ServiceOrderPartsLifecycleException exception)
+        {
+            var body = new Dictionary<string, object?> { ["code"] = exception.Code, ["message"] = exception.Message };
+            if (exception.StatusCode == 500) body["traceId"] = context.TraceIdentifier;
+            return Results.Json(body, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderPartsLifecycle").LogError(exception,
+                "ServiceOrder parts lifecycle transition failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Results.Json(new { code = "internal_error", message = "The ServiceOrder status could not be changed.", traceId = context.TraceIdentifier }, statusCode: 500);
+        }
+    }
+
     private static async Task<IResult> RecordDiagnosisAsync(
         long serviceOrderId,
         RecordServiceOrderDiagnosisHttpRequest? request,
@@ -578,3 +646,6 @@ public sealed record StartServiceOrderWorkHttpRequest(string? EmployeeCode, stri
 public sealed record RecordServiceOrderDiagnosisHttpRequest(string? EmployeeCode, string? EmployeePassword, string? Description);
 
 public sealed record MarkServiceOrderNotFixedHttpRequest(string? EmployeeCode, string? EmployeePassword);
+
+
+public sealed record ServiceOrderLifecycleHttpRequest(string? EmployeeCode, string? EmployeePassword);
