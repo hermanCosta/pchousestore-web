@@ -8,9 +8,6 @@ import {
   type SaleListItem,
 } from "./salesApi";
 
-type Props = {
-  getShopAccessToken: () => Promise<string | null>;
-};
 type Customer = {
   id: string;
   firstName: string;
@@ -37,11 +34,12 @@ const currency = new Intl.NumberFormat("en-IE", {
   currency: "EUR",
 });
 
-export default function Sales({ getShopAccessToken }: Props) {
+export default function Sales() {
   const [sales, setSales] = useState<SaleListItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -67,7 +65,7 @@ export default function Sales({ getShopAccessToken }: Props) {
     setError(null);
     try {
       const result = await listSales({
-        search,
+        search: appliedSearch,
         status: statusFilter,
         page,
         pageSize: 20,
@@ -79,7 +77,7 @@ export default function Sales({ getShopAccessToken }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter]);
+  }, [page, appliedSearch, statusFilter]);
 
   useEffect(() => {
     void loadSales();
@@ -212,7 +210,7 @@ export default function Sales({ getShopAccessToken }: Props) {
           onSubmit={(event) => {
             event.preventDefault();
             setPage(1);
-            void loadSales();
+            setAppliedSearch(search.trim());
           }}
         >
           <label className="auth-field">
@@ -429,10 +427,7 @@ export default function Sales({ getShopAccessToken }: Props) {
               <input
                 autoComplete="username"
                 value={employeeCode}
-                onChange={(event) => {
-                  invalidateIdempotency();
-                  setEmployeeCode(event.target.value);
-                }}
+                onChange={(event) => setEmployeeCode(event.target.value)}
                 required
               />
             </label>
@@ -442,10 +437,7 @@ export default function Sales({ getShopAccessToken }: Props) {
                 type="password"
                 autoComplete="current-password"
                 value={employeePassword}
-                onChange={(event) => {
-                  invalidateIdempotency();
-                  setEmployeePassword(event.target.value);
-                }}
+                onChange={(event) => setEmployeePassword(event.target.value)}
                 required
               />
             </label>
