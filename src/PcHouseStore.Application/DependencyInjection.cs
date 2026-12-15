@@ -1,3 +1,4 @@
+using PcHouseStore.Application.ServiceOrders.Pickup;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.ServiceOrders.History;
@@ -9,6 +10,7 @@ using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
+        services.TryAddScoped<IServiceOrderPickupCommandHandler, ServiceOrderPickupCommandHandler>();
 
 namespace PcHouseStore.Application;
 
