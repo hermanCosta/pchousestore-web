@@ -59,8 +59,9 @@ export default function Sales() {
 
   const [customerSearch, setCustomerSearch] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [selectedCustomer, setSelectedCustomer] =
-    useState<Customer | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(
+    null,
+  );
   const [catalogueSearch, setCatalogueSearch] = useState("");
   const [catalogueItems, setCatalogueItems] = useState<CatalogueItem[]>([]);
   const [lines, setLines] = useState<DraftLine[]>([]);
@@ -88,9 +89,7 @@ export default function Sales() {
       setTotalPages(result.totalPages);
     } catch (cause) {
       setError(
-        cause instanceof Error
-          ? cause.message
-          : "Sales could not be loaded.",
+        cause instanceof Error ? cause.message : "Sales could not be loaded.",
       );
     } finally {
       setLoading(false);
@@ -180,8 +179,7 @@ export default function Sales() {
   const total = useMemo(
     () =>
       lines.reduce(
-        (sum, line) =>
-          sum + line.catalogueItem.listPrice * line.quantity,
+        (sum, line) => sum + line.catalogueItem.listPrice * line.quantity,
         0,
       ),
     [lines],
@@ -200,13 +198,10 @@ export default function Sales() {
     if (
       lines.length === 0 ||
       lines.some(
-        (line) =>
-          !Number.isInteger(line.quantity) || line.quantity <= 0,
+        (line) => !Number.isInteger(line.quantity) || line.quantity <= 0,
       )
     ) {
-      setError(
-        "Add at least one line with a positive whole-number quantity.",
-      );
+      setError("Add at least one line with a positive whole-number quantity.");
       return;
     }
 

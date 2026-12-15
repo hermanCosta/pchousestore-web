@@ -82,7 +82,9 @@ export async function listSales(
   query.set("pageSize", String(options.pageSize ?? 20));
   query.set("sortDirection", "desc");
 
-  const response = await fetch(`${apiBaseUrl}/api/v1/sales?${query.toString()}`, {
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/sales?${query.toString()}`,
+    {
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
@@ -100,20 +102,19 @@ export async function listSales(
 export async function searchSaleCustomers(search: string) {
   const token = await requireToken();
   const response = await fetch(`${apiBaseUrl}/api/v1/customers/queries`, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        search,
-        includeInactive: false,
-        page: 1,
-        pageSize: 20,
-      }),
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
     },
-  );
+    body: JSON.stringify({
+      search,
+      includeInactive: false,
+      page: 1,
+      pageSize: 20,
+    }),
+  });
 
   if (!response.ok) {
     throw await apiError(response);
@@ -134,20 +135,19 @@ export async function searchSaleCustomers(search: string) {
 export async function searchSaleCatalogue(search: string) {
   const token = await requireToken();
   const response = await fetch(`${apiBaseUrl}/api/v1/catalog-items/queries`, {
-      method: "POST",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        search,
-        includeInactive: false,
-        page: 1,
-        pageSize: 50,
-      }),
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
     },
-  );
+    body: JSON.stringify({
+      search,
+      includeInactive: false,
+      page: 1,
+      pageSize: 50,
+    }),
+  });
 
   if (!response.ok) {
     throw await apiError(response);
