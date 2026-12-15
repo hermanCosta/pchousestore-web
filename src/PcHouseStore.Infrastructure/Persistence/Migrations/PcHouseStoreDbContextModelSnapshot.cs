@@ -1140,6 +1140,107 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.ToTable("product_category", (string)null);
                 });
 
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.PaymentMethodRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("AffectsDrawer")
+                        .HasColumnType("boolean")
+                        .HasColumnName("affects_drawer");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Family")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("family");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("RequiresReference")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_reference");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("uq_payment_method_code");
+
+                    b.HasIndex("IsActive", "Code")
+                        .HasDatabaseName("ix_payment_method_active_code");
+
+                    b.ToTable("payment_method", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_method_code", "code IN ('CASH', 'CARD')");
+
+                            t.HasCheckConstraint("ck_payment_method_family", "family IN ('CASH', 'CARD')");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopPaymentMethodRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<long>("PaymentMethodId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_method_id");
+
+                    b.Property<string>("ProviderConfigRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_config_ref");
+
+                    b.Property<long>("ShopId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shop_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentMethodId");
+
+                    b.HasIndex("ShopId", "Enabled")
+                        .HasDatabaseName("ix_shop_payment_method_shop_enabled");
+
+                    b.HasIndex("ShopId", "PaymentMethodId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_shop_payment_method_shop_method");
+
+                    b.ToTable("shop_payment_method", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_shop_payment_method_provider_reference", "provider_config_ref IS NULL OR length(btrim(provider_config_ref)) > 0");
+                        });
+                });
+
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceDepositRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -2260,6 +2361,21 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_shop_access_credential_version", "credential_version > 0");
                         });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopPaymentMethodRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.PaymentMethodRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentMethodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", b =>
