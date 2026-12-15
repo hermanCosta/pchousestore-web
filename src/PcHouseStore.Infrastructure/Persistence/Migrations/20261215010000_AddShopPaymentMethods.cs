@@ -90,14 +90,13 @@ public partial class AddShopPaymentMethods : Migration
             table: "shop_payment_method",
             column: "payment_method_id");
 
-        migrationBuilder.InsertData(
-            table: "payment_method",
-            columns: new[] { "id", "code", "family", "display_name", "requires_reference", "affects_drawer", "is_active" },
-            values: new object[,]
-            {
-                { 1L, "CASH", "CASH", "Cash", false, true, true },
-                { 2L, "CARD", "CARD", "Card", true, false, true }
-            });
+        migrationBuilder.Sql("""
+            INSERT INTO payment_method
+                (id, code, family, display_name, requires_reference, affects_drawer, is_active)
+            VALUES
+                (1, 'CASH', 'CASH', 'Cash', FALSE, TRUE, TRUE),
+                (2, 'CARD', 'CARD', 'Card', TRUE, FALSE, TRUE);
+            """);
 
         migrationBuilder.Sql("""
             SELECT setval(
