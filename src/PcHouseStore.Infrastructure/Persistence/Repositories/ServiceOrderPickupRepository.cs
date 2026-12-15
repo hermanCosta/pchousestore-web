@@ -65,7 +65,7 @@ public sealed class ServiceOrderPickupRepository(
         var reservations = await (
             from line in dbContext.InventoryReservationLines.AsNoTracking()
             join item in dbContext.ServiceOrderItems.AsNoTracking()
-                on new { line.ServiceOrderItemId, line.ServiceOrderId, line.CompanyId }
+                on new { ServiceOrderItemId = line.ServiceOrderItemId!.Value, ServiceOrderId = line.ServiceOrderId!.Value, line.CompanyId }
                 equals new { ServiceOrderItemId = item.Id, item.ServiceOrderId, item.CompanyId }
             where line.ServiceOrderId == serviceOrderId &&
                   line.CompanyId == companyId &&
