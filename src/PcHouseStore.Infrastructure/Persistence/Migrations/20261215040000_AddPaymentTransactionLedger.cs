@@ -141,8 +141,23 @@ public partial class AddPaymentTransactionLedger : Migration
                 ON payment_allocation(original_payment_allocation_id, payment_method_id)
                 WHERE original_payment_allocation_id IS NOT NULL;
 
+            CREATE OR REPLACE FUNCTION guard_payment_transaction_insert()
+            RETURNS trigger LANGUAGE plpgsql AS $
+            BEGIN
+                IF NEW.status <> 'PENDING' OR NEW.settled_at IS NOT NULL THEN
+                    RAISE EXCEPTION 'payment_transaction_must_start_pending'
+                        USING ERRCODE = 'check_violation';
+                END IF;
+                RETURN NEW;
+            END;
+            $;
+
+            CREATE TRIGGER trg_payment_transaction_insert_guard
+                BEFORE INSERT ON payment_transaction
+                FOR EACH ROW EXECUTE FUNCTION guard_payment_transaction_insert();
+
             CREATE OR REPLACE FUNCTION guard_payment_transaction_mutation()
-            RETURNS trigger LANGUAGE plpgsql AS $$
+            RETURNS trigger LANGUAGE plpgsql AS $
             BEGIN
                 IF TG_OP = 'DELETE' THEN
                     RAISE EXCEPTION 'payment_transaction_is_immutable'
@@ -239,6 +254,11 @@ public partial class AddPaymentTransactionLedger : Migration
                 target_shop_id bigint;
                 target_company_id bigint;
                 target_status text;
+                shop_is_active boolean;
+                employee_is_active boolean;
+                cash_received_total numeric(19,2);
+                cash_applied_total numeric(19,2);
+                all_allocations_cash boolean;
             BEGIN
                 IF TG_TABLE_NAME = 'payment_transaction' THEN
                     IF TG_OP = 'DELETE' THEN affected_id := OLD.id; ELSE affected_id := NEW.id; END IF;
@@ -269,13 +289,29 @@ public partial class AddPaymentTransactionLedger : Migration
                 END IF;
 
                 IF target_company_id IS DISTINCT FROM payment_row.company_id
-                   OR target_shop_id IS DISTINCT FROM payment_row.shop_id THEN
+                   OR (TG_TABLE_NAME = 'payment_transaction' AND TG_OP = 'INSERT'
+                       AND target_shop_id IS DISTINCT FROM payment_row.shop_id) THEN
                     RAISE EXCEPTION 'payment_transaction_target_scope_mismatch'
                         USING ERRCODE = 'foreign_key_violation';
                 END IF;
 
+                IF TG_TABLE_NAME = 'payment_transaction' AND TG_OP = 'INSERT' THEN
+                    SELECT is_active INTO shop_is_active
+                    FROM shop WHERE id = payment_row.shop_id AND company_id = payment_row.company_id;
+                    SELECT is_active INTO employee_is_active
+                    FROM employee WHERE id = payment_row.employee_id AND company_id = payment_row.company_id;
+                    IF NOT COALESCE(shop_is_active, FALSE) OR NOT COALESCE(employee_is_active, FALSE) THEN
+                        RAISE EXCEPTION 'payment_transaction_actor_or_shop_inactive'
+                            USING ERRCODE = 'check_violation';
+                    END IF;
+                END IF;
+
                 IF payment_row.kind = 'PAYMENT' AND target_status IN ('CANCELLED') THEN
                     RAISE EXCEPTION 'payment_target_is_not_payable'
+                        USING ERRCODE = 'check_violation';
+                END IF;
+                IF payment_row.kind = 'DEPOSIT_RECEIPT' AND target_status = 'CLOSED' THEN
+                    RAISE EXCEPTION 'deposit_target_is_closed'
                         USING ERRCODE = 'check_violation';
                 END IF;
 
@@ -339,6 +375,26 @@ public partial class AddPaymentTransactionLedger : Migration
                     END IF;
                 END LOOP;
 
+                SELECT
+                    COALESCE(SUM(CASE WHEN pm.code = 'CASH' THEN pa.amount_tendered - pa.change_amount ELSE 0 END), 0),
+                    COALESCE(SUM(CASE WHEN pm.code = 'CASH' THEN pa.amount_applied ELSE 0 END), 0),
+                    COALESCE(BOOL_AND(pm.code = 'CASH'), FALSE)
+                INTO cash_received_total, cash_applied_total, all_allocations_cash
+                FROM payment_allocation pa
+                JOIN payment_method pm ON pm.id = pa.payment_method_id
+                WHERE pa.payment_transaction_id = affected_id;
+
+                IF all_allocations_cash THEN
+                    IF cash_received_total <> payment_row.amount_applied + payment_row.cash_rounding_adjustment THEN
+                        RAISE EXCEPTION 'cash_tender_and_rounding_do_not_reconcile'
+                            USING ERRCODE = 'check_violation';
+                    END IF;
+                ELSIF payment_row.cash_rounding_adjustment <> 0
+                   OR cash_received_total <> cash_applied_total THEN
+                    RAISE EXCEPTION 'mixed_tender_cash_amount_does_not_reconcile'
+                        USING ERRCODE = 'check_violation';
+                END IF;
+
                 RETURN NULL;
             END;
             $$;
@@ -361,6 +417,8 @@ public partial class AddPaymentTransactionLedger : Migration
             DROP TRIGGER IF EXISTS trg_payment_allocation_integrity ON payment_allocation;
             DROP TRIGGER IF EXISTS trg_payment_transaction_integrity ON payment_transaction;
             DROP FUNCTION IF EXISTS validate_payment_transaction_final_state();
+            DROP TRIGGER IF EXISTS trg_payment_transaction_insert_guard ON payment_transaction;
+            DROP FUNCTION IF EXISTS guard_payment_transaction_insert();
             DROP TRIGGER IF EXISTS trg_payment_allocation_mutation_guard ON payment_allocation;
             DROP FUNCTION IF EXISTS guard_payment_allocation_mutation();
             DROP TRIGGER IF EXISTS trg_payment_transaction_mutation_guard ON payment_transaction;
