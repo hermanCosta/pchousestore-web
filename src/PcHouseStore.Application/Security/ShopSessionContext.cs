@@ -21,6 +21,7 @@ public enum EmployeeProtectedOperation
     ServiceOrderAwaitingParts,
     ServiceOrderResume,
     ServiceOrderPartStock,
+    ServiceOrderPickup,
     PartsToBuyManualEntry
 }
 
