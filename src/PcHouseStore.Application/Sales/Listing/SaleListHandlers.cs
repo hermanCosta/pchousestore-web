@@ -17,6 +17,8 @@ public sealed class SaleListQueryValidator : ISaleListQueryValidator
             errors.Add(new(nameof(query.Page), "must_be_positive", "Page must be a positive integer."));
         if (query.PageSize is < 1 or > 100)
             errors.Add(new(nameof(query.PageSize), "out_of_range", "PageSize must be between 1 and 100."));
+        if (query.Page > 0 && query.PageSize > 0 && query.Page > int.MaxValue / query.PageSize)
+            errors.Add(new(nameof(query.Page), "out_of_range", "The requested page is outside the supported range."));
         if (!string.Equals(query.SortBy, "createdAt", StringComparison.OrdinalIgnoreCase))
             errors.Add(new(nameof(query.SortBy), "unsupported_sort", "Only createdAt sorting is supported."));
         if (query.SortDirection is not ("asc" or "desc"))
