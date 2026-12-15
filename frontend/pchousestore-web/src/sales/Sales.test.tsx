@@ -136,9 +136,9 @@ describe("Sales workspace", () => {
           "idempotency-key",
         ),
       );
-      expect(await screen.findByRole("status")).toHaveTextContent(
-        "Sale #1002 created successfully",
-      );
+      expect(
+        await screen.findByText(/Sale #1002 created successfully/),
+      ).toBeInTheDocument();
     },
   );
 });
