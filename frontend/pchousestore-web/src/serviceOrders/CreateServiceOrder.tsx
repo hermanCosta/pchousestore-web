@@ -195,7 +195,7 @@ export default function CreateServiceOrder({ onCreated }: Props) {
       return;
     }
     changed();
-    setLines((current) => [...current, { catalogueItemId: item.id, quantity: parsedQuantity, item }]);
+    setLines((current) => [\n      ...current,\n      { catalogueItemId: item.id, quantity: parsedQuantity, item },\n    ]);
     setCatalogueItemId("");
     setQuantity("1");
   }
@@ -310,7 +310,7 @@ export default function CreateServiceOrder({ onCreated }: Props) {
       onCreated(created.displayNumber);
       return true;
     } catch (cause) {
-      setCredentialError(cause instanceof Error ? cause.message : "The Service Order could not be created.");
+      setCredentialError(\n        cause instanceof Error\n          ? cause.message\n          : "The Service Order could not be created.",\n      );
       return false;
     } finally {
       setSaving(false);
@@ -372,32 +372,32 @@ export default function CreateServiceOrder({ onCreated }: Props) {
             {customerFormOpen ? "Cancel new customer" : "Create customer"}
           </button>
           {customerFormOpen && (
-            <form className="service-order-inline-form" onSubmit={(event) => void saveCustomer(event)}>
-              {customerError && <p className="service-order-list-error" role="alert">{customerError}</p>}
+            <form\n              className="service-order-inline-form"\n              onSubmit={(event) => void saveCustomer(event)}\n            >
+              {customerError && (\n                <p className="service-order-list-error" role="alert">\n                  {customerError}\n                </p>\n              )}
               <label className="auth-field">
                 First name
                 <input required maxLength={200} value={customerForm.firstName}
-                  onChange={(event) => setCustomerForm({ ...customerForm, firstName: event.target.value })} />
+                  onChange={(event) =>\n                    setCustomerForm({ ...customerForm, firstName: event.target.value })\n                  }\n                />
               </label>
               <label className="auth-field">
                 Last name
                 <input required maxLength={200} value={customerForm.lastName}
-                  onChange={(event) => setCustomerForm({ ...customerForm, lastName: event.target.value })} />
+                  onChange={(event) =>\n                    setCustomerForm({ ...customerForm, lastName: event.target.value })\n                  }\n                />
               </label>
               <label className="auth-field">
                 Phone
                 <input required maxLength={80} value={customerForm.phone}
-                  onChange={(event) => setCustomerForm({ ...customerForm, phone: event.target.value })} />
+                  onChange={(event) =>\n                    setCustomerForm({ ...customerForm, phone: event.target.value })\n                  }\n                />
               </label>
               <label className="service-order-checkbox">
                 <input type="checkbox" checked={customerForm.isInternational}
-                  onChange={(event) => setCustomerForm({ ...customerForm, isInternational: event.target.checked })} />
+                  onChange={(event) =>\n                    setCustomerForm({ ...customerForm, isInternational: event.target.checked })\n                  }\n                />
                 International number
               </label>
               <label className="auth-field">
                 Email (optional)
                 <input type="email" maxLength={320} value={customerForm.email}
-                  onChange={(event) => setCustomerForm({ ...customerForm, email: event.target.value })} />
+                  onChange={(event) =>\n                    setCustomerForm({ ...customerForm, email: event.target.value })\n                  }\n                />
               </label>
               <button type="submit" disabled={savingCustomer}>
                 {savingCustomer ? "Creating…" : "Save and select customer"}
@@ -410,33 +410,33 @@ export default function CreateServiceOrder({ onCreated }: Props) {
           <legend>2. Device</legend>
           <div className="service-order-choice">
             <label><input type="radio" name="deviceMode" checked={deviceMode === "new"}
-              onChange={() => { changed(); setDeviceMode("new"); setDeviceId(""); }} /> Register new device</label>
+              onChange={() => {\n                changed();\n                setDeviceMode("new");\n                setDeviceId("");\n              }}\n            />\n            Register new device\n          </label>
             <label><input type="radio" name="deviceMode" checked={deviceMode === "existing"}
-              onChange={() => { changed(); setDeviceMode("existing"); }} /> Select existing device</label>
+              onChange={() => {\n                changed();\n                setDeviceMode("existing");\n              }}\n            />\n            Select existing device\n          </label>
           </div>
           {deviceMode === "new" ? (
             <div className="service-order-inline-form">
               <label className="auth-field">Brand
                 <input required maxLength={200} value={newDevice.brand}
-                  onChange={(event) => { changed(); setNewDevice({ ...newDevice, brand: event.target.value }); }} />
+                  onChange={(event) => {\n                    changed();\n                    setNewDevice({ ...newDevice, brand: event.target.value });\n                  }}\n                />
               </label>
               <label className="auth-field">Model
                 <input required maxLength={200} value={newDevice.model}
-                  onChange={(event) => { changed(); setNewDevice({ ...newDevice, model: event.target.value }); }} />
+                  onChange={(event) => {\n                    changed();\n                    setNewDevice({ ...newDevice, model: event.target.value });\n                  }}\n                />
               </label>
               <label className="auth-field">Serial number
                 <input required maxLength={200} value={newDevice.serialNumber}
-                  onChange={(event) => { changed(); setNewDevice({ ...newDevice, serialNumber: event.target.value }); }} />
+                  onChange={(event) => {\n                    changed();\n                    setNewDevice({ ...newDevice, serialNumber: event.target.value });\n                  }}\n                />
               </label>
             </div>
           ) : (
             <div className="service-order-inline-form">
               <label className="auth-field">Search existing devices
-                <input type="search" value={deviceSearch} placeholder="Brand, model or serial number"
+                <input\n                  type="search"\n                  value={deviceSearch}\n                  placeholder="Brand, model or serial number"
                   onChange={(event) => setDeviceSearch(event.target.value)} />
               </label>
               <label className="auth-field">Select device
-                <select value={deviceId} onChange={(event) => { changed(); setDeviceId(event.target.value); }}>
+                <select\n                  value={deviceId}\n                  onChange={(event) => {\n                    changed();\n                    setDeviceId(event.target.value);\n                  }}\n                >
                   <option value="">Choose a device</option>
                   {devices.map((device) => (
                     <option key={device.id} value={device.id}>
@@ -445,7 +445,7 @@ export default function CreateServiceOrder({ onCreated }: Props) {
                   ))}
                 </select>
               </label>
-              {devices.length === 0 && <p className="form-help">No matching active devices. Register a new device instead.</p>}
+              {devices.length === 0 && (\n                <p className="form-help">\n                  No matching active devices. Register a new device instead.\n                </p>\n              )}
             </div>
           )}
         </fieldset>
@@ -453,7 +453,7 @@ export default function CreateServiceOrder({ onCreated }: Props) {
         <fieldset className="service-order-create-fieldset">
           <legend>3. Reported faults</legend>
           <label className="auth-field">Search faults
-            <input type="search" value={faultSearch} onChange={(event) => setFaultSearch(event.target.value)}
+            <input\n              type="search"\n              value={faultSearch}\n              onChange={(event) => setFaultSearch(event.target.value)}
               placeholder="Search fault descriptions" />
           </label>
           <div className="service-order-option-list">
@@ -464,14 +464,14 @@ export default function CreateServiceOrder({ onCreated }: Props) {
                 <span>{fault.description} <small>{fault.code}</small></span>
               </label>
             ))}
-            {faults.length === 0 && <p className="form-help">No active faults match this search.</p>}
+            {faults.length === 0 && (\n              <p className="form-help">No active faults match this search.</p>\n            )}
           </div>
         </fieldset>
 
         <fieldset className="service-order-create-fieldset">
           <legend>4. Products and Services</legend>
           <label className="auth-field">Search catalogue
-            <input type="search" value={catalogueSearch} onChange={(event) => setCatalogueSearch(event.target.value)}
+            <input\n              type="search"\n              value={catalogueSearch}\n              onChange={(event) => setCatalogueSearch(event.target.value)}
               placeholder="Product or Service name" />
           </label>
           <label className="auth-field">Catalogue item
@@ -502,20 +502,20 @@ export default function CreateServiceOrder({ onCreated }: Props) {
           <div className="service-order-lines">
             {selectedCatalogueItems.map(({ line, item }, index) => (
               <div className="service-order-line" key={`${line.catalogueItemId}-${index}`}>
-                <span>{item ? `${item.kind} · ${item.name}` : "Catalogue item"} × {line.quantity}</span>
+                <span>\n                  {item ? `${item.kind} · ${item.name}` : "Catalogue item"} × {line.quantity}\n                </span>
                 <strong>{money.format((item?.listPrice ?? 0) * line.quantity)}</strong>
-                <button type="button" className="secondary" aria-label={`Remove ${item?.name ?? "item"}`}
+                <button\n                  type="button"\n                  className="secondary"\n                  aria-label={`Remove ${item?.name ?? "item"}`}
                   onClick={() => removeLine(index)}>Remove</button>
               </div>
             ))}
-            {lines.length === 0 && <p className="form-help">Add at least one Product or Service.</p>}
+            {lines.length === 0 && (\n              <p className="form-help">Add at least one Product or Service.</p>\n            )}
           </div>
         </fieldset>
       </div>
 
       <div className="service-order-create-extras">
         <label className="auth-field">
-          HDD bad-sector count {requiresBadSector ? "(required for selected Service)" : "(optional)"}
+          HDD bad-sector count{" "}\n          {requiresBadSector ? "(required for selected Service)" : "(optional)"}
           <input type="number" min="0" step="1" value={badSector}
             required={requiresBadSector}
             onChange={(event) => { changed(); setBadSector(event.target.value); }} />
