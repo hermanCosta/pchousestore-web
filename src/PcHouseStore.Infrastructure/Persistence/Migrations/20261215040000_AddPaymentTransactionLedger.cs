@@ -64,10 +64,6 @@ public partial class AddPaymentTransactionLedger : Migration
                         (status IN ('PENDING', 'FAILED', 'VOIDED') AND settled_at IS NULL)
                     ),
                 CONSTRAINT ak_payment_transaction_id_company UNIQUE (id, company_id),
-                CONSTRAINT ak_payment_transaction_id_order_shop_company
-                    UNIQUE (id, service_order_id, shop_id, company_id),
-                CONSTRAINT ak_payment_transaction_id_deposit_shop_company
-                    UNIQUE (id, service_deposit_id, shop_id, company_id),
                 CONSTRAINT fk_payment_transaction_shop_company
                     FOREIGN KEY (shop_id, company_id) REFERENCES shop(id, company_id) ON DELETE RESTRICT,
                 CONSTRAINT fk_payment_transaction_employee_company
@@ -118,6 +114,10 @@ public partial class AddPaymentTransactionLedger : Migration
                     REFERENCES payment_allocation(id, payment_method_id) ON DELETE RESTRICT
             );
 
+            CREATE UNIQUE INDEX uq_payment_transaction_id_order_shop_company
+                ON payment_transaction(id, service_order_id, shop_id, company_id);
+            CREATE UNIQUE INDEX uq_payment_transaction_id_deposit_shop_company
+                ON payment_transaction(id, service_deposit_id, shop_id, company_id);
             CREATE INDEX ix_payment_transaction_shop_company
                 ON payment_transaction(shop_id, company_id);
             CREATE INDEX ix_payment_transaction_shop_created
