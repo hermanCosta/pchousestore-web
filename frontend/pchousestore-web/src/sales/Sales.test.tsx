@@ -73,7 +73,10 @@ describe("Sales workspace", () => {
       total: 50,
       lines: [],
     });
-    vi.stubGlobal("crypto", { randomUUID: vi.fn(() => "idempotency-key") });
+    vi.stubGlobal("crypto", {
+      ...globalThis.crypto,
+      randomUUID: vi.fn(() => "idempotency-key"),
+    });
   });
 
   afterEach(() => {
