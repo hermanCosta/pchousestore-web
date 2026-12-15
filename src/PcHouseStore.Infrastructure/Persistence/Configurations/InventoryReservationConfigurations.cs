@@ -17,8 +17,8 @@ public sealed class InventoryReservationRecordConfiguration : IEntityTypeConfigu
         });
 
         builder.HasKey(x => x.Id);
-        builder.HasAlternateKey(x => new { x.Id, x.ServiceOrderId, x.ShopId, x.CompanyId })
-            .HasName("ak_inventory_reservation_scope_order");
+        builder.HasAlternateKey(x => new { x.Id, x.ShopId, x.CompanyId })
+            .HasName("ak_inventory_reservation_scope");
         builder.HasAlternateKey(x => new { x.Id, x.SaleId, x.ShopId, x.CompanyId })
             .HasName("ak_inventory_reservation_scope_sale");
 
@@ -112,8 +112,8 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
             .HasDatabaseName("ix_inventory_reservation_line_inventory_scope");
 
         builder.HasOne<InventoryReservationRecord>().WithMany()
-            .HasForeignKey(x => new { x.ReservationId, x.ServiceOrderId, x.ShopId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.Id, x.ServiceOrderId, x.ShopId, x.CompanyId })
+            .HasForeignKey(x => new { x.ReservationId, x.ShopId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<InventoryReservationRecord>().WithMany()
             .HasForeignKey(x => new { x.ReservationId, x.SaleId, x.ShopId, x.CompanyId })
