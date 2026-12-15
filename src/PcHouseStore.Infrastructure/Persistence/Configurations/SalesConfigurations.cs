@@ -58,22 +58,27 @@ public sealed class SaleRecordConfiguration : IEntityTypeConfiguration<SaleRecor
         builder.HasOne<ShopRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_sale_shop_company")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CustomerRecord>().WithMany()
             .HasForeignKey(x => new { x.CustomerId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_sale_customer_company")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.CreatedByEmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_sale_created_by_employee")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.DeliveredByEmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_sale_delivered_by_employee")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.CancelledByEmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_sale_cancelled_by_employee")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -109,6 +114,10 @@ public sealed class SaleItemRecordConfiguration : IEntityTypeConfiguration<SaleI
 
         builder.HasOne<SaleRecord>().WithMany()
             .HasForeignKey(x => new { x.SaleId, x.CompanyId })
+            .HasConstraintName("fk_sale_item_sale_company")
+            .HasConstraintName("fk_sale_item_catalog_company")
+            .HasConstraintName("fk_sale_event_shop_company")
+            .HasConstraintName("fk_sale_event_employee_company")
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CatalogItemRecord>().WithMany()
@@ -125,7 +134,7 @@ public sealed class SaleEventRecordConfiguration : IEntityTypeConfiguration<Sale
         builder.ToTable("sale_event", table =>
         {
             table.HasCheckConstraint("ck_sale_event_type", "length(btrim(event_type)) > 0");
-            table.HasCheckConstraint("ck_sale_event_payload", "jsonb_typeof(payload_json::jsonb) IS NOT NULL");
+            table.HasCheckConstraint("ck_sale_event_payload", "jsonb_typeof(payload_json) IS NOT NULL");
         });
 
         builder.HasKey(x => x.Id);
@@ -150,6 +159,7 @@ public sealed class SaleEventRecordConfiguration : IEntityTypeConfiguration<Sale
         builder.HasOne<SaleRecord>().WithMany()
             .HasForeignKey(x => new { x.SaleId, x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
+            .HasConstraintName("fk_sale_event_sale_scope")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ShopRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopId, x.CompanyId })
