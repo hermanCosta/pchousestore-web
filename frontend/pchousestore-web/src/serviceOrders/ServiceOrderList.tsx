@@ -212,7 +212,9 @@ export default function ServiceOrderList() {
         <CreateServiceOrder
           onCreated={(displayNumber) => {
             setShowCreate(false);
-            setStartWorkNotice(`Service order #${displayNumber} created successfully.`);
+            setStartWorkNotice(
+              `Service order #${displayNumber} created successfully.`,
+            );
             setRefreshVersion((value) => value + 1);
           }}
         />
