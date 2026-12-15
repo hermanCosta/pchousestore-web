@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PcHouseStore.Application.Sales.Creation;
+using PcHouseStore.Application.Sales.Listing;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -73,6 +74,22 @@ public sealed class SaleCreationPersistenceTests
             Assert.Equal(100m, line.LineTotal);
             Assert.Equal(1, await context.Sales.CountAsync());
             Assert.Equal(1, await context.SaleItems.CountAsync());
+            var listHandler = new SaleListQueryHandler(
+                new SaleListQueryValidator(),
+                new SaleListRepository(context, session),
+                session);
+            var page = await listHandler.HandleAsync(new SaleListQuery(
+                Search: "Customer",
+                Statuses: ["OPEN"],
+                Page: 1,
+                PageSize: 10));
+            var listedSale = Assert.Single(page.Items);
+            Assert.Equal(first.Resource.Id, listedSale.Id);
+            Assert.Equal("Test Customer", listedSale.CustomerName);
+            Assert.Equal(100m, listedSale.Total);
+            Assert.Equal(1, listedSale.LineCount);
+            Assert.Equal(1, page.TotalPages);
+
             var saleEvent = await context.SaleEvents.SingleAsync();
             Assert.Equal("SALE_CREATED", saleEvent.EventType);
             Assert.Equal(seed.ShopId, saleEvent.ShopId);
