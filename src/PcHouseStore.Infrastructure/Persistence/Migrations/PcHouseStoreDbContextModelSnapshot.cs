@@ -2464,29 +2464,6 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", b =>
-                {
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CompanyRecord", null).WithMany().HasForeignKey("CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany().HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CustomerRecord", null).WithMany().HasForeignKey("CustomerId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("CreatedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("DeliveredByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict);
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("CancelledByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict);
-                });
-
-            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleItemRecord", b =>
-                {
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany().HasForeignKey("SaleId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CatalogItemRecord", null).WithMany().HasForeignKey("CatalogItemId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                });
-
-            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleEventRecord", b =>
-                {
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany().HasForeignKey("SaleId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany().HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
-                });
-
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -3500,6 +3477,29 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                 {
                     b.Navigation("Tokens");
                 });
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CompanyRecord", null).WithMany().HasForeignKey("CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany().HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CustomerRecord", null).WithMany().HasForeignKey("CustomerId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("CreatedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("DeliveredByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("CancelledByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleItemRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany().HasForeignKey("SaleId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CatalogItemRecord", null).WithMany().HasForeignKey("CatalogItemId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleEventRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany().HasForeignKey("SaleId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany().HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
 #pragma warning restore 612, 618
         }
     }
