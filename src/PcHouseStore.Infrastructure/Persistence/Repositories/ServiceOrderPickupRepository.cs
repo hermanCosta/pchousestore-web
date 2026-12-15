@@ -172,21 +172,8 @@ public sealed class ServiceOrderPickupRepository(
 
                 await dbContext.SaveChangesAsync(cancellationToken);
 
-                var reservationIds = active.Select(x => x.Line.ReservationId).Distinct().ToArray();
-                foreach (var reservationId in reservationIds)
-                {
-                    var header = await dbContext.InventoryReservations.SingleAsync(x =>
-                        x.Id == reservationId && x.ServiceOrderId == order.Id &&
-                        x.CompanyId == companyId && x.ShopId == shopId, cancellationToken);
-                    var lines = await dbContext.InventoryReservationLines.Where(x =>
-                        x.ReservationId == reservationId && x.ServiceOrderId == order.Id &&
-                        x.CompanyId == companyId && x.ShopId == shopId).ToListAsync(cancellationToken);
-                    var activeQuantity = lines.Sum(x => x.QuantityReserved - x.QuantityConsumed + x.QuantityReversed - x.QuantityReleased);
-                    var netConsumed = lines.Sum(x => x.QuantityConsumed - x.QuantityReversed);
-                    header.Status = activeQuantity > 0
-                        ? netConsumed > 0 ? "PARTIALLY_CONSUMED" : "ACTIVE"
-                        : netConsumed > 0 ? "CONSUMED" : "RELEASED";
-                }
+                // Database triggers atomically maintain ShopInventory.QuantityReserved and reservation header status.
+
             }
 
             order.Status = "PICKED";
