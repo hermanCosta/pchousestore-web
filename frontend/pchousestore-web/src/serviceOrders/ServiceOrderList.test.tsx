@@ -19,6 +19,14 @@ vi.mock("./serviceOrderListApi", () => ({
   startServiceOrderWork: vi.fn(),
 }));
 
+vi.mock("./CreateServiceOrder", () => ({
+  default: ({ onCreated }: { onCreated: (displayNumber: number) => void }) => (
+    <button type="button" onClick={() => onCreated(126)}>
+      Complete mock booking
+    </button>
+  ),
+}));
+
 const getPageMock = vi.mocked(getServiceOrdersPage);
 const startWorkMock = vi.mocked(startServiceOrderWork);
 
@@ -219,6 +227,29 @@ describe("ServiceOrderList", () => {
         new Date(2026, 11, 11, 0, 0, 0, 0).toISOString(),
       );
     });
+  });
+
+  it("opens the booking form and refreshes the list after creation", async () => {
+    getPageMock
+      .mockResolvedValueOnce(page([], 0, 0))
+      .mockResolvedValue(page([sampleItem]));
+
+    render(<ServiceOrderList />);
+
+    await screen.findByText("No service orders found.");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Create service order" }),
+    );
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Complete mock booking" }),
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Service order #126 created successfully.",
+    );
+    await waitFor(() => expect(getPageMock).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("#125")).toBeInTheDocument();
   });
 
   it("shows the empty state for an empty page", async () => {

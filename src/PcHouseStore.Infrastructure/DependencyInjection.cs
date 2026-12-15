@@ -1,3 +1,4 @@
+using PcHouseStore.Application.ServiceOrders.Pickup;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
@@ -11,6 +12,9 @@ using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
+using PcHouseStore.Application.Sales.Creation;
+using PcHouseStore.Application.Sales.Listing;
+using PcHouseStore.Application.Sales.Stock;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
@@ -37,10 +41,17 @@ public static class DependencyInjection
         services.AddScoped<IServiceOrderHistoryRepository>(provider =>
             provider.GetRequiredService<ServiceOrderHistoryRepository>());
         services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
+        services.AddScoped<ISaleCreationRepository, SaleCreationRepository>();
+        services.AddScoped<ISaleListRepository, SaleListRepository>();
+        services.AddScoped<ISaleStockReservationRepository, SaleStockReservationRepository>();
         services.AddScoped<IServiceOrderStartWorkRepository, ServiceOrderStartWorkRepository>();
         services.AddScoped<IServiceOrderDiagnosisRepository, ServiceOrderDiagnosisRepository>();
         services.AddScoped<IServiceOrderMarkNotFixedRepository, ServiceOrderMarkNotFixedRepository>();
         services.AddScoped<IServiceOrderPartsLifecycleRepository, ServiceOrderPartsLifecycleRepository>();
+        services.AddScoped<IServiceOrderPickupRepository, ServiceOrderPickupRepository>();
+        services.AddScoped<IServiceOrderPickupPreviewRepository>(provider =>
+            provider.GetRequiredService<IServiceOrderPickupRepository>() as IServiceOrderPickupPreviewRepository
+            ?? throw new InvalidOperationException("The pickup repository does not implement its preview contract."));
         services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
         services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
         services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();

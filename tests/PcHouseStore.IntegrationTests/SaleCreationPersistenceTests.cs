@@ -1,0 +1,187 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PcHouseStore.Application.Sales.Creation;
+using PcHouseStore.Application.Sales.Listing;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Entities;
+using PcHouseStore.Infrastructure.Persistence.Repositories;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class SaleCreationPersistenceTests
+{
+    [PostgreSqlFact]
+    public async Task CreateAsync_PersistsSaleLinesAndEventAtomicallyAndReplaysWithoutStockMutation()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_sale_create_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Sale Actor", "EMPLOYEE");
+            var repository = new SaleCreationRepository(context, session, TimeProvider.System);
+            var command = new CreateSaleCommand(seed.CustomerId, [new SaleCreationLine(seed.CatalogItemId, 2)],
+                new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+
+            var missingCustomer = await Assert.ThrowsAsync<SaleCreationException>(() =>
+                repository.CreateAsync(command with { CustomerId = long.MaxValue, IdempotencyKey = Guid.NewGuid() }, actor));
+            Assert.Equal("customer_not_found", missingCustomer.Code);
+            Assert.Equal(404, missingCustomer.StatusCode);
+            Assert.Empty(await context.Sales.ToListAsync());
+
+            var eventFailureKey = Guid.NewGuid();
+            await InstallFailureTriggerAsync(context, "sale_event", "fail_sale_event_insert");
+            var failure = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                repository.CreateAsync(command with { IdempotencyKey = eventFailureKey }, actor));
+            Assert.IsType<PostgresException>(failure.InnerException);
+            context.ChangeTracker.Clear();
+            Assert.Empty(await context.Sales.ToListAsync());
+            Assert.Empty(await context.SaleItems.ToListAsync());
+            Assert.Empty(await context.SaleEvents.ToListAsync());
+            Assert.False(await context.IdempotencyRecords.AnyAsync(record => record.IdempotencyKey == eventFailureKey));
+            await DropFailureTriggerAsync(context, "sale_event", "fail_sale_event_insert");
+
+            var first = await repository.CreateAsync(command, actor);
+            var replay = await repository.CreateAsync(command, actor);
+
+            Assert.Equal(201, first.StatusCode);
+            Assert.Equal(first.StatusCode, replay.StatusCode);
+            Assert.Equal(first.Resource.Id, replay.Resource.Id);
+            Assert.Equal(System.Text.Json.JsonSerializer.Serialize(first.Resource),
+                System.Text.Json.JsonSerializer.Serialize(replay.Resource));
+            Assert.Equal("OPEN", first.Resource.Status);
+            Assert.Equal("EUR", first.Resource.CurrencyCode);
+            Assert.Equal(100m, first.Resource.Total);
+            var line = Assert.Single(first.Resource.Lines);
+            Assert.Equal("SERVICE", line.ItemKind);
+            Assert.Equal("Repair", line.Description);
+            Assert.Equal(2, line.Quantity);
+            Assert.Equal(50m, line.UnitPrice);
+            Assert.Equal(100m, line.LineTotal);
+            Assert.Equal(1, await context.Sales.CountAsync());
+            Assert.Equal(1, await context.SaleItems.CountAsync());
+            var listHandler = new SaleListQueryHandler(
+                new SaleListQueryValidator(),
+                new SaleListRepository(context, session),
+                session);
+            var page = await listHandler.HandleAsync(new SaleListQuery(
+                Search: "Customer",
+                Statuses: ["OPEN"],
+                Page: 1,
+                PageSize: 10));
+            var listedSale = Assert.Single(page.Items);
+            Assert.Equal(first.Resource.Id, listedSale.Id);
+            Assert.Equal("Test Customer", listedSale.CustomerName);
+            Assert.Equal(100m, listedSale.Total);
+            Assert.Equal(1, listedSale.LineCount);
+            Assert.Equal(1, page.TotalPages);
+
+            var saleEvent = await context.SaleEvents.SingleAsync();
+            Assert.Equal("SALE_CREATED", saleEvent.EventType);
+            Assert.Equal(seed.ShopId, saleEvent.ShopId);
+            Assert.Equal(seed.EmployeeId, saleEvent.EmployeeId);
+            Assert.Equal("Verified Sale Actor", actor.EmployeeNameSnapshot);
+            Assert.Equal(1, await context.IdempotencyRecords.CountAsync(record => record.IdempotencyKey == command.IdempotencyKey));
+            Assert.Empty(await context.InventoryMovements.ToListAsync());
+            Assert.Empty(await context.InventoryReservations.ToListAsync());
+
+            var reusedKey = await Assert.ThrowsAsync<SaleCreationException>(() =>
+                repository.CreateAsync(command with { Lines = [new SaleCreationLine(seed.CatalogItemId, 1)] }, actor));
+            Assert.Equal("idempotency_key_reused", reusedKey.Code);
+            Assert.Equal(1, await context.Sales.CountAsync());
+            Assert.Equal(1, await context.SaleEvents.CountAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
+    {
+        var now = DateTime.UtcNow;
+        var company = new CompanyRecord { Name = "Sale Test", Address = "Test", ContactOne = "Test", IsActive = true };
+        context.Companies.Add(company);
+        await context.SaveChangesAsync();
+
+        var shop = new ShopRecord { CompanyId = company.Id, Code = "SALE", Name = "Sale Shop", IsActive = true };
+        var person = new PersonRecord { CompanyId = company.Id, FirstName = "Test", LastName = "Customer", ContactNo = "+353000000000" };
+        var employee = new EmployeeRecord { CompanyId = company.Id, EmployeeCode = "employee", PasswordHash = "unused", IsActive = true, CreatedAt = now, UpdatedAt = now };
+        context.AddRange(shop, person, employee);
+        await context.SaveChangesAsync();
+
+        var customer = new CustomerRecord
+        {
+            CompanyId = company.Id,
+            PersonId = person.Id,
+            PhoneE164 = "+353000000000",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var service = new CatalogItemRecord
+        {
+            CompanyId = company.Id,
+            Kind = "SERVICE",
+            Name = "Repair",
+            ListPrice = 50m,
+            ServiceDescription = "Repair service",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.AddRange(customer, service);
+        await context.SaveChangesAsync();
+        return new Seed(company.Id, shop.Id, customer.Id, service.Id, employee.Id);
+    }
+
+    private static async Task InstallFailureTriggerAsync(PcHouseStoreDbContext context, string table, string trigger)
+    {
+        await context.Database.OpenConnectionAsync();
+        await using var command = context.Database.GetDbConnection().CreateCommand();
+        command.CommandText = $"""
+            CREATE FUNCTION {trigger}() RETURNS trigger LANGUAGE plpgsql AS $$
+            BEGIN RAISE EXCEPTION 'injected sale persistence failure'; END;
+            $$;
+            CREATE TRIGGER {trigger} BEFORE INSERT ON {table}
+            FOR EACH ROW EXECUTE FUNCTION {trigger}();
+            """;
+        await command.ExecuteNonQueryAsync();
+        await context.Database.CloseConnectionAsync();
+    }
+
+    private static async Task DropFailureTriggerAsync(PcHouseStoreDbContext context, string table, string trigger)
+    {
+        await context.Database.OpenConnectionAsync();
+        await using var command = context.Database.GetDbConnection().CreateCommand();
+        command.CommandText = $"DROP TRIGGER {trigger} ON {table}; DROP FUNCTION {trigger}();";
+        await command.ExecuteNonQueryAsync();
+        await context.Database.CloseConnectionAsync();
+    }
+
+    private sealed record Seed(long CompanyId, long ShopId, long CustomerId, long CatalogItemId, long EmployeeId);
+
+    private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
+    {
+        public long CompanyId { get; } = companyId;
+        public long ShopId { get; } = shopId;
+    }
+}

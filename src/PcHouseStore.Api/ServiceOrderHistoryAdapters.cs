@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
@@ -28,7 +29,7 @@ public sealed class AuthenticatedShopSessionContext(IHttpContextAccessor httpCon
     }
 }
 
-/// <summary>Adapts the established Employee Management credential verifier for the ServiceOrder History note action.</summary>
+/// <summary>Adapts Employee Management's direct credential verifier for employee-protected domain commands.</summary>
 public sealed class EmployeeManagementHistoryNoteValidator(
     IHttpContextAccessor httpContextAccessor,
     PcHouseStoreDbContext dbContext,
@@ -41,7 +42,12 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         EmployeeProtectedOperation operation,
         CancellationToken cancellationToken = default)
     {
-        if (operation is not (EmployeeProtectedOperation.ServiceOrderHistoryNote or EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork or EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or EmployeeProtectedOperation.ServiceOrderPartStock or EmployeeProtectedOperation.PartsToBuyManualEntry))
+        if (operation is not (EmployeeProtectedOperation.ServiceOrderHistoryNote or
+            EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork or
+            EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or
+            EmployeeProtectedOperation.ServiceOrderPickup or EmployeeProtectedOperation.ServiceOrderPartStock or
+            EmployeeProtectedOperation.PartsToBuyManualEntry or EmployeeProtectedOperation.SaleCreate or
+            EmployeeProtectedOperation.SaleStock))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -84,7 +90,10 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.ServiceOrderDiagnosis => ServiceOrderDiagnosisPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderMarkNotFixed => ServiceOrderMarkNotFixedPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderPartStock => ServiceOrderPartStockPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderPickup => ServiceOrderPickupPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.PartsToBuyManualEntry => PartsToBuyManualEntryPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.SaleCreate => SaleCreatePermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.SaleStock => SaleStockPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)

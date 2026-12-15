@@ -16,10 +16,13 @@
   <ItemGroup>
     <Compile Include="CatalogueEndpoints.cs" />
     <Compile Include="EmployeeAdministrationEndpoints.cs" />
+    <Compile Include="DeviceEndpoints.cs" />
     <Compile Include="EmployeeCredentialPolicy.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="ServiceOrderHistoryAdapters.cs" />
     <Compile Include="ServiceOrderEndpoints.cs" />
+    <Compile Include="SaleEndpoints.cs" />
+    <Compile Include="SaleStockReservationEndpoints.cs" />
     <Compile Include="PartsToBuyEndpoints.cs" />
     <Compile Include="ServicePartRequirementEndpoints.cs" />
   </ItemGroup>

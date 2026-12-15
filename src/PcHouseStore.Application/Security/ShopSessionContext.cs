@@ -21,7 +21,10 @@ public enum EmployeeProtectedOperation
     ServiceOrderAwaitingParts,
     ServiceOrderResume,
     ServiceOrderPartStock,
-    PartsToBuyManualEntry
+    ServiceOrderPickup,
+    PartsToBuyManualEntry,
+    SaleCreate,
+    SaleStock
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -70,3 +73,14 @@ public static class ServiceOrderDiagnosisPermission
         "EMPLOYEE" or "MANAGER" or "ADMIN";
 }
 
+public static class SaleCreatePermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class SaleStockPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}

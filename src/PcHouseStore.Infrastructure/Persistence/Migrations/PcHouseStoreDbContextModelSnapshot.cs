@@ -343,18 +343,22 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
                     b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
                     b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
-                    b.Property<long>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long?>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long?>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
                     b.Property<long>("CreatedByEmployeeId").HasColumnType("bigint").HasColumnName("created_by_employee_id");
                     b.Property<DateTime>("CreatedAt").IsRequired().HasColumnType("timestamp with time zone").HasColumnName("created_at");
                     b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd().HasMaxLength(24).HasColumnType("character varying(24)").HasDefaultValue("ACTIVE").HasColumnName("status");
                     b.HasKey("Id");
-                    b.HasAlternateKey("Id", "ServiceOrderId", "ShopId", "CompanyId").HasName("ak_inventory_reservation_scope_order");
+                    b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_inventory_reservation_scope");
                     b.HasIndex("ServiceOrderId", "CompanyId", "ShopId", "CreatedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_inventory_reservation_order_time");
+                    b.HasIndex("SaleId", "CompanyId", "ShopId", "CreatedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_inventory_reservation_sale_time");
+                    b.HasIndex("SaleId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_sale_scope");
                     b.HasIndex("ShopId", "CompanyId", "Status", "CreatedAt").IsDescending(false, false, false, true).HasDatabaseName("ix_inventory_reservation_shop_status");
                     b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_inventory_reservation_employee_company");
                     b.ToTable("inventory_reservation", null, t =>
                     {
                         t.HasCheckConstraint("ck_inventory_reservation_status", "status IN ('ACTIVE', 'PARTIALLY_CONSUMED', 'CONSUMED', 'RELEASED')");
+                        t.HasCheckConstraint("ck_inventory_reservation_owner", "(service_order_id IS NOT NULL AND sale_id IS NULL) OR (service_order_id IS NULL AND sale_id IS NOT NULL)");
                     });
                 });
 
@@ -364,9 +368,11 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
                     b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
                     b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
-                    b.Property<long>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long?>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long?>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
                     b.Property<long>("ReservationId").HasColumnType("bigint").HasColumnName("reservation_id");
-                    b.Property<long>("ServiceOrderItemId").HasColumnType("bigint").HasColumnName("service_order_item_id");
+                    b.Property<long?>("ServiceOrderItemId").HasColumnType("bigint").HasColumnName("service_order_item_id");
+                    b.Property<long?>("SaleItemId").HasColumnType("bigint").HasColumnName("sale_item_id");
                     b.Property<long>("ProductCatalogItemId").HasColumnType("bigint").HasColumnName("product_catalog_item_id");
                     b.Property<long>("ShopInventoryId").HasColumnType("bigint").HasColumnName("shop_inventory_id");
                     b.Property<string>("SourceItemType").IsRequired().ValueGeneratedOnAdd().HasMaxLength(20).HasColumnType("character varying(20)").HasDefaultValue("PRODUCT").HasColumnName("source_item_type");
@@ -377,12 +383,14 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<int>("QuantityReleased").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("quantity_released");
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasName("ak_inventory_reservation_line_inventory_scope");
-                    b.HasIndex("ReservationId", "ServiceOrderId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_line_header_scope");
-                    b.HasIndex("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasDatabaseName("ix_inventory_reservation_line_source_item");
+                    b.HasIndex("ReservationId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_line_header_scope");
+                    b.HasIndex("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasDatabaseName("ix_inventory_reservation_line_source_order_item");
+                    b.HasIndex("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasDatabaseName("ix_inventory_reservation_line_source_sale_item");
                     b.HasIndex("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasDatabaseName("ix_inventory_reservation_line_inventory_scope");
                     b.ToTable("inventory_reservation_line", null, t =>
                     {
                         t.HasCheckConstraint("ck_inventory_reservation_line_product_source", "source_item_type = 'PRODUCT'");
+                        t.HasCheckConstraint("ck_inventory_reservation_line_source", "(service_order_item_id IS NOT NULL AND sale_item_id IS NULL AND service_order_id IS NOT NULL AND sale_id IS NULL) OR (service_order_item_id IS NULL AND sale_item_id IS NOT NULL AND service_order_id IS NULL AND sale_id IS NOT NULL)");
                         t.HasCheckConstraint("ck_inventory_reservation_line_quantities", "quantity_requested > 0 AND quantity_reserved > 0 AND quantity_reserved <= quantity_requested AND quantity_consumed >= 0 AND quantity_reversed >= 0 AND quantity_released >= 0 AND quantity_reversed <= quantity_consumed AND (quantity_consumed::bigint - quantity_reversed::bigint) + quantity_released::bigint <= quantity_reserved::bigint");
                     });
                 });
@@ -1140,6 +1148,179 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.ToTable("product_category", (string)null);
                 });
 
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.PaymentMethodRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("AffectsDrawer")
+                        .HasColumnType("boolean")
+                        .HasColumnName("affects_drawer");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("Family")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("family");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("RequiresReference")
+                        .HasColumnType("boolean")
+                        .HasColumnName("requires_reference");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("uq_payment_method_code");
+
+                    b.HasIndex("IsActive", "Code")
+                        .HasDatabaseName("ix_payment_method_active_code");
+
+                    b.ToTable("payment_method", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_method_code", "code IN ('CASH', 'CARD')");
+
+                            t.HasCheckConstraint("ck_payment_method_family", "family IN ('CASH', 'CARD')");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopPaymentMethodRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<long>("PaymentMethodId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_method_id");
+
+                    b.Property<string>("ProviderConfigRef")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("provider_config_ref");
+
+                    b.Property<long>("ShopId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shop_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaymentMethodId");
+
+                    b.HasIndex("ShopId", "Enabled")
+                        .HasDatabaseName("ix_shop_payment_method_shop_enabled");
+
+                    b.HasIndex("ShopId", "PaymentMethodId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_shop_payment_method_shop_method");
+
+                    b.ToTable("shop_payment_method", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_shop_payment_method_provider_reference", "provider_config_ref IS NULL OR length(btrim(provider_config_ref)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.PaymentTransactionRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<decimal>("AmountApplied").HasColumnType("numeric(19,2)").HasColumnName("amount_applied");
+                    b.Property<decimal>("CashRoundingAdjustment").ValueGeneratedOnAdd().HasColumnType("numeric(19,2)").HasDefaultValue(0m).HasColumnName("cash_rounding_adjustment");
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<string>("CurrencyCode").IsRequired().ValueGeneratedOnAdd().HasColumnType("character(3)").HasDefaultValue("EUR").HasColumnName("currency_code");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<long>("EmployeeId").HasColumnType("bigint").HasColumnName("employee_id");
+                    b.Property<string>("Kind").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)").HasColumnName("kind");
+                    b.Property<long?>("OriginalTransactionId").HasColumnType("bigint").HasColumnName("original_transaction_id");
+                    b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("character varying(200)").HasColumnName("provider_reference");
+                    b.Property<long?>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
+                    b.Property<DateTime?>("SettledAt").HasColumnType("timestamp with time zone").HasColumnName("settled_at");
+                    b.Property<long?>("ServiceDepositId").HasColumnType("bigint").HasColumnName("service_deposit_id");
+                    b.Property<long?>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd().HasMaxLength(16).HasColumnType("character varying(16)").HasDefaultValue("PENDING").HasColumnName("status");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "CompanyId").HasName("ak_payment_transaction_id_company");
+                    b.HasIndex("Id", "ServiceOrderId", "ShopId", "CompanyId").IsUnique().HasDatabaseName("uq_payment_transaction_id_order_shop_company");
+                    b.HasIndex("Id", "ServiceDepositId", "ShopId", "CompanyId").IsUnique().HasDatabaseName("uq_payment_transaction_id_deposit_shop_company");
+                    b.HasIndex("ShopId", "CompanyId").HasDatabaseName("ix_payment_transaction_shop_company");
+                    b.HasIndex("CompanyId", "ShopId", "CreatedAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_payment_transaction_shop_created");
+                    b.HasIndex("SaleId", "CompanyId", "Status").HasFilter("sale_id IS NOT NULL").HasDatabaseName("ix_payment_transaction_sale_status");
+                    b.HasIndex("ServiceOrderId", "CompanyId", "Status").HasFilter("service_order_id IS NOT NULL").HasDatabaseName("ix_payment_transaction_order_status");
+                    b.HasIndex("ServiceDepositId", "CompanyId", "Status").HasFilter("service_deposit_id IS NOT NULL").HasDatabaseName("ix_payment_transaction_deposit_status");
+                    b.HasIndex("OriginalTransactionId", "CompanyId").HasFilter("original_transaction_id IS NOT NULL").HasDatabaseName("ix_payment_transaction_original_company");
+                    b.HasIndex("EmployeeId", "CompanyId", "CreatedAt").HasDatabaseName("ix_payment_transaction_employee_created");
+                    b.ToTable("payment_transaction", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_transaction_kind", "kind IN ('PAYMENT', 'DEPOSIT_RECEIPT', 'REFUND', 'DEPOSIT_REFUND')");
+                            t.HasCheckConstraint("ck_payment_transaction_status", "status IN ('PENDING', 'SETTLED', 'FAILED', 'VOIDED', 'REVERSED')");
+                            t.HasCheckConstraint("ck_payment_transaction_amount", "amount_applied > 0");
+                            t.HasCheckConstraint("ck_payment_transaction_currency", "currency_code = 'EUR'");
+                            t.HasCheckConstraint("ck_payment_transaction_target_xor", "num_nonnulls(sale_id, service_order_id, service_deposit_id) = 1");
+                            t.HasCheckConstraint("ck_payment_transaction_kind_target", "((kind IN ('PAYMENT', 'REFUND') AND num_nonnulls(sale_id, service_order_id) = 1 AND service_deposit_id IS NULL) OR (kind IN ('DEPOSIT_RECEIPT', 'DEPOSIT_REFUND') AND service_deposit_id IS NOT NULL AND sale_id IS NULL AND service_order_id IS NULL))");
+                            t.HasCheckConstraint("ck_payment_transaction_original_kind", "((kind IN ('PAYMENT', 'DEPOSIT_RECEIPT') AND original_transaction_id IS NULL) OR (kind IN ('REFUND', 'DEPOSIT_REFUND') AND original_transaction_id IS NOT NULL))");
+                            t.HasCheckConstraint("ck_payment_transaction_settled_at", "((status IN ('SETTLED', 'REVERSED') AND settled_at IS NOT NULL) OR (status IN ('PENDING', 'FAILED', 'VOIDED') AND settled_at IS NULL))");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.PaymentAllocationRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<decimal>("AmountApplied").HasColumnType("numeric(19,2)").HasColumnName("amount_applied");
+                    b.Property<decimal?>("AmountTendered").HasColumnType("numeric(19,2)").HasColumnName("amount_tendered");
+                    b.Property<decimal?>("ChangeAmount").HasColumnType("numeric(19,2)").HasColumnName("change_amount");
+                    b.Property<decimal?>("CashPaidOut").HasColumnType("numeric(19,2)").HasColumnName("cash_paid_out");
+                    b.Property<decimal?>("CardRefundedAmount").HasColumnType("numeric(19,2)").HasColumnName("card_refunded_amount");
+                    b.Property<string>("MetadataJson").IsRequired().ValueGeneratedOnAdd().HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb").HasColumnName("metadata_json");
+                    b.Property<long?>("OriginalPaymentAllocationId").HasColumnType("bigint").HasColumnName("original_payment_allocation_id");
+                    b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("character varying(200)").HasColumnName("provider_reference");
+                    b.Property<long>("PaymentMethodId").HasColumnType("bigint").HasColumnName("payment_method_id");
+                    b.Property<long>("PaymentTransactionId").HasColumnType("bigint").HasColumnName("payment_transaction_id");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "PaymentTransactionId", "PaymentMethodId").HasName("ak_payment_allocation_id_transaction_method");
+                    b.HasAlternateKey("Id", "PaymentMethodId").HasName("ak_payment_allocation_id_method");
+                    b.HasIndex("PaymentTransactionId", "Id").HasDatabaseName("ix_payment_allocation_transaction");
+                    b.HasIndex("PaymentMethodId", "PaymentTransactionId").HasDatabaseName("ix_payment_allocation_method_transaction");
+                    b.HasIndex("OriginalPaymentAllocationId", "PaymentMethodId").HasFilter("original_payment_allocation_id IS NOT NULL").HasDatabaseName("ix_payment_allocation_original_method");
+                    b.ToTable("payment_allocation", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_payment_allocation_amount", "amount_applied > 0");
+                            t.HasCheckConstraint("ck_payment_allocation_cash_values", "(amount_tendered IS NULL OR amount_tendered >= 0) AND (change_amount IS NULL OR change_amount >= 0) AND (cash_paid_out IS NULL OR cash_paid_out >= 0) AND (card_refunded_amount IS NULL OR card_refunded_amount >= 0)");
+                            t.HasCheckConstraint("ck_payment_allocation_change_not_over_tendered", "amount_tendered IS NULL OR (change_amount IS NOT NULL AND change_amount <= amount_tendered)");
+                            t.HasCheckConstraint("ck_payment_allocation_metadata", "jsonb_typeof(metadata_json) = 'object'");
+                        });
+                });
+
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceDepositRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -1209,6 +1390,9 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasColumnName("terms_snapshot");
 
                     b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "CompanyId")
+                        .HasName("ak_service_deposit_id_company");
 
                     b.HasAlternateKey("Id", "ServiceOrderId")
                         .HasName("ak_service_deposit_id_order");
@@ -2262,6 +2446,108 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopPaymentMethodRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.PaymentMethodRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentMethodId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<long>("CustomerId").HasColumnType("bigint").HasColumnName("customer_id");
+                    b.Property<long>("CreatedByEmployeeId").HasColumnType("bigint").HasColumnName("created_by_employee_id");
+                    b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd().HasMaxLength(16).HasColumnType("character varying(16)").HasDefaultValue("OPEN").HasColumnName("status");
+                    b.Property<string>("CurrencyCode").IsRequired().ValueGeneratedOnAdd().HasColumnType("character(3)").HasDefaultValue("EUR").HasColumnName("currency_code");
+                    b.Property<decimal>("Total").HasColumnType("numeric(19,2)").HasColumnName("total");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<DateTime>("UpdatedAt").HasColumnType("timestamp with time zone").HasColumnName("updated_at");
+                    b.Property<DateTime?>("DeliveredAt").HasColumnType("timestamp with time zone").HasColumnName("delivered_at");
+                    b.Property<long?>("DeliveredByEmployeeId").HasColumnType("bigint").HasColumnName("delivered_by_employee_id");
+                    b.Property<DateTime?>("CancelledAt").HasColumnType("timestamp with time zone").HasColumnName("cancelled_at");
+                    b.Property<long?>("CancelledByEmployeeId").HasColumnType("bigint").HasColumnName("cancelled_by_employee_id");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "CompanyId").HasName("ak_sale_id_company");
+                    b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_sale_id_shop_company");
+                    b.HasIndex("CompanyId").HasDatabaseName("ix_sale_company_id");
+                    b.HasIndex("ShopId", "CompanyId").HasDatabaseName("ix_sale_shop_company");
+                    b.HasIndex("CustomerId", "CompanyId").HasDatabaseName("ix_sale_customer_company");
+                    b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_sale_created_by_employee_company");
+                    b.HasIndex("DeliveredByEmployeeId", "CompanyId").HasDatabaseName("ix_sale_delivered_by_employee_company");
+                    b.HasIndex("CancelledByEmployeeId", "CompanyId").HasDatabaseName("ix_sale_cancelled_by_employee_company");
+                    b.HasIndex("ShopId", "Status", "CreatedAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_sale_shop_status_created");
+                    b.ToTable("sale", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sale_status", "status IN ('OPEN', 'DELIVERED', 'CANCELLED')");
+                            t.HasCheckConstraint("ck_sale_currency", "currency_code = 'EUR'");
+                            t.HasCheckConstraint("ck_sale_total", "total >= 0");
+                            t.HasCheckConstraint("ck_sale_delivery_state", "(status = 'DELIVERED' AND delivered_at IS NOT NULL AND delivered_by_employee_id IS NOT NULL) OR (status <> 'DELIVERED' AND delivered_at IS NULL AND delivered_by_employee_id IS NULL)");
+                            t.HasCheckConstraint("ck_sale_cancellation_state", "(status = 'CANCELLED' AND cancelled_at IS NOT NULL AND cancelled_by_employee_id IS NOT NULL) OR (status <> 'CANCELLED' AND cancelled_at IS NULL AND cancelled_by_employee_id IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleItemRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
+                    b.Property<long>("CatalogItemId").HasColumnType("bigint").HasColumnName("catalog_item_id");
+                    b.Property<string>("ItemKindSnapshot").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("item_kind_snapshot");
+                    b.Property<string>("DescriptionSnapshot").IsRequired().HasMaxLength(300).HasColumnType("character varying(300)").HasColumnName("description_snapshot");
+                    b.Property<int>("Quantity").HasColumnType("integer").HasColumnName("quantity");
+                    b.Property<decimal>("UnitPrice").HasColumnType("numeric(19,2)").HasColumnName("unit_price");
+                    b.Property<decimal>("LineTotal").HasColumnType("numeric(19,2)").HasColumnName("line_total");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "SaleId", "CompanyId").HasName("ak_sale_item_id_sale_company");
+                    b.HasAlternateKey("Id", "SaleId", "CompanyId", "CatalogItemId", "ItemKindSnapshot").HasName("ak_sale_item_stock_source");
+                    b.HasIndex("SaleId", "CompanyId").HasDatabaseName("ix_sale_item_sale_company");
+                    b.HasIndex("CatalogItemId", "CompanyId").HasDatabaseName("ix_sale_item_catalog_company");
+                    b.ToTable("sale_item", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sale_item_kind", "item_kind_snapshot IN ('PRODUCT', 'SERVICE')");
+                            t.HasCheckConstraint("ck_sale_item_quantity", "quantity > 0");
+                            t.HasCheckConstraint("ck_sale_item_unit_price", "unit_price >= 0");
+                            t.HasCheckConstraint("ck_sale_item_line_total", "line_total >= 0 AND line_total = quantity * unit_price");
+                            t.HasCheckConstraint("ck_sale_item_description", "length(btrim(description_snapshot)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleEventRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<long>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
+                    b.Property<long>("EmployeeId").HasColumnType("bigint").HasColumnName("employee_id");
+                    b.Property<string>("EventType").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)").HasColumnName("event_type");
+                    b.Property<DateTime>("OccurredAt").HasColumnType("timestamp with time zone").HasColumnName("occurred_at");
+                    b.Property<string>("PayloadJson").IsRequired().HasColumnType("jsonb").HasColumnName("payload_json");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "SaleId", "ShopId", "CompanyId").HasName("ak_sale_event_scope");
+                    b.HasIndex("ShopId", "CompanyId").HasDatabaseName("ix_sale_event_shop_company");
+                    b.HasIndex("SaleId", "ShopId", "CompanyId", "OccurredAt", "Id").HasDatabaseName("ix_sale_event_sale_time");
+                    b.HasIndex("EmployeeId", "CompanyId", "OccurredAt").HasDatabaseName("ix_sale_event_employee_time");
+                    b.ToTable("sale_event", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sale_event_type", "length(btrim(event_type)) > 0");
+                            t.HasCheckConstraint("ck_sale_event_payload", "jsonb_typeof(payload_json) IS NOT NULL");
+                        });
+                });
+
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -2890,9 +3176,12 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany()
                         .HasForeignKey("CreatedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany()
+                        .HasForeignKey("SaleId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderRecord", null).WithMany()
                         .HasForeignKey("ServiceOrderId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany()
                         .HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
@@ -2901,13 +3190,17 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.InventoryReservationLineRecord", b =>
                 {
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.InventoryReservationRecord", null).WithMany()
-                        .HasForeignKey("ReservationId", "ServiceOrderId", "ShopId", "CompanyId")
-                        .HasPrincipalKey("Id", "ServiceOrderId", "ShopId", "CompanyId")
+                        .HasForeignKey("ReservationId", "ShopId", "CompanyId")
+                        .HasPrincipalKey("Id", "ShopId", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleItemRecord", null).WithMany()
+                        .HasForeignKey("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType")
+                        .HasPrincipalKey("Id", "SaleId", "CompanyId", "CatalogItemId", "ItemKindSnapshot")
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderItemRecord", null).WithMany()
                         .HasForeignKey("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType")
                         .HasPrincipalKey("Id", "ServiceOrderId", "CompanyId", "CatalogItemId", "ItemType")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopInventoryRecord", null).WithMany()
                         .HasForeignKey("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
                         .HasPrincipalKey("Id", "ShopId", "CompanyId", "ProductCatalogItemId")
@@ -3275,6 +3568,46 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                 {
                     b.Navigation("Tokens");
                 });
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.PaymentTransactionRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany().HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_payment_transaction_shop_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_payment_transaction_employee_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany().HasForeignKey("SaleId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_payment_transaction_sale_company").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderRecord", null).WithMany().HasForeignKey("ServiceOrderId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_payment_transaction_service_order_company").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceDepositRecord", null).WithMany().HasForeignKey("ServiceDepositId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_payment_transaction_service_deposit_company").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.PaymentTransactionRecord", null).WithMany().HasForeignKey("OriginalTransactionId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_payment_transaction_original_company").OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.PaymentAllocationRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.PaymentTransactionRecord", null).WithMany().HasForeignKey("PaymentTransactionId").HasConstraintName("fk_payment_allocation_transaction").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.PaymentMethodRecord", null).WithMany().HasForeignKey("PaymentMethodId").HasConstraintName("fk_payment_allocation_method").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.PaymentAllocationRecord", null).WithMany().HasForeignKey("OriginalPaymentAllocationId", "PaymentMethodId").HasPrincipalKey("Id", "PaymentMethodId").HasConstraintName("fk_payment_allocation_original_method").OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CompanyRecord", null).WithMany().HasForeignKey("CompanyId").HasConstraintName("fk_sale_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany().HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_shop_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CustomerRecord", null).WithMany().HasForeignKey("CustomerId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_customer_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("CreatedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_created_by_employee").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("DeliveredByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_delivered_by_employee").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("CancelledByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_cancelled_by_employee").OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleItemRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany().HasForeignKey("SaleId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_item_sale_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CatalogItemRecord", null).WithMany().HasForeignKey("CatalogItemId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_item_catalog_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.SaleEventRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany().HasForeignKey("SaleId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId").HasConstraintName("fk_sale_event_sale_scope").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany().HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_event_shop_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_event_employee_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
 #pragma warning restore 612, 618
         }
     }

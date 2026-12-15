@@ -22,6 +22,8 @@ public sealed class ServiceDepositRecordConfiguration : IEntityTypeConfiguration
         });
 
         builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.Id, x.CompanyId })
+            .HasName("ak_service_deposit_id_company");
         builder.HasAlternateKey(x => new { x.Id, x.ServiceOrderId })
             .HasName("ak_service_deposit_id_order");
         builder.HasAlternateKey(x => new { x.Id, x.ServiceOrderId, x.CompanyId })

@@ -414,7 +414,10 @@ app.MapPatch("/api/v1/shops/{shopId:long}/access-credential", async (
 
 app.MapEmployeeAdministrationEndpoints();
 app.MapCatalogueEndpoints();
+app.MapDeviceEndpoints();
 app.MapServiceOrderEndpoints();
+app.MapSaleEndpoints();
+app.MapSaleStockReservationEndpoints();
 app.MapPartsToBuyEndpoints();
 app.MapServicePartRequirementEndpoints();
 

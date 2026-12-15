@@ -1,3 +1,4 @@
+using PcHouseStore.Application.ServiceOrders.Pickup;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.ServiceOrders.History;
@@ -9,6 +10,9 @@ using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
+using PcHouseStore.Application.Sales.Creation;
+using PcHouseStore.Application.Sales.Listing;
+using PcHouseStore.Application.Sales.Stock;
 
 namespace PcHouseStore.Application;
 
@@ -23,10 +27,18 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderHistoryNoteCommandHandler, ServiceOrderHistoryNoteCommandHandler>();
         services.TryAddSingleton<IServiceOrderCreationValidator, ServiceOrderCreationValidator>();
         services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();
+        services.TryAddSingleton<ISaleCreationValidator, SaleCreationValidator>();
+        services.TryAddScoped<ISaleCreationCommandHandler, SaleCreationCommandHandler>();
+        services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
+        services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();
+        services.TryAddScoped<ISaleDetailsQueryHandler, SaleDetailsQueryHandler>();
+        services.TryAddScoped<ISaleStockReservationCommandHandler, SaleStockReservationCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
         services.TryAddScoped<IServiceOrderPartsLifecycleCommandHandler, ServiceOrderPartsLifecycleCommandHandler>();
+        services.TryAddScoped<IServiceOrderPickupCommandHandler, ServiceOrderPickupCommandHandler>();
+        services.TryAddScoped<IServiceOrderPickupPreviewQueryHandler, ServiceOrderPickupPreviewQueryHandler>();
         services.TryAddSingleton<IServiceOrderListQueryValidator, ServiceOrderListQueryValidator>();
         services.TryAddScoped<IPartsToBuyQueryHandler, PartsToBuyQueryHandler>();
         services.TryAddScoped<IManualPartsToBuyEntryCommandHandler, ManualPartsToBuyEntryCommandHandler>();
