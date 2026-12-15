@@ -142,7 +142,7 @@ public partial class AddPaymentTransactionLedger : Migration
                 WHERE original_payment_allocation_id IS NOT NULL;
 
             CREATE OR REPLACE FUNCTION guard_payment_transaction_insert()
-            RETURNS trigger LANGUAGE plpgsql AS $
+            RETURNS trigger LANGUAGE plpgsql AS $payment$
             BEGIN
                 IF NEW.status <> 'PENDING' OR NEW.settled_at IS NOT NULL THEN
                     RAISE EXCEPTION 'payment_transaction_must_start_pending'
@@ -150,14 +150,14 @@ public partial class AddPaymentTransactionLedger : Migration
                 END IF;
                 RETURN NEW;
             END;
-            $;
+            $payment$;
 
             CREATE TRIGGER trg_payment_transaction_insert_guard
                 BEFORE INSERT ON payment_transaction
                 FOR EACH ROW EXECUTE FUNCTION guard_payment_transaction_insert();
 
             CREATE OR REPLACE FUNCTION guard_payment_transaction_mutation()
-            RETURNS trigger LANGUAGE plpgsql AS $
+            RETURNS trigger LANGUAGE plpgsql AS $payment$
             BEGIN
                 IF TG_OP = 'DELETE' THEN
                     RAISE EXCEPTION 'payment_transaction_is_immutable'
@@ -197,14 +197,14 @@ public partial class AddPaymentTransactionLedger : Migration
 
                 RETURN NEW;
             END;
-            $$;
+            $payment$;
 
             CREATE TRIGGER trg_payment_transaction_mutation_guard
                 BEFORE UPDATE OR DELETE ON payment_transaction
                 FOR EACH ROW EXECUTE FUNCTION guard_payment_transaction_mutation();
 
             CREATE OR REPLACE FUNCTION guard_payment_allocation_mutation()
-            RETURNS trigger LANGUAGE plpgsql AS $$
+            RETURNS trigger LANGUAGE plpgsql AS $payment$
             DECLARE
                 parent_status varchar(16);
             BEGIN
@@ -237,14 +237,14 @@ public partial class AddPaymentTransactionLedger : Migration
 
                 RETURN NEW;
             END;
-            $$;
+            $payment$;
 
             CREATE TRIGGER trg_payment_allocation_mutation_guard
                 BEFORE UPDATE OR DELETE ON payment_allocation
                 FOR EACH ROW EXECUTE FUNCTION guard_payment_allocation_mutation();
 
             CREATE OR REPLACE FUNCTION validate_payment_transaction_final_state()
-            RETURNS trigger LANGUAGE plpgsql AS $$
+            RETURNS trigger LANGUAGE plpgsql AS $payment$
             DECLARE
                 affected_id bigint;
                 payment_row payment_transaction%ROWTYPE;
@@ -397,7 +397,7 @@ public partial class AddPaymentTransactionLedger : Migration
 
                 RETURN NULL;
             END;
-            $$;
+            $payment$;
 
             CREATE CONSTRAINT TRIGGER trg_payment_transaction_integrity
                 AFTER INSERT OR UPDATE ON payment_transaction
