@@ -20,6 +20,7 @@ type Props = { onCreated: (displayNumber: number) => void };
 type OrderLine = {
   catalogueItemId: string;
   quantity: number;
+  item: CatalogueOption;
 };
 
 const money = new Intl.NumberFormat("en-IE", {
@@ -157,11 +158,8 @@ export default function CreateServiceOrder({ onCreated }: Props) {
   }, [faultSearch]);
 
   const selectedCatalogueItems = useMemo(
-    () => lines.map((line) => ({
-      line,
-      item: catalogue.find((item) => item.id === line.catalogueItemId),
-    })),
-    [catalogue, lines],
+    () => lines.map((line) => ({ line, item: line.item })),
+    [lines],
   );
   const requiresBadSector = selectedCatalogueItems.some(
     ({ item }) => item?.kind === "SERVICE" && item.requiresBadSectorCount,
@@ -197,7 +195,7 @@ export default function CreateServiceOrder({ onCreated }: Props) {
       return;
     }
     changed();
-    setLines((current) => [...current, { catalogueItemId: item.id, quantity: parsedQuantity }]);
+    setLines((current) => [...current, { catalogueItemId: item.id, quantity: parsedQuantity, item }]);
     setCatalogueItemId("");
     setQuantity("1");
   }
