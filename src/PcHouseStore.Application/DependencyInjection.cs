@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.TryAddScoped<ISaleCreationCommandHandler, SaleCreationCommandHandler>();
         services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
         services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();
+        services.TryAddScoped<ISaleDetailsQueryHandler, SaleDetailsQueryHandler>();
         services.TryAddScoped<ISaleStockReservationCommandHandler, SaleStockReservationCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
