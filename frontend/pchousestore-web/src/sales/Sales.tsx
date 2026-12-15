@@ -237,7 +237,10 @@ export default function Sales() {
       );
 
       setNotice(
-        `Sale #${result.id} created successfully. Total: ${currency.format(result.total)}.`,
+        [
+          `Sale #${result.id} created successfully.`,
+          `Total: ${currency.format(result.total)}.`,
+        ].join(" "),
       );
       idempotencyKey.current = null;
       setSelectedCustomer(null);
@@ -331,8 +334,11 @@ export default function Sales() {
                 </tr>
               </thead>
               <tbody>
-                {sales.map((sale) => (
-                  <tr key={sale.id}>
+                {sales.map((sale) => {
+                  const statusClassName = `sales-status sales-status-${sale.status.toLowerCase()}`;
+
+                  return (
+                    <tr key={sale.id}>
                     <td>#{sale.id}</td>
                     <td>
                       <strong>{sale.customerName}</strong>
@@ -343,17 +349,14 @@ export default function Sales() {
                     </td>
                     <td>{sale.lineCount}</td>
                     <td>
-                      <span
-                        className={
-                          `sales-status sales-status-${sale.status.toLowerCase()}`
-                        }
-                      >
+                      <span className={statusClassName}>
                         {sale.status}
                       </span>
                     </td>
                     <td>{currency.format(sale.total)}</td>
-                  </tr>
-                ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
