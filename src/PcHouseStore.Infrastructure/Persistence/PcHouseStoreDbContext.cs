@@ -18,6 +18,8 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<ServiceOrderEventRecord> ServiceOrderEvents => Set<ServiceOrderEventRecord>();
     public DbSet<ServiceDepositRecord> ServiceDeposits => Set<ServiceDepositRecord>();
     public DbSet<DepositApplicationRecord> DepositApplications => Set<DepositApplicationRecord>();
+    public DbSet<PaymentMethodRecord> PaymentMethods => Set<PaymentMethodRecord>();
+    public DbSet<ShopPaymentMethodRecord> ShopPaymentMethods => Set<ShopPaymentMethodRecord>();
     public DbSet<ServiceOrderTransferRecord> ServiceOrderTransfers => Set<ServiceOrderTransferRecord>();
     public DbSet<ServiceOrderTransferEventRecord> ServiceOrderTransferEvents => Set<ServiceOrderTransferEventRecord>();
     public DbSet<ServiceOrderTransferFinancialEventRecord> ServiceOrderTransferFinancialEvents => Set<ServiceOrderTransferFinancialEventRecord>();
