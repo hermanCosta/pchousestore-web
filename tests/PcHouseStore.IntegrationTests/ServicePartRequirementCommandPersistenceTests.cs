@@ -320,6 +320,17 @@ public sealed class ServicePartRequirementCommandPersistenceTests
             Assert.Equal(5, await context.ServiceOrderEvents.CountAsync());
             Assert.Equal(5, await context.ServiceOrderHistory.CountAsync());
             Assert.Equal(5, await context.IdempotencyRecords.CountAsync());
+
+            await repository.CancelAsync(
+                new CancelServicePartRequirementCommand(
+                    seed.ServiceOrderId, requirementId, null, Guid.NewGuid()),
+                actor);
+            var cancelledRequirementReversal = await Assert.ThrowsAsync<ServicePartRequirementException>(() =>
+                repository.ReverseConsumptionAsync(
+                    reversalCommand with { IdempotencyKey = Guid.NewGuid() },
+                    actor));
+            Assert.Equal("part_requirement_cancelled", cancelledRequirementReversal.Code);
+            Assert.Equal(409, cancelledRequirementReversal.StatusCode);
         }
         finally
         {

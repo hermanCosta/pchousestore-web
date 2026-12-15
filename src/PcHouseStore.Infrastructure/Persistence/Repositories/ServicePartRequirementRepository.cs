@@ -580,6 +580,9 @@ public sealed class ServicePartRequirementRepository(
                 if (requirement is null)
                     throw new ServicePartRequirementException("part_requirement_not_found",
                         "The part requirement was not found in the active Shop.", 404);
+                if (requirement.Status == "CANCELLED")
+                    throw new ServicePartRequirementException("part_requirement_cancelled",
+                        "Consumption cannot be reversed for a cancelled part requirement.", 409);
 
                 var originalPreview = await dbContext.InventoryMovements.AsNoTracking()
                     .Where(movement =>
