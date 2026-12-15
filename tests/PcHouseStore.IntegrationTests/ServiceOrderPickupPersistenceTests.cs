@@ -241,26 +241,49 @@ public sealed class ServiceOrderPickupPersistenceTests
 
         var order = new ServiceOrderRecord
         {
-            CompanyId = company.Id, OriginShopId = shop.Id, ShopId = shop.Id, DisplayNumber = 1,
-            CustomerId = customer.Id, DeviceId = device.Id, CreatedAt = now, CreatedByEmployeeId = employee.Id,
-            Status = "CREATED", CurrencyCode = "EUR", Subtotal = 80m, TaxTotal = 0m, Total = 80m, BalanceDue = 80m
+            CompanyId = company.Id,
+            OriginShopId = shop.Id,
+            ShopId = shop.Id,
+            DisplayNumber = 1,
+            CustomerId = customer.Id,
+            DeviceId = device.Id,
+            CreatedAt = now,
+            CreatedByEmployeeId = employee.Id,
+            Status = "CREATED",
+            CurrencyCode = "EUR",
+            Subtotal = 80m,
+            TaxTotal = 0m,
+            Total = 80m,
+            BalanceDue = 80m
         };
         context.ServiceOrders.Add(order);
         await context.SaveChangesAsync();
 
         var item = new ServiceOrderItemRecord
         {
-            CompanyId = company.Id, ServiceOrderId = order.Id, CatalogItemId = product.Id,
-            ItemType = "PRODUCT", NameSnapshot = "Memory", Quantity = 8, UnitPrice = 10m,
-            Discount = 0m, TaxableAmount = 80m, TaxAmount = 0m, LineTotal = 80m
+            CompanyId = company.Id,
+            ServiceOrderId = order.Id,
+            CatalogItemId = product.Id,
+            ItemType = "PRODUCT",
+            NameSnapshot = "Memory",
+            Quantity = 8,
+            UnitPrice = 10m,
+            Discount = 0m,
+            TaxableAmount = 80m,
+            TaxAmount = 0m,
+            LineTotal = 80m
         };
         context.ServiceOrderItems.Add(item);
         await context.SaveChangesAsync();
 
         var inventory = new ShopInventoryRecord
         {
-            CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
-            IsQuantityTrackedProduct = true, QuantityOnHand = 0, QuantityReserved = 0
+            CompanyId = company.Id,
+            ShopId = shop.Id,
+            ProductCatalogItemId = product.Id,
+            IsQuantityTrackedProduct = true,
+            QuantityOnHand = 0,
+            QuantityReserved = 0
         };
         context.ShopInventories.Add(inventory);
         await context.SaveChangesAsync();
@@ -270,9 +293,15 @@ public sealed class ServiceOrderPickupPersistenceTests
             inventory.QuantityOnHand = 5;
             context.InventoryMovements.Add(new InventoryMovementRecord
             {
-                CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
-                ShopInventoryId = inventory.Id, QuantityDelta = 5, MovementKind = "RECEIPT",
-                EmployeeId = employee.Id, OccurredAt = now, Reason = "Initial Pickup test receipt"
+                CompanyId = company.Id,
+                ShopId = shop.Id,
+                ProductCatalogItemId = product.Id,
+                ShopInventoryId = inventory.Id,
+                QuantityDelta = 5,
+                MovementKind = "RECEIPT",
+                EmployeeId = employee.Id,
+                OccurredAt = now,
+                Reason = "Initial Pickup test receipt"
             });
             await context.SaveChangesAsync();
             await transaction.CommitAsync();
