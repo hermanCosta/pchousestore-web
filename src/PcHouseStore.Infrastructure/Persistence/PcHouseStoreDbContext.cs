@@ -20,6 +20,9 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<DepositApplicationRecord> DepositApplications => Set<DepositApplicationRecord>();
     public DbSet<PaymentMethodRecord> PaymentMethods => Set<PaymentMethodRecord>();
     public DbSet<ShopPaymentMethodRecord> ShopPaymentMethods => Set<ShopPaymentMethodRecord>();
+    public DbSet<SaleRecord> Sales => Set<SaleRecord>();
+    public DbSet<SaleItemRecord> SaleItems => Set<SaleItemRecord>();
+    public DbSet<SaleEventRecord> SaleEvents => Set<SaleEventRecord>();
     public DbSet<ServiceOrderTransferRecord> ServiceOrderTransfers => Set<ServiceOrderTransferRecord>();
     public DbSet<ServiceOrderTransferEventRecord> ServiceOrderTransferEvents => Set<ServiceOrderTransferEventRecord>();
     public DbSet<ServiceOrderTransferFinancialEventRecord> ServiceOrderTransferFinancialEvents => Set<ServiceOrderTransferFinancialEventRecord>();
@@ -70,13 +73,15 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var transferFinancialEventChanged = ChangeTracker.Entries<ServiceOrderTransferFinancialEventRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var saleEventChanged = ChangeTracker.Entries<SaleEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var inventoryMovementChanged = ChangeTracker.Entries<InventoryMovementRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
 
-        if (historyChanged || eventChanged || depositApplicationChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged)
+        if (historyChanged || eventChanged || depositApplicationChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged)
         {
             throw new InvalidOperationException(
-                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, transfer audit/financial event and InventoryMovement records are append-only.");
+                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, transfer audit/financial event InventoryMovement and SaleEvent records are append-only.");
         }
     }
 
