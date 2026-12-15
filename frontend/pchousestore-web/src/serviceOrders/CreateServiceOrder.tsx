@@ -475,7 +475,14 @@ export default function CreateServiceOrder({ onCreated }: Props) {
               placeholder="Product or Service name" />
           </label>
           <label className="auth-field">Catalogue item
-            <select value={catalogueItemId} onChange={(event) => setCatalogueItemId(event.target.value)}>
+            <select
+              value={catalogueItemId}
+              onChange={(event) => {
+                const selected = catalogue.find((item) => item.id === event.target.value);
+                setCatalogueItemId(event.target.value);
+                if (selected?.kind === "SERVICE") setQuantity("1");
+              }}
+            >
               <option value="">Choose a Product or Service</option>
               {catalogue.map((item) => (
                 <option key={item.id} value={item.id}>
