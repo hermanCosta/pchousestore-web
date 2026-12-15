@@ -71,14 +71,6 @@ public sealed class PaymentMethodPersistenceTests
 
             Assert.Collection(
                 methods,
-                cash =>
-                {
-                    Assert.Equal("CASH", cash.Code);
-                    Assert.Equal("CASH", cash.Family);
-                    Assert.False(cash.RequiresReference);
-                    Assert.True(cash.AffectsDrawer);
-                    Assert.True(cash.IsActive);
-                },
                 card =>
                 {
                     Assert.Equal("CARD", card.Code);
@@ -86,6 +78,14 @@ public sealed class PaymentMethodPersistenceTests
                     Assert.True(card.RequiresReference);
                     Assert.False(card.AffectsDrawer);
                     Assert.True(card.IsActive);
+                },
+                cash =>
+                {
+                    Assert.Equal("CASH", cash.Code);
+                    Assert.Equal("CASH", cash.Family);
+                    Assert.False(cash.RequiresReference);
+                    Assert.True(cash.AffectsDrawer);
+                    Assert.True(cash.IsActive);
                 });
 
             Assert.Empty(await context.ShopPaymentMethods.ToListAsync());
