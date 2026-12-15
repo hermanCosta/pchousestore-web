@@ -110,11 +110,11 @@ export default function Sales() {
     } finally {
       setLoading(false);
     }
-  }, [page, appliedSearch, statusFilter, refreshVersion]);
+  }, [page, appliedSearch, statusFilter]);
 
   useEffect(() => {
     void loadSales();
-  }, [loadSales]);
+  }, [loadSales, refreshVersion]);
 
   async function toggleSaleDetails(saleId: string) {
     if (selectedSaleId === saleId) {
