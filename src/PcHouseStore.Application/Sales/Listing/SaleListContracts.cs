@@ -28,6 +28,34 @@ public sealed record SaleListPageDto(
     long TotalCount,
     int TotalPages);
 
+public sealed record SaleDetailsQuery(long SaleId);
+
+public sealed record SaleDetailsLineDto(
+    string Id,
+    string CatalogueItemId,
+    string ItemKind,
+    string Description,
+    int Quantity,
+    decimal UnitPrice,
+    decimal LineTotal,
+    int ActiveReservedQuantity,
+    int? AvailableStock,
+    bool CanReserveStock);
+
+public sealed record SaleDetailsDto(
+    string Id,
+    string Status,
+    DateTime CreatedAtUtc,
+    string CustomerId,
+    string CustomerName,
+    string CustomerPhone,
+    string CurrencyCode,
+    decimal Total,
+    IReadOnlyList<SaleDetailsLineDto> Lines);
+
+public sealed class SaleDetailsNotFoundException()
+    : Exception("The Sale was not found in the active Shop.");
+
 public sealed record SaleListValidationError(string Field, string Code, string Message);
 
 public sealed class SaleListValidationException(IReadOnlyList<SaleListValidationError> errors)
@@ -44,9 +72,15 @@ public interface ISaleListQueryValidator
 public interface ISaleListRepository
 {
     Task<SaleListPageDto> ListAsync(SaleListQuery query, CancellationToken cancellationToken = default);
+    Task<SaleDetailsDto?> GetDetailsAsync(long saleId, CancellationToken cancellationToken = default);
 }
 
 public interface ISaleListQueryHandler
 {
     Task<SaleListPageDto> HandleAsync(SaleListQuery query, CancellationToken cancellationToken = default);
+}
+
+public interface ISaleDetailsQueryHandler
+{
+    Task<SaleDetailsDto> HandleAsync(SaleDetailsQuery query, CancellationToken cancellationToken = default);
 }
