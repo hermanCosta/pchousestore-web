@@ -103,6 +103,8 @@ public sealed class SaleItemRecordConfiguration : IEntityTypeConfiguration<SaleI
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.Id, x.SaleId, x.CompanyId })
             .HasName("ak_sale_item_id_sale_company");
+        builder.HasAlternateKey(x => new { x.Id, x.SaleId, x.CompanyId, x.CatalogItemId, x.ItemKindSnapshot })
+            .HasName("ak_sale_item_stock_source");
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
         builder.Property(x => x.SaleId).HasColumnName("sale_id").IsRequired();
