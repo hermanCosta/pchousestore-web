@@ -373,6 +373,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<int>("QuantityRequested").HasColumnType("integer").HasColumnName("quantity_requested");
                     b.Property<int>("QuantityReserved").HasColumnType("integer").HasColumnName("quantity_reserved");
                     b.Property<int>("QuantityConsumed").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("quantity_consumed");
+                    b.Property<int>("QuantityReversed").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("quantity_reversed");
                     b.Property<int>("QuantityReleased").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("quantity_released");
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasName("ak_inventory_reservation_line_inventory_scope");
@@ -382,7 +383,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.ToTable("inventory_reservation_line", null, t =>
                     {
                         t.HasCheckConstraint("ck_inventory_reservation_line_product_source", "source_item_type = 'PRODUCT'");
-                        t.HasCheckConstraint("ck_inventory_reservation_line_quantities", "quantity_requested > 0 AND quantity_reserved > 0 AND quantity_reserved <= quantity_requested AND quantity_consumed >= 0 AND quantity_released >= 0 AND quantity_consumed::bigint + quantity_released::bigint <= quantity_reserved::bigint");
+                        t.HasCheckConstraint("ck_inventory_reservation_line_quantities", "quantity_requested > 0 AND quantity_reserved > 0 AND quantity_reserved <= quantity_requested AND quantity_consumed >= 0 AND quantity_reversed >= 0 AND quantity_released >= 0 AND quantity_reversed <= quantity_consumed AND (quantity_consumed::bigint - quantity_reversed::bigint) + quantity_released::bigint <= quantity_reserved::bigint");
                     });
                 });
 
@@ -415,25 +416,28 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<long>("CompanyId").IsRequired().HasColumnType("bigint").HasColumnName("company_id");
                     b.Property<DateTime>("OccurredAt").IsRequired().HasColumnType("timestamp with time zone").HasColumnName("occurred_at");
                     b.Property<long>("EmployeeId").HasColumnType("bigint").HasColumnName("employee_id");
-                    b.Property<string>("MovementKind").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)").HasColumnName("movement_kind");
+                    b.Property<string>("MovementKind").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)").HasColumnName("movement_kind");
                     b.Property<long>("ProductCatalogItemId").HasColumnType("bigint").HasColumnName("product_catalog_item_id");
                     b.Property<int>("QuantityDelta").IsRequired().HasColumnType("integer").HasColumnName("quantity_delta");
                     b.Property<string>("Reason").IsRequired().HasMaxLength(500).HasColumnType("character varying(500)").HasColumnName("reason");
                     b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
                     b.Property<long>("ShopInventoryId").HasColumnType("bigint").HasColumnName("shop_inventory_id");
                     b.Property<long?>("InventoryReservationLineId").HasColumnType("bigint").HasColumnName("inventory_reservation_line_id");
+                    b.Property<long?>("ReversalOfInventoryMovementId").HasColumnType("bigint").HasColumnName("reversal_of_inventory_movement_id");
                     b.HasKey("Id");
                     b.HasIndex("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasDatabaseName("ix_inventory_movement_inventory_scope");
                     b.HasIndex("ShopId", "ProductCatalogItemId", "OccurredAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_inventory_movement_shop_product_time");
                     b.HasIndex("ShopId", "CompanyId").HasDatabaseName("ix_inventory_movement_shop_company");
                     b.HasIndex("EmployeeId", "CompanyId").HasDatabaseName("ix_inventory_movement_employee_company");
                     b.HasIndex("InventoryReservationLineId", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasFilter("inventory_reservation_line_id IS NOT NULL").HasDatabaseName("ix_inventory_movement_reservation_line_scope");
+                    b.HasIndex("ReversalOfInventoryMovementId").HasFilter("reversal_of_inventory_movement_id IS NOT NULL").HasDatabaseName("ix_inventory_movement_reversal_source");
                     b.ToTable("inventory_movement", null, t =>
                     {
                         t.HasCheckConstraint("ck_inventory_movement_quantity_delta", "quantity_delta <> 0");
-                        t.HasCheckConstraint("ck_inventory_movement_kind_delta", "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN') AND quantity_delta > 0) OR (movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION') AND quantity_delta < 0)");
-                        t.HasCheckConstraint("ck_inventory_movement_reservation_line", "(movement_kind = 'SERVICE_CONSUMPTION' AND inventory_reservation_line_id IS NOT NULL) OR (movement_kind <> 'SERVICE_CONSUMPTION' AND inventory_reservation_line_id IS NULL)");
+                        t.HasCheckConstraint("ck_inventory_movement_kind_delta", "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN', 'SERVICE_CONSUMPTION_REVERSAL') AND quantity_delta > 0) OR (movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION') AND quantity_delta < 0)");
+                        t.HasCheckConstraint("ck_inventory_movement_reservation_line", "(movement_kind IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL') AND inventory_reservation_line_id IS NOT NULL) OR (movement_kind NOT IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL') AND inventory_reservation_line_id IS NULL)");
                         t.HasCheckConstraint("ck_inventory_movement_reason", "length(btrim(reason)) > 0");
+                        t.HasCheckConstraint("ck_inventory_movement_reversal_reference", "(movement_kind = 'SERVICE_CONSUMPTION_REVERSAL' AND reversal_of_inventory_movement_id IS NOT NULL) OR (movement_kind <> 'SERVICE_CONSUMPTION_REVERSAL' AND reversal_of_inventory_movement_id IS NULL)");
                     });
                 });
 
@@ -2870,6 +2874,10 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("InventoryReservationLineId", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
                         .HasPrincipalKey("Id", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.InventoryMovementRecord", null).WithMany()
+                        .HasForeignKey("ReversalOfInventoryMovementId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany()

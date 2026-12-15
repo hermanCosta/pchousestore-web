@@ -230,4 +230,5 @@ public sealed class InventoryMovementRecord
     public DateTime OccurredAt { get; set; }
     public string Reason { get; set; } = string.Empty;
     public long? InventoryReservationLineId { get; set; }
+    public long? ReversalOfInventoryMovementId { get; set; }
 }

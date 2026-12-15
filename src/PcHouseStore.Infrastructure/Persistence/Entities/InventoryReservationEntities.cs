@@ -25,5 +25,6 @@ public sealed class InventoryReservationLineRecord
     public int QuantityRequested { get; set; }
     public int QuantityReserved { get; set; }
     public int QuantityConsumed { get; set; }
+    public int QuantityReversed { get; set; }
     public int QuantityReleased { get; set; }
 }

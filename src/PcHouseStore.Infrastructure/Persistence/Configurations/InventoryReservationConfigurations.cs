@@ -61,8 +61,9 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
             table.HasCheckConstraint(
                 "ck_inventory_reservation_line_quantities",
                 "quantity_requested > 0 AND quantity_reserved > 0 AND quantity_reserved <= quantity_requested " +
-                "AND quantity_consumed >= 0 AND quantity_released >= 0 " +
-                "AND quantity_consumed::bigint + quantity_released::bigint <= quantity_reserved::bigint");
+                "AND quantity_consumed >= 0 AND quantity_reversed >= 0 AND quantity_released >= 0 " +
+                "AND quantity_reversed <= quantity_consumed " +
+                "AND (quantity_consumed::bigint - quantity_reversed::bigint) + quantity_released::bigint <= quantity_reserved::bigint");
         });
 
         builder.HasKey(x => x.Id);
@@ -88,6 +89,7 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
         builder.Property(x => x.QuantityRequested).HasColumnName("quantity_requested").HasColumnType("integer").IsRequired();
         builder.Property(x => x.QuantityReserved).HasColumnName("quantity_reserved").HasColumnType("integer").IsRequired();
         builder.Property(x => x.QuantityConsumed).HasColumnName("quantity_consumed").HasColumnType("integer").HasDefaultValue(0).IsRequired();
+        builder.Property(x => x.QuantityReversed).HasColumnName("quantity_reversed").HasColumnType("integer").HasDefaultValue(0).IsRequired();
         builder.Property(x => x.QuantityReleased).HasColumnName("quantity_released").HasColumnType("integer").HasDefaultValue(0).IsRequired();
 
         builder.HasIndex(x => new { x.ReservationId, x.ServiceOrderId, x.ShopId, x.CompanyId })

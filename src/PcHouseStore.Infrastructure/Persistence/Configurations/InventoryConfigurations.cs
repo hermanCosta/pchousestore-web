@@ -48,13 +48,17 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         {
             table.HasCheckConstraint("ck_inventory_movement_quantity_delta", "quantity_delta <> 0");
             table.HasCheckConstraint("ck_inventory_movement_kind_delta",
-                "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN') AND quantity_delta > 0) OR " +
+                "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN', 'SERVICE_CONSUMPTION_REVERSAL') AND quantity_delta > 0) OR " +
                 "(movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION') AND quantity_delta < 0)");
             table.HasCheckConstraint(
                 "ck_inventory_movement_reservation_line",
-                "(movement_kind = 'SERVICE_CONSUMPTION' AND inventory_reservation_line_id IS NOT NULL) OR " +
-                "(movement_kind <> 'SERVICE_CONSUMPTION' AND inventory_reservation_line_id IS NULL)");
+                "(movement_kind IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL') AND inventory_reservation_line_id IS NOT NULL) OR " +
+                "(movement_kind NOT IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL') AND inventory_reservation_line_id IS NULL)");
             table.HasCheckConstraint("ck_inventory_movement_reason", "length(btrim(reason)) > 0");
+            table.HasCheckConstraint(
+                "ck_inventory_movement_reversal_reference",
+                "(movement_kind = 'SERVICE_CONSUMPTION_REVERSAL' AND reversal_of_inventory_movement_id IS NOT NULL) OR " +
+                "(movement_kind <> 'SERVICE_CONSUMPTION_REVERSAL' AND reversal_of_inventory_movement_id IS NULL)");
         });
 
         builder.HasKey(x => x.Id);
@@ -64,11 +68,12 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.ProductCatalogItemId).HasColumnName("product_catalog_item_id").IsRequired();
         builder.Property(x => x.ShopInventoryId).HasColumnName("shop_inventory_id").IsRequired();
         builder.Property(x => x.QuantityDelta).HasColumnName("quantity_delta").HasColumnType("integer").IsRequired();
-        builder.Property(x => x.MovementKind).HasColumnName("movement_kind").HasMaxLength(24).IsRequired();
+        builder.Property(x => x.MovementKind).HasColumnName("movement_kind").HasMaxLength(32).IsRequired();
         builder.Property(x => x.EmployeeId).HasColumnName("employee_id").IsRequired();
         builder.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(500).IsRequired();
         builder.Property(x => x.InventoryReservationLineId).HasColumnName("inventory_reservation_line_id");
+        builder.Property(x => x.ReversalOfInventoryMovementId).HasColumnName("reversal_of_inventory_movement_id");
 
         builder.HasIndex(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId }).HasDatabaseName("ix_inventory_movement_inventory_scope");
         builder.HasIndex(x => new { x.ShopId, x.ProductCatalogItemId, x.OccurredAt, x.Id })
@@ -78,7 +83,13 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         builder.HasIndex(x => new { x.InventoryReservationLineId, x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
             .HasFilter("inventory_reservation_line_id IS NOT NULL")
             .HasDatabaseName("ix_inventory_movement_reservation_line_scope");
+        builder.HasIndex(x => x.ReversalOfInventoryMovementId)
+            .HasFilter("reversal_of_inventory_movement_id IS NOT NULL")
+            .HasDatabaseName("ix_inventory_movement_reversal_source");
 
+        builder.HasOne<InventoryMovementRecord>().WithMany()
+            .HasForeignKey(x => x.ReversalOfInventoryMovementId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ShopInventoryRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
