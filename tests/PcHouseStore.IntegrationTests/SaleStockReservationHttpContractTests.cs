@@ -31,7 +31,7 @@ public sealed class SaleStockReservationHttpContractTests
         Assert.Equal("secret", handler.ReserveCommand.EmployeeCredentials.Password);
         Assert.Equal(1001, handler.ReserveCommand.SaleId);
         Assert.Equal(2001, handler.ReserveCommand.SaleItemId);
-        context.Response.Body.Position = 0;
+        ((MemoryStream)context.Response.Body).Position = 0;
         using var json = await JsonDocument.ParseAsync(context.Response.Body);
         Assert.Equal(2, json.RootElement.GetProperty("reservedQuantity").GetInt32());
         Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
@@ -54,12 +54,12 @@ public sealed class SaleStockReservationHttpContractTests
         Assert.Null(handler.ReleaseCommand);
 
         context.Response.Clear();
-        context.Response.Body.SetLength(0);
+        ((MemoryStream)context.Response.Body).SetLength(0);
         var validKey = Assert.IsAssignableFrom<Task<IResult>>(method.Invoke(null,
             [1001L, 2001L, request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
         await (await validKey).ExecuteAsync(context);
         Assert.Equal(422, context.Response.StatusCode);
-        context.Response.Body.Position = 0;
+        ((MemoryStream)context.Response.Body).Position = 0;
         using var json = await JsonDocument.ParseAsync(context.Response.Body);
         Assert.Equal("release_exceeds_active_reservation", json.RootElement.GetProperty("code").GetString());
         Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
