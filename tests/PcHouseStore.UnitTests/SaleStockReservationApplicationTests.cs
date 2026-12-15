@@ -16,10 +16,10 @@ public sealed class SaleStockReservationApplicationTests
         var result = await handler.ReserveAsync(ValidReserveCommand());
 
         Assert.Equal(EmployeeProtectedOperation.SaleStock, validator.Operation);
-        Assert.Equal(71, validator.CompanyId);
+        Assert.Equal(71L, validator.CompanyId);
         Assert.Equal(91, repository.Actor!.EmployeeId);
-        Assert.Equal(1001, repository.ReserveCommand!.SaleId);
-        Assert.Equal(2001, repository.ReserveCommand.SaleItemId);
+        Assert.Equal(1001L, repository.ReserveCommand!.SaleId);
+        Assert.Equal(2001L, repository.ReserveCommand.SaleItemId);
         Assert.Equal(2, result.ReservedQuantity);
     }
 
