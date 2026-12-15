@@ -6,7 +6,8 @@ namespace PcHouseStore.Api;
 
 public static class DeviceEndpoints
 {
-    public static IEndpointRouteBuilder MapDeviceEndpoints(this IEndpointRouteBuilder routes)
+    public static IEndpointRouteBuilder MapDeviceEndpoints(
+        this IEndpointRouteBuilder routes)
     {
         routes.MapGroup("/api/v1/devices")
             .RequireAuthorization("ShopApi")
@@ -25,11 +26,15 @@ public static class DeviceEndpoints
             return Results.Json(new
             {
                 code = "invalid_request",
-                message = "Search text must be 200 characters or fewer, page must be positive, and pageSize must be between 1 and 100."
+                message = "Search text must be 200 characters or fewer, page must be positive, " +
+                    "and pageSize must be between 1 and 100."
             }, statusCode: StatusCodes.Status400BadRequest);
 
-        if (!long.TryParse(user.FindFirstValue("company_id"), out var companyId))
-            return Results.Json(new { code = "shop_session_required", message = "An authenticated ShopSession is required." },
+        if (!long.TryParse(
+            user.FindFirstValue("company_id"),
+            out var companyId))
+            return Results.Json(
+                new { code = "shop_session_required", message = "An authenticated ShopSession is required." },
                 statusCode: StatusCodes.Status401Unauthorized);
 
         var query = db.Devices.AsNoTracking()
