@@ -55,7 +55,7 @@ public sealed class SaleListApplicationTests
         var result = await handler.HandleAsync(new SaleDetailsQuery(1001));
 
         Assert.Same(details, result);
-        Assert.Equal(1001, repository.DetailsSaleId);
+        Assert.Equal(1001L, repository.DetailsSaleId);
     }
 
     [Fact]
