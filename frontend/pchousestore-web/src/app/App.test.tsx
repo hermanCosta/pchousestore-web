@@ -45,6 +45,11 @@ vi.mock("../partsToBuy/PartsToBuy", () => ({
   default: () => <div data-testid="parts-to-buy">Parts to Buy workspace</div>,
 }));
 
+vi.mock("../sales/Sales", () => ({
+  default: () => <div data-testid="sales-workspace">Sales workspace</div>,
+}));
+
+
 const shopSession = {
   companyId: "1",
   shopId: "10",
@@ -111,6 +116,7 @@ describe("Application shell navigation", () => {
     expect(
       screen.getByRole("navigation", { name: "Main navigation" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sales" })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Customers" }),
     ).toBeInTheDocument();
@@ -171,6 +177,19 @@ describe("Application shell navigation", () => {
       );
     },
   );
+
+  it("navigates to the Sales workspace", async () => {
+    const user = userEvent.setup();
+    await renderAuthenticatedApp();
+
+    await user.click(screen.getByRole("button", { name: "Sales" }));
+
+    expect(screen.getByRole("button", { name: "Sales" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByTestId("sales-workspace")).toBeInTheDocument();
+  });
 
   it("navigates to the Parts to Buy workspace", async () => {
     const user = userEvent.setup();
