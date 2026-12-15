@@ -1,0 +1,109 @@
+# SALES-01 — Sales and Sale Payments
+
+**Status:** PRODUCT DECISIONS RECORDED — TECHNICAL DESIGN / IMPLEMENTATION IN PROGRESS (2026-12-14). Common-sale delivery rule confirmed by the Product Owner: full payment is required before delivery. This SPEC is subordinate to the approved shared financial and stock contracts; it does not introduce a parallel payment ledger.
+**Type:** Shop-scoped commercial workflow.
+**Depends on:** AUTH-01/AUTH-02, CAT-01, DATA-02, Employee Management, STOCK-01/02, FIN-01.
+**Related work:** [Financial Model](../02-architecture/financial-model.md), [Stock and Refurbishment](../02-architecture/stock-and-refurbishment.md), [Employee Management](employee-management.md), REF-01.
+
+## 1. Objective and scope
+
+Provide a Shop-scoped workflow to create and manage common sales of Company catalogue Products, record SaleItems and customer association, show the amount due, accept payment through the shared financial ledger, explicitly reserve/release stock, and record customer delivery only after full settlement.
+
+This feature owns Sale and SaleItem identity, commercial snapshots, lifecycle and delivery. FIN-01 owns PaymentTransaction, PaymentAllocation, settlement, refunds and the canonical financial balance. STOCK owns reservations, movements, consumption and returns. Do not create a second payment table or stock ledger.
+
+Refurbished-unit sales and instalment plans are handled by REF-01 / FIN-01 and are not implicitly enabled by this common-sale workflow.
+
+## 2. Legacy references
+
+Legacy repository: https://github.com/hermanCosta/pchousestoremvn, branch `main`.
+
+| Type | Source path | Class / method | Evidence |
+|---|---|---|---|
+| Swing view | `src/main/java/com/pchouse/pchousestoremvn/views/NewSaleView.java` | sale form and `createSale` | Customer/contact capture, Product/Service selection, quantities, line totals, total/due display and sale creation. |
+| Swing view | `src/main/java/com/pchouse/pchousestoremvn/views/OrderSaleListView.java` | sale listing | Legacy sale listing and operational entry point. |
+| Controller | `.../controllers/SaleController.java` | Sale operations | Legacy Sale orchestration. |
+| DAO | `.../dao/SaleDAO.java` | create/update Sale | Legacy transactional persistence. |
+| Models | `.../models/Sale.java`, `SaleProdServ.java`, `SalePayment.java` | Sale, lines and payments | Legacy data structures; legacy payment model is not reused. |
+| Enum | `.../enums/SaleType.java` | `COMMON`, `REFURB` | Legacy sale classification. |
+
+## 3. Existing behavior (CONFIRMED)
+
+The inspected legacy form supports a customer, multiple Product/Service lines, whole-number quantities, unit/line totals, total and remaining amount. Customer lookup uses phone; email is optional. The legacy create path sets status `PICKED` and type `COMMON`. This status behavior is not copied: the target separates payment settlement from physical delivery. Legacy payment persistence is not authoritative and must not be reused.
+
+## 4. Approved target business rules
+
+| ID | Rule | Source | Status |
+|---|---|---|---|
+| BR-01 | Each Sale belongs to one Company and one Shop. Company/Shop are derived from authenticated ShopSession; never trust client-supplied ownership. | domain-model.md; DATA-02 | DECIDED |
+| BR-02 | Customer and catalogue definitions are Company-shared. Validate all references against the active Shop's Company. | CAT-01; DATA-02 | DECIDED |
+| BR-03 | A Sale contains one or more immutable-at-settlement line snapshots. Product quantities are positive whole numbers; Service lines do not create stock movements. | stock-and-refurbishment.md | DECIDED |
+| BR-04 | Persist currency as EUR and monetary values as C# `decimal` / PostgreSQL `NUMERIC(19,2)`. Preserve unit-price and description snapshots so catalogue changes do not rewrite historical sales. | financial-model.md | DECIDED |
+| BR-05 | Payment is recorded only through FIN-01 PaymentTransaction / PaymentAllocation. Only SETTLED incoming PAYMENT transactions contribute to the Sale balance. PENDING, FAILED, VOIDED and REVERSED transactions do not settle the Sale. | financial-model.md | DECIDED |
+| BR-06 | Partial payments are allowed and recorded. A Sale with a positive outstanding balance is not eligible for delivery. | Product Owner confirmation 2026-12-14; financial-model.md | DECIDED |
+| BR-07 | A common Sale may be delivered only when its canonical outstanding balance is exactly zero after settled payments. The delivery command must revalidate settlement under the shared transaction/locking rules; the UI state is not authoritative. | Product Owner confirmation 2026-12-14 | DECIDED |
+| BR-08 | Creating a Sale does not implicitly reserve stock. Reservation is an explicit employee-authorized STOCK operation tied to the Sale and exact SaleItem. | stock-and-refurbishment.md | DECIDED |
+| BR-09 | Partial payment does not consume stock. When the Sale balance reaches zero through settled payments, all Product stock for the Sale is consumed atomically; active reservations are consumed first. Quantity-tracked stock may become negative; serialized refurbished units may not. | stock-and-refurbishment.md | DECIDED |
+| BR-10 | Reservation, delivery, settlement and stock consumption are separate concepts. Full payment enables delivery but does not itself assert that physical handover has occurred. Delivery is a separate explicit, idempotent, employee-authorized command. | Product Owner confirmation 2026-12-14; stock/financial contracts | DECIDED |
+| BR-11 | Payment refunds are separate outgoing transactions under FIN-01, with fresh MANAGER/ADMIN challenge, original-tender constraints and per-allocation refund caps. A refund does not itself assert physical return or restock. | financial-model.md | DECIDED |
+| BR-12 | Physical returns and restocking use STOCK's selected return and inspection/disposition workflow. A Sale refund/cancellation never automatically creates a stock return. | stock-and-refurbishment.md | DECIDED |
+| BR-13 | Every protected operation derives Company, Shop and employee identity on the backend. Employee identity is resolved from a fresh direct code/password challenge and feature-specific permission. | employee-management.md | DECIDED |
+| BR-14 | Every successful Sale command that changes business state commits its structured record, immutable event/history and applicable stock/financial effects atomically. Retries use idempotency keys; failed operations create no partial effects. | architecture conventions; FIN-01/STOCK contracts | DECIDED |
+
+## 5. Proposed target workflow
+
+1. Create a common Sale for the active Shop and a Company customer, with one or more Product/Service lines and price/description snapshots.
+2. Sale creation does not reserve stock. An employee may explicitly reserve eligible Product quantities through STOCK.
+3. Record one or more partial/full payments through FIN-01. Multiple tender allocations belong to one PaymentTransaction when submitted as one payment operation.
+4. While the canonical balance is positive, the Sale remains awaiting payment and delivery is blocked.
+5. Once the canonical balance is zero, Product stock consumption is committed atomically with the settlement operation, consuming active reservations first and recording any permitted quantity-stock deficit.
+6. A separate employee-authorized delivery command records actual customer handover. It is unavailable until full settlement is verified server-side.
+7. Refunds and physical returns remain separate workflows. No refund, cancellation or return silently rewrites prior payments or stock movements.
+
+## 6. Data requirements
+
+Initial Sale aggregate requires CompanyId, ShopId, CustomerId, currency code, lifecycle/delivery state, created/updated timestamps and immutable event attribution. SaleItem requires SaleId, catalogue item reference, item-kind snapshot, description/name snapshot, integer quantity, unit-price snapshot and line-total snapshot. Monetary precision is NUMERIC(19,2). Enforce tenant-safe composite foreign keys and Shop/Company scope consistent with existing persistence conventions.
+
+The shared financial ledger owns payment and balance facts. The Stock module owns Sale-linked InventoryReservation / InventoryReservationLine and InventoryMovement. Avoid polymorphic source IDs where concrete Sale/SaleItem foreign keys can be added. Preserve immutable processing-Shop attribution on every payment and stock movement.
+
+## 7. API contracts
+
+Exact routes and DTOs are to be implemented alongside the owning command slices. Required command semantics:
+- Create Sale: ShopSession, Company-scoped customer/catalogue validation, fresh employee challenge if the final authorization policy for creation requires it, idempotency key, atomic Sale/SaleItem/event persistence.
+- Read/list Sale: Shop-scoped; never accept CompanyId/ShopId as authority from the client.
+- Reserve/release: STOCK-owned commands referencing SaleItem.
+- Record payment/settlement: FIN-01-owned command; no Sale-specific payment table.
+- Deliver: fresh employee challenge, idempotency key, zero-balance guard, concurrency-safe atomic event and delivery timestamp.
+- Refund/return: FIN-01 and STOCK-owned commands respectively.
+
+## 8. UI flows and states
+
+Common Sale workspace: create Sale, select/search Customer and catalogue entries, edit line quantities before settlement, view immutable price snapshots and totals, show settled amount and outstanding balance from the financial projection, and expose explicit stock reservation actions. Delivery action is disabled while any balance remains and only enabled after the server confirms full settlement. Delivery requires explicit final confirmation and records the employee/time. Loading, empty, validation, conflict and retry states must be explicit.
+
+## 9. Acceptance criteria
+
+- [ ] AC-01: Sale creation derives Company/Shop from ShopSession and rejects cross-Company customer/catalogue references.
+- [ ] AC-02: Sale creation persists Sale and SaleItems atomically with immutable price/description snapshots.
+- [ ] AC-03: Creating a Sale does not reserve or consume stock.
+- [ ] AC-04: Partial payments are recorded through FIN-01 and do not consume stock or permit delivery.
+- [ ] AC-05: Full settlement consumes Product stock exactly once, atomically with settlement; active reservations are consumed first.
+- [ ] AC-06: Delivery is rejected while balance is positive, including concurrent/stale requests.
+- [ ] AC-07: Successful delivery is a separate employee-attributed, idempotent event and cannot be duplicated.
+- [ ] AC-08: Refunds do not automatically restock; physical returns use STOCK's selected inspection workflow.
+- [ ] AC-09: No Sale-specific payment ledger or duplicate balance formula is introduced.
+
+## 10. Test scenarios
+
+Unit tests: Sale line and money validation, quantity whole-number validation, settlement/delivery eligibility, snapshot immutability.
+Integration tests: tenant isolation; transactional Sale/SaleItem creation; no implicit reservation; partial/full settlement; atomic stock consumption; negative quantity-stock balance; serialized-unit non-negativity; delivery balance guard under concurrency; idempotent replay; no implicit restock on refund.
+Frontend tests: Sale creation validation, line editing, payment/balance projection, explicit reservation controls, delivery disabled until server-confirmed settlement, confirmation and error/conflict states.
+
+## 11. Open questions
+
+- [ ] Final authorization matrix for Sale creation, line editing, reservation, cancellation and delivery must be reconciled with the existing Employee Management profile matrix before exposing each protected command.
+- [ ] Exact treatment of Service catalogue lines on a Sale (billing-only is assumed; no stock effect) and any service-specific tax snapshot details require final technical reconciliation.
+- [ ] Cancellation after settlement/delivery and the permitted partial-return/refund UI require separate explicit command design; do not infer automatic reversal.
+
+## 12. Approval
+
+- Product approval for common-sale full-payment-before-delivery: CONFIRMED 2026-12-14.
+- Technical approval: IN PROGRESS.
