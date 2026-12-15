@@ -7,14 +7,40 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import ServiceOrderList from "./ServiceOrderList";
-import { getServiceOrdersPage } from "./serviceOrderListApi";
+import {
+  getServiceOrdersPage,
+  startServiceOrderWork,
+} from "./serviceOrderListApi";
 
 vi.mock("./serviceOrderListApi", () => ({
   getServiceOrdersPage: vi.fn(),
+  startServiceOrderWork: vi.fn(),
 }));
 
 const getPageMock = vi.mocked(getServiceOrdersPage);
+const startWorkMock = vi.mocked(startServiceOrderWork);
+
+const startWorkResponse = {
+  id: "123",
+  displayNumber: 125,
+  previousStatus: "CREATED",
+  status: "IN_PROGRESS",
+  technicalOutcome: null,
+  updatedAt: "2026-12-13T10:00:00Z",
+  updatedBy: { id: "91", name: "Verified Employee" },
+  event: {
+    id: "501",
+    eventType: "SERVICE_ORDER_STARTED",
+    occurredAt: "2026-12-13T10:00:00Z",
+  },
+  note: {
+    id: "601",
+    text: "Work started by Verified Employee.",
+    createdAt: "2026-12-13T10:00:00Z",
+  },
+};
 
 const sampleItem = {
   id: "123",
@@ -49,11 +75,13 @@ function page(items = [sampleItem], totalItems = items.length, totalPages = 1) {
 describe("ServiceOrderList", () => {
   beforeEach(() => {
     getPageMock.mockReset().mockResolvedValue(page());
+    startWorkMock.mockReset().mockResolvedValue(startWorkResponse);
   });
 
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it("loads and displays the Shop-scoped list projection", async () => {
@@ -71,6 +99,58 @@ describe("ServiceOrderList", () => {
         sortDirection: "desc",
       }),
     );
+  });
+
+  it("offers Start work only for CREATED orders", async () => {
+    const createdItem = { ...sampleItem, status: "CREATED" };
+    getPageMock.mockResolvedValue(page([createdItem]));
+
+    render(<ServiceOrderList />);
+
+    expect(
+      await screen.findByRole("button", { name: "Start work" }),
+    ).toBeInTheDocument();
+  });
+
+  it("starts a CREATED order only after an employee credential challenge and refreshes the list", async () => {
+    const createdItem = { ...sampleItem, status: "CREATED" };
+    getPageMock
+      .mockResolvedValueOnce(page([createdItem]))
+      .mockResolvedValue(page([], 0, 0));
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(
+      "2e7bcf9c-f40d-4f9e-bdc7-fef2e8e4c452",
+    );
+
+    render(<ServiceOrderList />);
+
+    await screen.findByText("#125");
+    await userEvent.click(screen.getByRole("button", { name: "Start work" }));
+
+    expect(
+      await screen.findByRole("dialog", { name: "Employee verification" }),
+    ).toBeInTheDocument();
+
+    await userEvent.type(
+      screen.getByLabelText("Employee employee code"),
+      "employee-1",
+    );
+    await userEvent.type(screen.getByLabelText("Employee password"), "secret");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Confirm change" }),
+    );
+
+    await waitFor(() =>
+      expect(startWorkMock).toHaveBeenCalledWith(
+        "123",
+        { employeeCode: "employee-1", password: "secret" },
+        "2e7bcf9c-f40d-4f9e-bdc7-fef2e8e4c452",
+      ),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Service order #125 started by Verified Employee.",
+    );
+    await waitFor(() => expect(getPageMock).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: "Start work" })).toBeNull();
   });
 
   it("debounces search input by 300 ms and resets pagination", async () => {

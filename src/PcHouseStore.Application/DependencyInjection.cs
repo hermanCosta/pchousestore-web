@@ -3,6 +3,12 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Listing;
+using PcHouseStore.Application.ServiceOrders.StartWork;
+using PcHouseStore.Application.ServiceOrders.Diagnosis;
+using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
+using PcHouseStore.Application.PartsToBuy;
+using PcHouseStore.Application.ServiceOrders.Parts;
 
 namespace PcHouseStore.Application;
 
@@ -17,7 +23,14 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderHistoryNoteCommandHandler, ServiceOrderHistoryNoteCommandHandler>();
         services.TryAddSingleton<IServiceOrderCreationValidator, ServiceOrderCreationValidator>();
         services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();
+        services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
+        services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
+        services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
+        services.TryAddScoped<IServiceOrderPartsLifecycleCommandHandler, ServiceOrderPartsLifecycleCommandHandler>();
         services.TryAddSingleton<IServiceOrderListQueryValidator, ServiceOrderListQueryValidator>();
+        services.TryAddScoped<IPartsToBuyQueryHandler, PartsToBuyQueryHandler>();
+        services.TryAddScoped<IManualPartsToBuyEntryCommandHandler, ManualPartsToBuyEntryCommandHandler>();
+        services.TryAddScoped<IServicePartRequirementCommandHandler, ServicePartRequirementCommandHandler>();
         services.TryAddScoped<IServiceOrderListQueryHandler, ServiceOrderListQueryHandler>();
         return services;
     }

@@ -78,6 +78,19 @@ public sealed class ServiceOrderHistoryValidationException(
     public IReadOnlyList<ServiceOrderHistoryValidationError> Errors { get; } = errors;
 }
 
+public sealed class ServiceOrderHistoryNoteException(
+    string code,
+    string message,
+    int statusCode,
+    IReadOnlyList<ServiceOrderHistoryValidationError>? errors = null,
+    Exception? innerException = null)
+    : Exception(message, innerException)
+{
+    public string Code { get; } = code;
+    public int StatusCode { get; } = statusCode;
+    public IReadOnlyList<ServiceOrderHistoryValidationError> Errors { get; } = errors ?? [];
+}
+
 public sealed class InvalidServiceOrderHistoryCursorException : Exception
 {
     public InvalidServiceOrderHistoryCursorException()
@@ -124,4 +137,10 @@ public interface IServiceOrderHistoryNoteCommandHandler
     Task HandleAsync(
         AddServiceOrderHistoryNoteCommand command,
         CancellationToken cancellationToken = default);
+}
+
+/// <summary>Commits History entries staged by the command handler in the scoped unit of work.</summary>
+public interface IServiceOrderHistoryCommitter
+{
+    Task CommitAsync(CancellationToken cancellationToken = default);
 }

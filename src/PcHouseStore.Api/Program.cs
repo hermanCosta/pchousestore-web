@@ -415,6 +415,8 @@ app.MapPatch("/api/v1/shops/{shopId:long}/access-credential", async (
 app.MapEmployeeAdministrationEndpoints();
 app.MapCatalogueEndpoints();
 app.MapServiceOrderEndpoints();
+app.MapPartsToBuyEndpoints();
+app.MapServicePartRequirementEndpoints();
 
 app.MapGet("/connect/logout", async (HttpContext context, PcHouseStoreDbContext db) =>
 {

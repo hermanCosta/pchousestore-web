@@ -3,6 +3,9 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.Diagnosis;
+using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.StartWork;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 using PcHouseStore.Infrastructure.Persistence.Queries;
@@ -162,6 +165,281 @@ public sealed class ServiceOrderCreationPersistenceTests
             Assert.Equal(3, await context.ServiceOrderEvents.CountAsync());
             Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
             Assert.Single(concurrentResults[0].Resource.History);
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+
+    [PostgreSqlFact]
+    public async Task StartWorkAsync_TransitionsAtomicallyWritesEventAndHistoryAndReplaysWithoutDuplicates()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_start_work_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Start Actor", "EMPLOYEE");
+            var createCommand = new CreateServiceOrderCommand(seed.CustomerId, seed.DeviceId, null, [seed.FaultId],
+                [new ServiceOrderCreationLine(seed.CatalogItemId, 1)], null, null, null, Guid.NewGuid());
+            var created = await NewRepository(context, session).CreateAsync(createCommand, actor);
+            var orderId = long.Parse(created.Resource.Id);
+            var historyRepository = new ServiceOrderHistoryRepository(context, new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+            var repository = new ServiceOrderStartWorkRepository(context, historyRepository, session, TimeProvider.System);
+            var command = new StartServiceOrderWorkCommand(orderId, null, Guid.NewGuid());
+
+            await InstallFailureTriggerAsync(context, "service_order_history", "fail_start_work_history");
+            await Assert.ThrowsAsync<DbUpdateException>(() => repository.StartAsync(command, actor));
+            context.ChangeTracker.Clear();
+            Assert.Equal("CREATED", await context.ServiceOrders.Where(order => order.Id == orderId).Select(order => order.Status).SingleAsync());
+            Assert.Equal(1, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
+            Assert.False(await context.Database.SqlQuery<int>($"SELECT COUNT(*)::int AS \"Value\" FROM idempotency_record WHERE idempotency_key = {command.IdempotencyKey}").SingleAsync() > 0);
+            await DropFailureTriggerAsync(context, "service_order_history", "fail_start_work_history");
+
+            var first = await repository.StartAsync(command, actor);
+            var replay = await repository.StartAsync(command, actor);
+            Assert.Equal(200, first.StatusCode);
+            Assert.Equal(first.StatusCode, replay.StatusCode);
+            Assert.Equal(first.Resource, replay.Resource);
+            Assert.Equal(orderId.ToString(), first.Resource.Id);
+            Assert.Equal(created.Resource.DisplayNumber, first.Resource.DisplayNumber);
+            Assert.Equal("CREATED", first.Resource.PreviousStatus);
+            Assert.Equal("IN_PROGRESS", first.Resource.Status);
+            Assert.Null(first.Resource.TechnicalOutcome);
+            var startEvent = await context.ServiceOrderEvents.SingleAsync(orderEvent =>
+                orderEvent.ServiceOrderId == orderId && orderEvent.EventType == "SERVICE_ORDER_STARTED");
+            var startHistory = await context.ServiceOrderHistory.SingleAsync(entry =>
+                entry.ServiceOrderId == orderId && entry.ServiceOrderEventId == startEvent.Id);
+            Assert.Equal("Verified Start Actor", first.Resource.UpdatedBy.Name);
+            Assert.Equal(seed.EmployeeId.ToString(), first.Resource.UpdatedBy.Id);
+            Assert.Equal(startEvent.OccurredAt, first.Resource.UpdatedAt);
+            Assert.Equal(startEvent.Id.ToString(), first.Resource.Event.Id);
+            Assert.Equal("SERVICE_ORDER_STARTED", first.Resource.Event.EventType);
+            Assert.Equal(startEvent.OccurredAt, first.Resource.Event.OccurredAt);
+            Assert.Equal(startHistory.Id.ToString(), first.Resource.Note.Id);
+            Assert.Equal("Work started by Verified Start Actor.", first.Resource.Note.Text);
+            Assert.Equal(startHistory.CreatedAt, first.Resource.Note.CreatedAt);
+            Assert.Equal("IN_PROGRESS", await context.ServiceOrders.Where(order => order.Id == orderId).Select(order => order.Status).SingleAsync());
+            Assert.Equal(2, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal("STATUS_CHANGE", startHistory.EntryType);
+            Assert.Equal("Verified Start Actor", startHistory.EmployeeNameSnapshot);
+
+            var differentKey = await Assert.ThrowsAsync<ServiceOrderStartWorkException>(() =>
+                repository.StartAsync(command with { IdempotencyKey = Guid.NewGuid() }, actor));
+            Assert.Equal(409, differentKey.StatusCode);
+            Assert.Equal("service_order_start_work_conflict", differentKey.Code);
+            Assert.Equal(2, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(2, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
+
+            var secondCreated = await NewRepository(context, session).CreateAsync(
+                createCommand with { IdempotencyKey = Guid.NewGuid() }, actor);
+            var secondOrderId = long.Parse(secondCreated.Resource.Id);
+            var reusedForAnotherOrder = await Assert.ThrowsAsync<ServiceOrderStartWorkException>(() =>
+                repository.StartAsync(
+                    new StartServiceOrderWorkCommand(secondOrderId, null, command.IdempotencyKey),
+                    actor));
+            Assert.Equal(409, reusedForAnotherOrder.StatusCode);
+            Assert.Equal("idempotency_key_reused", reusedForAnotherOrder.Code);
+            Assert.Equal("CREATED", await context.ServiceOrders
+                .Where(order => order.Id == secondOrderId)
+                .Select(order => order.Status)
+                .SingleAsync());
+            Assert.Equal(1, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == secondOrderId));
+            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == secondOrderId));
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task DiagnosisAsync_AppendsImmutableEventAndHistoryAtomicallyAndReplaysWithoutDuplicates()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_diagnosis_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Diagnosis Actor", "EMPLOYEE");
+            var createCommand = new CreateServiceOrderCommand(seed.CustomerId, seed.DeviceId, null, [seed.FaultId],
+                [new ServiceOrderCreationLine(seed.CatalogItemId, 1)], null, null, null, Guid.NewGuid());
+            var created = await NewRepository(context, session).CreateAsync(createCommand, actor);
+            var orderId = long.Parse(created.Resource.Id);
+            var historyRepository = new ServiceOrderHistoryRepository(context, new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+            var startRepository = new ServiceOrderStartWorkRepository(context, historyRepository, session, TimeProvider.System);
+            await startRepository.StartAsync(new StartServiceOrderWorkCommand(orderId, null, Guid.NewGuid()), actor);
+            var repository = new ServiceOrderDiagnosisRepository(context, historyRepository, session, TimeProvider.System);
+            var command = new RecordServiceOrderDiagnosisCommand(orderId, null, "HDD health is degraded.", Guid.NewGuid());
+
+            await InstallFailureTriggerAsync(context, "service_order_history", "fail_diagnosis_history");
+            var historyFailure = await Assert.ThrowsAsync<DbUpdateException>(() => repository.RecordAsync(command, actor));
+            Assert.IsType<PostgresException>(historyFailure.InnerException);
+            context.ChangeTracker.Clear();
+            Assert.Equal(2, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(2, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
+            Assert.False(await context.IdempotencyRecords.AnyAsync(record => record.IdempotencyKey == command.IdempotencyKey));
+            await DropFailureTriggerAsync(context, "service_order_history", "fail_diagnosis_history");
+
+            var first = await repository.RecordAsync(command, actor);
+            var replay = await repository.RecordAsync(command, actor);
+            Assert.Equal(201, first.StatusCode);
+            Assert.Equal(first.Resource, replay.Resource);
+            Assert.Equal("SERVICE_ORDER_DIAGNOSIS_RECORDED", first.Resource.EventType);
+            Assert.Equal("HDD health is degraded.", first.Resource.Description);
+            Assert.Equal("Diagnosis recorded by Verified Diagnosis Actor.", first.Resource.Note.Text);
+            Assert.Equal(3, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
+            var diagnosisEvent = await context.ServiceOrderEvents.SingleAsync(orderEvent =>
+                orderEvent.ServiceOrderId == orderId && orderEvent.EventType == "SERVICE_ORDER_DIAGNOSIS_RECORDED");
+            var diagnosisHistory = await context.ServiceOrderHistory.SingleAsync(entry =>
+                entry.ServiceOrderId == orderId && entry.ServiceOrderEventId == diagnosisEvent.Id);
+            Assert.Equal("DIAGNOSIS", diagnosisHistory.EntryType);
+            Assert.Equal(first.Resource.Note.Id, diagnosisHistory.Id.ToString());
+            Assert.Equal("Diagnosis recorded by Verified Diagnosis Actor.", diagnosisHistory.Description);
+
+            var reusedKey = await Assert.ThrowsAsync<ServiceOrderDiagnosisException>(() => repository.RecordAsync(
+                command with { Description = "Different diagnosis." }, actor));
+            Assert.Equal(409, reusedKey.StatusCode);
+            Assert.Equal("idempotency_key_reused", reusedKey.Code);
+            var reusedForAnotherOrder = await Assert.ThrowsAsync<ServiceOrderDiagnosisException>(() =>
+                repository.RecordAsync(command with { ServiceOrderId = orderId + 999 }, actor));
+            Assert.Equal(409, reusedForAnotherOrder.StatusCode);
+            Assert.Equal("idempotency_key_reused", reusedForAnotherOrder.Code);
+
+            await using var firstConcurrentContext = new PcHouseStoreDbContext(options);
+            await using var secondConcurrentContext = new PcHouseStoreDbContext(options);
+            var firstConcurrentHistory = new ServiceOrderHistoryRepository(firstConcurrentContext,
+                new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+            var secondConcurrentHistory = new ServiceOrderHistoryRepository(secondConcurrentContext,
+                new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+            var concurrentCommand = command with { Description = "Power supply voltage is unstable.", IdempotencyKey = Guid.NewGuid() };
+            var concurrentResults = await Task.WhenAll(
+                new ServiceOrderDiagnosisRepository(firstConcurrentContext, firstConcurrentHistory, session, TimeProvider.System)
+                    .RecordAsync(concurrentCommand, actor),
+                new ServiceOrderDiagnosisRepository(secondConcurrentContext, secondConcurrentHistory, session, TimeProvider.System)
+                    .RecordAsync(concurrentCommand, actor));
+            Assert.Equal(concurrentResults[0].Resource, concurrentResults[1].Resource);
+            Assert.Equal(4, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task MarkNotFixedAsync_TransitionsAtomicallyWritesEventAndHistoryAndReplaysWithoutDuplicates()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_mark_not_fixed_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Not Fixed Actor", "EMPLOYEE");
+            var createCommand = new CreateServiceOrderCommand(seed.CustomerId, seed.DeviceId, null, [seed.FaultId],
+                [new ServiceOrderCreationLine(seed.CatalogItemId, 1)], null, null, null, Guid.NewGuid());
+            var created = await NewRepository(context, session).CreateAsync(createCommand, actor);
+            var orderId = long.Parse(created.Resource.Id);
+            var historyRepository = new ServiceOrderHistoryRepository(context, new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+            var startRepository = new ServiceOrderStartWorkRepository(context, historyRepository, session, TimeProvider.System);
+            await startRepository.StartAsync(new StartServiceOrderWorkCommand(orderId, null, Guid.NewGuid()), actor);
+            var repository = new ServiceOrderMarkNotFixedRepository(context, historyRepository, session, TimeProvider.System);
+            var command = new MarkServiceOrderNotFixedCommand(orderId, null, Guid.NewGuid());
+
+            await InstallFailureTriggerAsync(context, "service_order_history", "fail_mark_not_fixed_history");
+            var historyFailure = await Assert.ThrowsAsync<DbUpdateException>(() => repository.MarkNotFixedAsync(command, actor));
+            Assert.IsType<PostgresException>(historyFailure.InnerException);
+            context.ChangeTracker.Clear();
+            var unchanged = await context.ServiceOrders.SingleAsync(order => order.Id == orderId);
+            Assert.Equal("IN_PROGRESS", unchanged.Status);
+            Assert.Null(unchanged.TechnicalOutcome);
+            Assert.Equal(2, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(2, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
+            Assert.False(await context.IdempotencyRecords.AnyAsync(record => record.IdempotencyKey == command.IdempotencyKey));
+            await DropFailureTriggerAsync(context, "service_order_history", "fail_mark_not_fixed_history");
+
+            var first = await repository.MarkNotFixedAsync(command, actor);
+            var replay = await repository.MarkNotFixedAsync(command, actor);
+            Assert.Equal(200, first.StatusCode);
+            Assert.Equal(first.Resource, replay.Resource);
+            Assert.Equal("NOT_FIXED", first.Resource.Status);
+            Assert.Equal("NOT_FIXED", first.Resource.TechnicalOutcome);
+            var updated = await context.ServiceOrders.SingleAsync(order => order.Id == orderId);
+            Assert.Equal("NOT_FIXED", updated.Status);
+            Assert.Equal("NOT_FIXED", updated.TechnicalOutcome);
+            Assert.Equal(3, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
+            var transitionEvent = await context.ServiceOrderEvents.SingleAsync(orderEvent =>
+                orderEvent.ServiceOrderId == orderId && orderEvent.EventType == "SERVICE_ORDER_MARKED_NOT_FIXED");
+            Assert.Equal("IN_PROGRESS", transitionEvent.FromStatus);
+            Assert.Equal("NOT_FIXED", transitionEvent.ToStatus);
+            var transitionHistory = await context.ServiceOrderHistory.SingleAsync(entry =>
+                entry.ServiceOrderId == orderId && entry.ServiceOrderEventId == transitionEvent.Id);
+            Assert.Equal("STATUS_CHANGE", transitionHistory.EntryType);
+            Assert.Equal("Verified Not Fixed Actor", transitionHistory.EmployeeNameSnapshot);
+
+            var distinctKey = await Assert.ThrowsAsync<ServiceOrderMarkNotFixedException>(() =>
+                repository.MarkNotFixedAsync(command with { IdempotencyKey = Guid.NewGuid() }, actor));
+            Assert.Equal(409, distinctKey.StatusCode);
+            Assert.Equal("service_order_status_conflict", distinctKey.Code);
+            Assert.Equal(3, await context.ServiceOrderEvents.CountAsync(orderEvent => orderEvent.ServiceOrderId == orderId));
+            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync(entry => entry.ServiceOrderId == orderId));
         }
         finally
         {

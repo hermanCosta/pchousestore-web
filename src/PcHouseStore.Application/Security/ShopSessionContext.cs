@@ -14,7 +14,14 @@ public sealed record ValidatedEmployee(long EmployeeId, string EmployeeNameSnaps
 public enum EmployeeProtectedOperation
 {
     ServiceOrderHistoryNote,
-    ServiceOrderCreate
+    ServiceOrderCreate,
+    ServiceOrderStartWork,
+    ServiceOrderDiagnosis,
+    ServiceOrderMarkNotFixed,
+    ServiceOrderAwaitingParts,
+    ServiceOrderResume,
+    ServiceOrderPartStock,
+    PartsToBuyManualEntry
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -29,6 +36,12 @@ public static class ServiceOrderCreatePermission
         "EMPLOYEE" or "MANAGER" or "ADMIN";
 }
 
+public static class ServiceOrderStartWorkPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
 /// <summary>Delegates fresh, direct credential validation and feature permission checks to Employee Management.</summary>
 public interface IEmployeeCredentialChallengeValidator
 {
@@ -38,3 +51,22 @@ public interface IEmployeeCredentialChallengeValidator
         EmployeeProtectedOperation operation,
         CancellationToken cancellationToken = default);
 }
+
+public static class ServiceOrderPartStockPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class PartsToBuyManualEntryPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class ServiceOrderDiagnosisPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+

@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent } from "react";
+import ManagerCredentialsDialog, {
+  type ManagerCredentials,
+} from "../app/ManagerCredentialsDialog";
 import {
   getServiceOrdersPage,
+  startServiceOrderWork,
   type ServiceOrderListItem,
   type ServiceOrderListPage,
 } from "./serviceOrderListApi";
@@ -40,6 +44,15 @@ export default function ServiceOrderList() {
   const [result, setResult] = useState<ServiceOrderListPage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [pendingStartWork, setPendingStartWork] = useState<{
+    orderId: string;
+    displayNumber: number;
+    idempotencyKey: string;
+  } | null>(null);
+  const [startWorkSaving, setStartWorkSaving] = useState(false);
+  const [startWorkError, setStartWorkError] = useState<string | null>(null);
+  const [startWorkNotice, setStartWorkNotice] = useState<string | null>(null);
 
   const createdFromUtc = useMemo(
     () => (createdFrom ? localDateStartUtc(createdFrom) : undefined),
@@ -98,6 +111,7 @@ export default function ServiceOrderList() {
     page,
     sortBy,
     sortDirection,
+    refreshVersion,
   ]);
 
   function updateStatus(status: string, checked: boolean) {
@@ -133,6 +147,53 @@ export default function ServiceOrderList() {
     selectedStatuses.length > 0 ||
     createdFrom.length > 0 ||
     createdTo.length > 0;
+
+  function requestStartWork(item: ServiceOrderListItem) {
+    if (item.status !== "CREATED" || pendingStartWork) return;
+    setStartWorkError(null);
+    setStartWorkNotice(null);
+    setPendingStartWork({
+      orderId: item.id,
+      displayNumber: item.displayNumber,
+      idempotencyKey: crypto.randomUUID(),
+    });
+  }
+
+  async function confirmStartWork(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (!pendingStartWork || startWorkSaving) return false;
+    setStartWorkSaving(true);
+    setStartWorkError(null);
+    try {
+      const response = await startServiceOrderWork(
+        pendingStartWork.orderId,
+        credentials,
+        pendingStartWork.idempotencyKey,
+      );
+      setStartWorkNotice(
+        `Service order #${response.displayNumber} started by ${response.updatedBy.name}.`,
+      );
+      setPendingStartWork(null);
+      setRefreshVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setStartWorkError(
+        cause instanceof Error
+          ? cause.message
+          : "Service order work could not be started.",
+      );
+      return false;
+    } finally {
+      setStartWorkSaving(false);
+    }
+  }
+
+  function cancelStartWork() {
+    if (startWorkSaving) return;
+    setPendingStartWork(null);
+    setStartWorkError(null);
+  }
 
   return (
     <section className="service-order-list" aria-label="Service orders">
@@ -231,6 +292,11 @@ export default function ServiceOrderList() {
           {error}
         </p>
       )}
+      {startWorkNotice && (
+        <p className="service-order-list-notice" role="status">
+          {startWorkNotice}
+        </p>
+      )}
 
       <div className="service-order-list-results" aria-busy={loading}>
         <div className="service-order-list-summary" aria-live="polite">
@@ -256,11 +322,17 @@ export default function ServiceOrderList() {
                   <th scope="col">Contact</th>
                   <th scope="col">Device</th>
                   <th scope="col">Balance due</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {result.items.map((item) => (
-                  <ServiceOrderRow key={item.id} item={item} />
+                  <ServiceOrderRow
+                    key={item.id}
+                    item={item}
+                    onStartWork={requestStartWork}
+                    startWorkDisabled={pendingStartWork !== null || loading}
+                  />
                 ))}
               </tbody>
             </table>
@@ -292,11 +364,27 @@ export default function ServiceOrderList() {
           Next
         </button>
       </nav>
+      <ManagerCredentialsDialog
+        open={pendingStartWork !== null}
+        busy={startWorkSaving}
+        error={startWorkError}
+        credentialRole="Employee"
+        onCancel={cancelStartWork}
+        onSubmit={confirmStartWork}
+      />
     </section>
   );
 }
 
-function ServiceOrderRow({ item }: { item: ServiceOrderListItem }) {
+function ServiceOrderRow({
+  item,
+  onStartWork,
+  startWorkDisabled,
+}: {
+  item: ServiceOrderListItem;
+  onStartWork: (item: ServiceOrderListItem) => void;
+  startWorkDisabled: boolean;
+}) {
   return (
     <tr>
       <td className="service-order-number">#{item.displayNumber}</td>
@@ -322,6 +410,20 @@ function ServiceOrderRow({ item }: { item: ServiceOrderListItem }) {
       </td>
       <td className="service-order-balance">
         {moneyFormatter.format(item.balanceDue)}
+      </td>
+      <td className="service-order-actions">
+        {item.status === "CREATED" ? (
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => onStartWork(item)}
+            disabled={startWorkDisabled}
+          >
+            Start work
+          </button>
+        ) : (
+          "—"
+        )}
       </td>
     </tr>
   );

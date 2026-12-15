@@ -10,6 +10,7 @@ import ManagerCredentialsDialog, {
   type ManagerCredentials,
 } from "./ManagerCredentialsDialog";
 import ServiceOrderList from "../serviceOrders/ServiceOrderList";
+import PartsToBuy from "../partsToBuy/PartsToBuy";
 import { apiBaseUrl, getShopAccessToken, userManager } from "../auth/oidc";
 
 let callbackProcessing: Promise<void> | undefined;
@@ -26,6 +27,7 @@ type ShopSession = {
 };
 type AdminPage =
   | "service-orders"
+  | "parts-to-buy"
   | "shop-profile"
   | "shop-access-credential"
   | EmployeeAdminPage
@@ -33,6 +35,7 @@ type AdminPage =
 
 const adminPageTitles: Record<AdminPage, string> = {
   "service-orders": "Service orders",
+  "parts-to-buy": "Parts to Buy",
   "shop-profile": "Shop profile",
   "shop-access-credential": "Shop access credential",
   "employee-password-change": "Change my employee password",
@@ -46,6 +49,8 @@ const adminPageTitles: Record<AdminPage, string> = {
 };
 const adminPageDescriptions: Record<AdminPage, string> = {
   "service-orders": "Search and review service orders for this Shop.",
+  "parts-to-buy":
+    "Review uncovered service order demand and independent manual reminders for this Shop.",
   "shop-profile": "Your active Shop details.",
   "shop-access-credential": "Manage this Shop's sign-in credential.",
   "employee-password-change":
@@ -450,6 +455,19 @@ export default function App() {
               </button>
               <button
                 className={
+                  activePage === "parts-to-buy"
+                    ? "primary-nav-item active"
+                    : "primary-nav-item"
+                }
+                aria-current={
+                  activePage === "parts-to-buy" ? "page" : undefined
+                }
+                onClick={() => navigateAdmin("parts-to-buy")}
+              >
+                Parts to Buy
+              </button>
+              <button
+                className={
                   activePage === "customer-directory"
                     ? "primary-nav-item active"
                     : "primary-nav-item"
@@ -548,6 +566,7 @@ export default function App() {
             </p>
           )}
           {shop && activePage === "service-orders" && <ServiceOrderList />}
+          {shop && activePage === "parts-to-buy" && <PartsToBuy />}
           {shop && activePage === "shop-access-credential" && (
             <form
               id="shop-access-credential"

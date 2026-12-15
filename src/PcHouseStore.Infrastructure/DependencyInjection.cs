@@ -5,6 +5,12 @@ using Microsoft.Extensions.DependencyInjection;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Listing;
+using PcHouseStore.Application.ServiceOrders.StartWork;
+using PcHouseStore.Application.ServiceOrders.Diagnosis;
+using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
+using PcHouseStore.Application.PartsToBuy;
+using PcHouseStore.Application.ServiceOrders.Parts;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
@@ -27,10 +33,18 @@ public static class DependencyInjection
         services.AddSingleton(provider => new ServiceOrderHistoryCursor(
             provider.GetRequiredService<IDataProtectionProvider>()));
         services.AddScoped<ServiceOrderHistoryRepository>();
+        services.AddScoped<IServiceOrderHistoryCommitter, ServiceOrderHistoryCommitter>();
         services.AddScoped<IServiceOrderHistoryRepository>(provider =>
             provider.GetRequiredService<ServiceOrderHistoryRepository>());
         services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
+        services.AddScoped<IServiceOrderStartWorkRepository, ServiceOrderStartWorkRepository>();
+        services.AddScoped<IServiceOrderDiagnosisRepository, ServiceOrderDiagnosisRepository>();
+        services.AddScoped<IServiceOrderMarkNotFixedRepository, ServiceOrderMarkNotFixedRepository>();
+        services.AddScoped<IServiceOrderPartsLifecycleRepository, ServiceOrderPartsLifecycleRepository>();
         services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
+        services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
+        services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();
+        services.AddScoped<IServicePartRequirementRepository, ServicePartRequirementRepository>();
         return services;
     }
 }

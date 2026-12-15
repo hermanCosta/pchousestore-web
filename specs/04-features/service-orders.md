@@ -75,7 +75,7 @@ The legacy repository is https://github.com/hermanCosta/pchousestoremvn, branch 
 | BR-02 | The customer and catalogue definitions are Company-shared; all ServiceOrder writes must verify that the referenced customer/catalogue records belong to the Company that owns the active Shop. | product-owner-decisions.md; CAT-01 | DECIDED |
 | BR-03 | Each employee-protected command requires the acting employee's own fresh employee-code/password challenge. The backend validates active status, Company membership and action permission at the start of command processing. Do not cache/reuse employee authentication or issue/consume an EmployeeActionAuthorization token, entity or endpoint. Once authorized, an in-flight operation may complete if the employee is subsequently deactivated. | employee-management.md | DECIDED |
 | BR-04 | `EMPLOYEE`, `MANAGER` and `ADMIN` may perform ServiceOrder Pickup from either `FIXED` or `NOT_FIXED`. `EMPLOYEE` may perform the operational ServiceOrder actions defined here; `MANAGER` has the full ServiceOrder access, including cancellation and financial actions assigned to managers by FIN-01; `ADMIN` inherits the full `MANAGER` permission set. The retired `TECHNICIAN` profile is not used. | employee-management.md; Product-owner decision 2026-11-20 | DECIDED |
-| BR-05 | A part requirement is linked to a Product ServiceOrderItem and uses a positive whole-unit quantity. SERVICE catalogue lines never create stock requirements. | stock-and-refurbishment.md; ADR-013 | DECIDED |
+| BR-05 | A part requirement is linked to a Product ServiceOrderItem and uses a positive whole-unit quantity. SERVICE catalogue lines never create stock requirements. Recording or increasing a requirement never reserves stock; reservation and release are separate explicit employee-authorized stock actions, except for release as an atomic consequence of another explicit operation such as requirement removal or the approved Pickup disposition. | stock-and-refurbishment.md; ADR-013 | DECIDED |
 | BR-06 | An order may enter `AWAITING_PARTS` only through an explicit status-change command initiated by an operator; an uncovered or partially reserved blocking part requirement does not change lifecycle status automatically. The operator may make this transition from `CREATED` or `IN_PROGRESS` when at least one blocking requirement is not fully reserved. The command requires fresh employee credentials and records the acting employee in the immutable event and `ServiceOrderHistory`. | Product-owner decision 2026-11-23; ADR-013; domain-model.md | DECIDED |
 | BR-07 | An order in `AWAITING_PARTS` may return to `IN_PROGRESS` only through an explicit operator-initiated resume command and only when every blocking part requirement is fully reserved. Receipt or reservation alone never changes lifecycle status or restarts repair. The command requires fresh employee code/password credentials and records the server-resolved employee in the immutable event and `ServiceOrderHistory`. | Product-owner decision 2026-11-23; ADR-013 | DECIDED |
 | BR-08 | FIXED requires all blocking requirements to be fully reserved and retains active reservations while the repaired device awaits payment/collection. | ADR-006; stock-and-refurbishment.md | DECIDED |
@@ -119,7 +119,7 @@ The legacy repository is https://github.com/hermanCosta/pchousestoremvn, branch 
 2. Register or select the device associated with the job. Brand, model and serial number are required; serial-number uniqueness is still to be decided.
 3. Create the ServiceOrder in the active Shop with initial status `CREATED`, reported Faults, Product/Service lines, customer-facing description and work notes.
 4. Capture the HDD bad-sector count when at least one selected Service has `requiresBadSectorCount = true` (operating-system installation is a confirmed example). The flag defaults to `false` for every Service; validate the count as a whole number greater than or equal to zero.
-5. For each required Product part, create a ServicePartRequirement. Apply the approved automatic reservation attempt when the requirement is recorded or its required quantity is increased. Stock replenishment increases availability but does not itself reserve or allocate stock; an employee must explicitly initiate a reservation action for existing uncovered requirements. Partial reservations are supported. If a blocking requirement remains short, an operator may explicitly move the order to `AWAITING_PARTS`; the shortage never triggers a lifecycle transition automatically. The Parts to Buy view automatically reflects uncovered quantity; no purchase request or supplier workflow is created.
+5. For each required Product part, create a ServicePartRequirement. Creating or increasing a requirement records demand only and never reserves stock. An employee must separately select the requirement and explicitly request a reservation quantity. Stock replenishment increases availability but does not reserve or allocate stock automatically. Partial reservations are supported. If a blocking requirement remains short, an operator may explicitly move the order to `AWAITING_PARTS`; the shortage never triggers a lifecycle transition automatically. The Parts to Buy view automatically reflects uncovered quantity; no purchase request or supplier workflow is created.
 6. Record diagnosis, work notes and technical findings as append-only events/notes attributed to the employee who authorized each action. Every successfully committed ServiceOrder action (creation, edit, diagnosis, technical result, status change, part-requirement/reservation action, payment/deposit/refund, handover, cancellation or transfer) must append a human-readable `ServiceOrderHistory` entry with the action, timestamp, employee and concise result/reference. Entries cannot be edited or deleted. The corresponding structured event/financial record remains authoritative; the Note and action commit atomically. Equipment and service information may be edited through the ServiceOrder's edit workflow; Customer master data may not. Product/Service lines may be added, edited, removed or repriced only until the first stock reservation or first recorded payment, whichever happens first; after that point all line and price changes are blocked. Payment and handover actions remain notes-only with respect to order details.
 7. When blocking requirements are fully reserved, explicitly resume the order to `IN_PROGRESS`.
 8. When repair is complete, an authorized `EMPLOYEE`, `MANAGER` or `ADMIN` may record `FIXED` or `NOT_FIXED`. `FIXED` is rejected while a blocking requirement remains short.
@@ -201,13 +201,14 @@ Money uses C# decimal and PostgreSQL NUMERIC(19,2) in EUR. Store event timestamp
 | PUT /api/v1/service-orders/{serviceOrderId} | Update permitted order/device/line data (never Customer master data) | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN, subject to edit-state rules |
 | POST /api/v1/service-orders/{serviceOrderId}/status-transitions | Execute an allowed status command | Fresh employee code/password; action-specific profile |
 | POST /api/v1/service-orders/{serviceOrderId}/start-work | Explicitly start work: CREATED → IN_PROGRESS | ShopSession plus fresh employee code/password in the request; EMPLOYEE, MANAGER or ADMIN; `Idempotency-Key` header required |
+| POST /api/v1/service-orders/{serviceOrderId}/mark-not-fixed | Record the NOT_FIXED technical outcome: IN_PROGRESS → NOT_FIXED | ShopSession plus fresh employee code/password in the request; EMPLOYEE, MANAGER or ADMIN; `Idempotency-Key` header required |
 | POST /api/v1/service-orders/{serviceOrderId}/notes | Add a technical/operational note | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN |
 | POST /api/v1/service-orders/{serviceOrderId}/diagnosis | Append a technical diagnosis observation while IN_PROGRESS | ShopSession plus fresh employee code/password in the request; EMPLOYEE, MANAGER or ADMIN; `Idempotency-Key` header required |
 | POST /api/v1/service-orders/{serviceOrderId}/part-requirements | Add/update required Product parts | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN |
 | POST /api/v1/service-orders/{serviceOrderId}/resume | Explicitly resume from AWAITING_PARTS | Fresh employee code/password; EMPLOYEE, MANAGER or ADMIN |
 | POST /api/v1/service-orders/{serviceOrderId}/pickup | Record physical customer handover from FIXED or NOT_FIXED | ShopSession plus fresh employee code/password in the request; EMPLOYEE, MANAGER or ADMIN; `Idempotency-Key` header required |
 
-All routes other than Pickup remain candidate routes. FIN-01 owns payment/deposit/refund APIs; the Stock module owns inventory reservation, consumption and physical returns; SO-XFER-SPEC owns cross-Shop transfer.
+Creation, Start Work, Diagnosis, manual History notes, Mark Not Fixed and Pickup have approved contracts. Other lifecycle transitions and remaining routes are candidates and must be approved by their owning feature specifications before implementation. FIN-01 owns payment/deposit/refund APIs; the Stock module owns inventory reservation, consumption and physical returns; SO-XFER-SPEC owns cross-Shop transfer.
 
 ### 7.1 List and detail read contracts
 
@@ -765,6 +766,106 @@ Use the shared error envelope: `code`, `message` and optional field-level `error
 
 A rejected or rolled-back request must not persist a diagnosis event, Note or committed idempotency result. The command must not modify Fault references, ServiceOrder lines, Customer, Device, financial records, stock/reservations, lifecycle status or technical outcome.
 
+### 7.20 Manual History note HTTP contract — implemented
+
+**Endpoint**
+`POST /api/v1/service-orders/{serviceOrderId}/notes`
+
+This endpoint appends one user-visible manual note to the active Shop's ServiceOrder History. It does not change ServiceOrder status, technical outcome, faults, lines, Customer, Device, financial records or stock.
+
+**Request body**
+```json
+{
+  "employeeCode": "EMP001",
+  "employeePassword": "employee-secret",
+  "description": "Customer requested a call before collection."
+}
+```
+
+- A valid authenticated ShopSession is required. Company and Shop scope are derived only from the session.
+- Every attempt requires a fresh employee code/password challenge. Only EMPLOYEE, MANAGER and ADMIN may add a note. Validate current employee active status, Company membership and permission on every request.
+- `description` is required, trimmed server-side and must contain 1–1,000 characters after trimming.
+- Do not accept actor identity, timestamp, CompanyId, ShopId, source event or a correction/edit/delete instruction from the client.
+- The note is stored as one append-only `MANUAL_NOTE` History entry with the server-resolved employee/name snapshot and UTC timestamp. It has no source-action FK; the note itself is the user-visible action and does not create a separate ServiceOrderEvent.
+- Stage the History entry in the scoped DbContext and commit it in one database transaction. Return success only after commit.
+
+**Successful response — HTTP 204 No Content**
+
+The client refreshes the History query after a successful response. No response body or `Location` header is returned.
+
+**Error contract**
+- `400 Bad Request` — missing body or invalid/non-positive ServiceOrder identifier.
+- `401 Unauthorized` — missing/invalid ShopSession or missing/invalid employee credentials, including an employee code that cannot be resolved within the active Company.
+- `403 Forbidden` — valid employee lacks EMPLOYEE/MANAGER/ADMIN permission for this action.
+- `404 Not Found` — ServiceOrder does not exist in the active Shop; do not disclose cross-Shop existence.
+- `422 Unprocessable Entity` — description is blank after trimming or exceeds 1,000 characters.
+- `500 Internal Server Error` — unexpected persistence failure; no partial History entry may remain.
+
+Manual notes are append-only. Incorrect information is clarified with a new note; no correction, edit or delete endpoint is available. Each separate accepted POST creates a separate History entry.
+
+### 7.22 Resume a NOT_FIXED ServiceOrder — implemented
+
+The existing Resume command also supports an explicit transition from `NOT_FIXED` to `IN_PROGRESS`, provided the device has not been handed over. The request uses `POST /api/v1/service-orders/{serviceOrderId}/resume`, the authenticated ShopSession, fresh employee credentials and a UUID `Idempotency-Key`.
+
+- `EMPLOYEE`, `MANAGER` and `ADMIN` may resume the repair.
+- The command locks the same-Shop ServiceOrder and accepts only the current status `NOT_FIXED`. `PICKED` remains terminal and cannot be resumed.
+- A successful transition sets lifecycle status to `IN_PROGRESS` and clears the current `technicalOutcome` to `null`, because the new repair attempt has no final technical outcome yet.
+- The previous `NOT_FIXED` outcome remains preserved in its immutable `SERVICE_ORDER_MARKED_NOT_FIXED` event and linked History entry. The resume event also snapshots the previous and resulting technical outcome.
+- This transition does not require part reservations and does not modify payments, deposits, stock, reservations, customer/device details or the original Faults.
+- Persist the status/outcome update, immutable `SERVICE_ORDER_RESUMED` event, exactly one linked append-only `ServiceOrderHistory` entry and completed idempotency response atomically. Same-key replay returns the original response without duplicate effects; competing distinct commands are serialized and stale transitions return `409 Conflict`.
+- Resuming from `AWAITING_PARTS` retains its separate rule: every blocking part requirement must be fully reserved before work can resume.
+
+### 7.21 Mark Not Fixed command — implemented
+
+**Endpoint**
+`POST /api/v1/service-orders/{serviceOrderId}/mark-not-fixed`
+
+This command records the explicit technical outcome that the device could not be fixed. It is accepted only when the ServiceOrder is currently `IN_PROGRESS`. It changes both lifecycle `status` and `technicalOutcome` to `NOT_FIXED`; it does not hand the device over to the customer.
+
+**Headers**
+- `Authorization`: authenticated ShopSession, required.
+- `Idempotency-Key`: required UUID, scoped to the active Shop, Mark Not Fixed operation and target ServiceOrder.
+
+**Request body**
+```json
+{
+  "employeeCode": "EMP001",
+  "employeePassword": "employee-secret"
+}
+```
+
+- Every attempt, including an idempotent replay, requires fresh employee code/password credentials.
+- The backend resolves the employee and validates active status, Company membership and permission. `EMPLOYEE`, `MANAGER` and `ADMIN` are allowed.
+- Do not accept client-supplied actor identity, timestamp, status, technical outcome, ShopId or CompanyId.
+
+**Successful response — HTTP 200 OK**
+
+Return a dedicated response with:
+- `id`: ServiceOrder identifier.
+- `status`: `NOT_FIXED`.
+- `technicalOutcome`: `NOT_FIXED`.
+- `markedNotFixedAtUtc`: server-generated UTC timestamp.
+- `employeeName`: server-resolved employee display-name snapshot.
+
+The status update, technical outcome, immutable `SERVICE_ORDER_MARKED_NOT_FIXED` event, one `STATUS_CHANGE` ServiceOrderHistory entry and completed idempotency response commit atomically. The event records `fromStatus = IN_PROGRESS` and `toStatus = NOT_FIXED`. The History entry references that exact event.
+
+**Idempotency and concurrency**
+- Same key and same operation/resource returns the original HTTP status and response without repeating side effects.
+- A different key cannot repeat the transition after the order is already `NOT_FIXED`; return `409 service_order_status_conflict`.
+- The command locks the same-Shop ServiceOrder row before checking and changing its state. Concurrent distinct commands cannot both commit.
+- Retain the committed idempotency response for 24 hours. Employee credentials are excluded from the request hash and persisted snapshot.
+- A failed or rolled-back attempt leaves no status/outcome change, event, History entry or committed idempotency record and may be retried with the same key.
+
+**Error contract**
+- `400 Bad Request` — missing body or missing/invalid UUID Idempotency-Key.
+- `401 Unauthorized` — invalid/missing employee credentials or invalid ShopSession.
+- `403 Forbidden` — valid employee is not authorized or is not a member of the active Company.
+- `404 Not Found` — ServiceOrder does not exist in the active Shop; do not disclose out-of-scope existence.
+- `409 Conflict` — order is not `IN_PROGRESS`, a distinct command won the concurrency race, or the idempotency key was reused with an incompatible scope.
+- `500 Internal Server Error` — unexpected failure; no partial transition may remain.
+
+This command does not modify Faults, ServiceOrder lines, Customer, Device, financial records, deposits, stock, reservations or pickup timestamp. Pickup remains a separate explicit handover command.
+
 ### 7.1 Pickup HTTP contract — approved
 
 **Request**
@@ -830,7 +931,7 @@ Credential failures and rejected/rolled-back commands create no ServiceOrder eve
 
 ### 7.2 Remaining contract work
 
-The list/search, create, edit, status, notes, part-requirement, resume, payment, refund and transfer DTOs and error contracts remain outside this Pickup contract and must be approved by their owning feature specifications before implementation.
+Edit, the remaining lifecycle transitions (including AWAITING_PARTS, resume, FIXED and cancellation), part-requirement, payment, refund and transfer DTOs/error contracts remain outside this Pickup contract and must be approved by their owning feature specifications before implementation. The list/search, create, Start Work, Diagnosis, manual History note and Mark Not Fixed contracts are specified separately above.
 
 ## 8. UI authorization and command invariants
 
@@ -1001,13 +1102,31 @@ Pickup is the physical customer handover command and is allowed from either tech
 
 ## Product-part requirements during repair — approved (2026-11-23)
 
-### Automatic reservation on requirement registration — approved (2026-11-23)
+### Explicit reservation as a separate action — approved (2026-12-13)
+
+Recording a requirement records demand only. The operator must separately select the requirement and request a reservation quantity; stock receipt, requirement creation and requirement quantity increases never reserve stock automatically. Reservation allocation is atomic, concurrency-safe and limited to current availability. A release is also explicit unless it is an atomic consequence of another explicit operation defined by this SPEC.
+
+### Initial STOCK-03 HTTP commands — approved (2026-12-13)
+
+All commands below require the authenticated ShopSession, a fresh employee code/password challenge, and a UUID `Idempotency-Key` header. Company, Shop and acting Employee identity are resolved by the backend; the client supplies no ownership or actor IDs.
+
+- `POST /api/v1/service-orders/{serviceOrderId}/part-requirements`: records a requirement for an active Product ServiceOrderItem. Request fields: `serviceOrderItemId` (positive decimal string), `requiredQuantity` (positive whole number), optional `blocksWork` (defaults to `true`), `employeeCode` and `employeePassword`. Returns the requirement with zero covered quantity and the full required quantity uncovered. It must not create a reservation.
+- `PUT /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}`: updates `requiredQuantity` and `blocksWork`. Increasing quantity changes demand only and does not reserve stock. Decreasing below the already covered quantity is rejected until the operator explicitly releases the excess reservation.
+- `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/cancellations`: logically cancels the requirement and releases any remaining active reservations atomically. Consumed quantities remain historical and are not reversed.
+- `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/reservations`: explicitly requests a positive whole-unit reservation quantity. Request fields: `requestedQuantity`, `employeeCode` and `employeePassword`. The response reports the actual reserved quantity and remaining uncovered quantity; partial allocation is valid.
+- `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/reservation-releases`: explicitly releases a positive whole-unit quantity from active reservations. Request fields: `quantity`, `employeeCode` and `employeePassword`. It cannot release consumed or already released quantities.
+
+Each command commits its domain event, exactly one linked `ServiceOrderHistory` entry, stock/requirement mutations and idempotency response atomically. Replaying a committed key with the same normalized request returns the original response and creates no duplicate effects. Reusing a key for a different request returns a conflict.
 
 ### Editing Product-part requirement quantities — approved (2026-11-23)
 
 ### Removing a Product-part requirement — approved (2026-11-23)
 
 ### Explicit Product-part consumption during repair — approved (2026-11-23)
+
+The employee-authorized consumption command is exposed as `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/consumptions`. The request contains `reservationLineId` (positive decimal string), positive whole-number `quantity`, `employeeCode` and `employeePassword`, plus a UUID `Idempotency-Key` header. The reservation line must belong to the selected requirement, ServiceOrder and active Shop. Only `IN_PROGRESS` orders accept consumption. The command may consume a partial quantity and returns the consumed quantity and reservation-line identity; it does not change lifecycle status, requirement quantity or financial balances.
+
+The employee-authorized correction command is exposed as `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/consumption-reversals`. The request contains `originalConsumptionMovementId` (positive decimal string), positive whole-number `quantity`, a mandatory non-empty `reason` (maximum 500 characters), `employeeCode` and `employeePassword`, plus a UUID `Idempotency-Key` header. The original movement must be a consumption movement belonging to the selected requirement, ServiceOrder and active Shop. A reversal may be partial and cumulative reversals cannot exceed the original movement quantity. It appends a positive `SERVICE_CONSUMPTION_REVERSAL` movement linked to the exact original movement, increases physical stock, and restores the same quantity to the original reservation line. The original `quantity_consumed` remains unchanged; `quantity_reversed` tracks the cumulative compensating amount. Reversals are idempotent, employee-attributed and recorded in the ServiceOrder event/history. Reversals are rejected after the ServiceOrder is cancelled or picked up, or after the part requirement itself is cancelled.
 
 #### Multiple partial consumption records per reservation — approved (2026-11-23)
 
@@ -1021,6 +1140,7 @@ A confirmed Product-part consumption record must never be edited or deleted. If 
 - The original consumption, every reversal, and all related stock movements remain immutable and auditable. A reversal does not delete or rewrite the original consumption record.
 - Persist the compensating stock movement, restored reservation quantity, immutable employee-attributed ServiceOrder event and append-only `ServiceOrderHistory` entry atomically. Any failure rolls back all effects.
 - Reversal must be concurrency-safe and idempotent so the same consumed quantity cannot be restored more than once. A reversal cannot exceed the unreversed remainder of its original consumption.
+- Persist gross consumed and cumulative reversed quantities separately. Gross consumption remains monotonic; the active reservation quantity is `quantity_reserved - quantity_consumed + quantity_reversed - quantity_released`. A reversal movement is positive and references the exact original negative consumption movement. Database constraints reconcile both counters with the immutable movement ledger.
 
 
 The same active reservation may receive multiple separate consumption records over the course of the repair. Each record represents only the additional quantity consumed in that operation; it does not replace or repeat earlier consumption.
@@ -1053,22 +1173,21 @@ An operator may remove a Product-part requirement while its ServiceOrder is in `
 
 An operator may increase or decrease a Product-part requirement quantity while the ServiceOrder is in `CREATED`, `IN_PROGRESS` or `AWAITING_PARTS`. Requirement quantities remain positive whole numbers greater than zero.
 
-- When the required quantity is increased, the system automatically attempts to reserve the additional quantity from currently available Shop stock, following the automatic reservation and concurrency rules above. Any uncovered remainder stays pending.
-- When the required quantity is decreased, release the excess active reservation quantity for that requirement so the active reservation never exceeds the updated requirement. Physical Product `qty` is not changed by releasing a reservation.
+- Increasing the required quantity changes only the requirement. It never reserves stock automatically; any additional reservation must be requested through the separate, explicit reservation action.
+- Decreasing the required quantity is allowed only when the new quantity is not below the quantity already reserved or consumed. If active reservations exceed the intended new requirement, the operator must first perform a separate, explicit release action; the quantity-edit command must not release stock implicitly.
 - The requested requirement quantity, active reserved quantity and uncovered quantity remain distinct values; changing the requirement does not silently rewrite the original Product identity/name snapshot.
-- Every successful requirement quantity change and resulting reservation release/allocation must be recorded as an immutable, employee-attributed ServiceOrder event and append-only `ServiceOrderHistory` entry in the same transaction. Failed operations must not leave partial requirement or reservation changes.
+- Every successful requirement quantity change must be recorded as an immutable, employee-attributed ServiceOrder event and append-only `ServiceOrderHistory` entry in the same transaction. Failed operations must not leave partial requirement changes.
 - Requirement quantity editing is prohibited when the ServiceOrder is `FIXED`, `NOT_FIXED`, `PICKED` or `CANCELLED`. Existing status, payment and stock-settlement rules remain authoritative; editing a requirement never changes lifecycle status automatically.
 
 
-When a Product-part requirement is recorded or its required quantity is increased, the system automatically attempts to reserve available physical stock for that requirement:
+Recording a Product-part requirement or changing its required quantity never reserves stock. Reservation is always a separate, explicit employee action:
 
-- Available-to-reserve quantity is the Product's physical `qty` minus quantities already covered by active reservations across the Shop. Active reservations must never cause the total reserved quantity to exceed physical stock.
-- If the full outstanding requirement can be covered, reserve it in full.
-- If only part can be covered, reserve the available quantity and leave the remainder uncovered/pending.
-- If no quantity is available, leave the requirement fully uncovered/pending.
-- The requirement's requested quantity remains unchanged; reservation quantities and uncovered quantities are tracked separately.
+- The operator selects the specific requirement and enters the quantity to reserve. The command must not infer a reservation request from requirement creation, quantity increase, stock receipt or any other operation.
+- The reservation command validates current availability after acquiring the canonical ServiceOrder and ShopInventory locks. Available-to-reserve quantity is physical on-hand stock minus quantities already covered by active reservations across the Shop.
+- The command reserves only the quantity currently available, up to the explicitly requested quantity. Partial reservation is valid; any remainder stays uncovered/pending. If no quantity is available, no reservation is created.
 - A reservation does not decrement or otherwise change physical stock `qty`. It only earmarks stock so it cannot be reserved by another operation.
 - Reservation allocation must be atomic and concurrency-safe across competing orders/requirements for the same Product in the Shop. A concurrent attempt must re-evaluate availability against committed active reservations before allocating.
+- Releasing a reservation is also an explicit stock action, except when release is an atomic consequence of another separately explicit operation such as removing a requirement or the approved Pickup disposition. Requirement quantity editing never releases stock implicitly.
 - Reservation creation or partial allocation does not automatically change the ServiceOrder lifecycle status or start/resume repair work. Existing lifecycle transition rules remain authoritative.
 
 

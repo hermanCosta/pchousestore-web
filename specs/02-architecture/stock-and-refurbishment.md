@@ -1,6 +1,6 @@
 # Stock, Reservations, Transfers and Refurbished Equipment
 
-**Status:** DRAFT — owner decisions recorded 2026-11-05, reconfirmed in v12, physical return disposition and product-transfer discrepancy handling approved 2026-11-08, and discrepancy permissions approved 2026-11-21. Cross-Shop service-order transfer is a separate requirement with a separate SPEC pending. See ADR-003, ADR-006 through ADR-008 and ADR-018.
+**Status:** DRAFT — quantity-tracked Shop inventory physical foundation approved 2026-12-12; owner decisions recorded 2026-11-05, reconfirmed in v12, physical return disposition and product-transfer discrepancy handling approved 2026-11-08, and discrepancy permissions approved 2026-11-21. Cross-Shop service-order transfer is a separate requirement with a separate SPEC pending. See ADR-003, ADR-006 through ADR-008 and ADR-018.
 
 ## 1. Quantity policy
 
@@ -64,9 +64,9 @@ The former supplier-procurement workflow is retired. Parts to Buy is only a visi
 2. Creating a requirement does not reserve stock. A stock receipt increases on-hand and available quantity only; it never automatically reserves or allocates received units to an order.
 3. `EMPLOYEE`, `MANAGER` or `ADMIN` may explicitly reserve available stock for a ServiceOrder requirement. Each reservation action requires a fresh employee code/password challenge; the backend resolves the employee, validates active status, Company membership and permission, and derives the Shop from ShopSession.
 4. The operator selects the target ServiceOrder requirement and requested whole-unit quantity. The backend checks current availability and creates the reservation atomically. It must never reserve more than the currently available quantity. If availability is lower than requested, reserve the available quantity as a partial reservation and return the actual reserved and remaining quantities to the UI. If no quantity is available, create no reservation and report the shortage.
-5. Each successful reservation/release records the server-resolved employee and timestamp in the relevant immutable inventory/ServiceOrder event and ServiceOrder `Notes`, atomically with the stock update. A failed or rolled-back action creates no event or Note.
+5. Each successful reservation/release records the server-resolved employee and timestamp in the relevant immutable `ServiceOrderEvent` and append-only `ServiceOrderHistory` entry, atomically with the stock update. A failed or rolled-back action creates no event or History entry.
 6. A blocking requirement that remains short keeps the ServiceOrder in `AWAITING_PARTS`. When every blocking requirement is fully reserved, an explicit employee-authorized resume command is still required to return the order to `IN_PROGRESS`; reservation itself never resumes work.
-7. Releasing a reservation is a separate explicit, employee-authorized action, except when a defined lifecycle operation (such as eligible cancellation) releases reservations atomically as part of that operation. Release restores availability only and does not change on-hand stock.
+7. Releasing a reservation is a separate explicit, employee-authorized action, except when another explicit operation (such as eligible ServiceOrder cancellation or explicit ServicePartRequirement cancellation) releases reservations atomically as part of that operation. Release restores availability only and does not change on-hand stock.
 8. No supplier, purchase-order, purchase allocation, ETA, tracking, supplier receipt or procurement event is recorded in this workflow.
 
 ## 6. Refund/cancellation and selected stock return
@@ -199,3 +199,37 @@ See [Legacy Stock and ServiceOrder Reconciliation](legacy-stock-service-order-re
 - Financial balance is irrelevant to Pickup eligibility and stock disposition. Pickup does not settle, waive or refund any amount.
 - The stock disposition, movements, reservation updates, ServiceOrder state, immutable event and Note share one transaction. A rollback leaves no partial effects.
 - Require fresh employee code/password authorization, explicit confirmation, an idempotency key and concurrency protection. A repeated committed key returns its original result; a concurrent distinct command loses with a conflict. No direct undo/cancel is offered; corrections require a separate auditable stock operation.
+
+
+## 12. Approved quantity-stock physical foundation (2026-12-12)
+
+The quantity-tracked foundation is implemented and CI-validated. It uses the existing `catalog_item` table as the Product identity. Product attributes remain on `catalog_item`; no separate `product` table is introduced. Migration `20261213010000_AddQuantityTrackedShopInventory` adds the persisted insert-trigger-maintained eligibility discriminator, ShopInventory and InventoryMovement. The physical candidate keys, discriminator columns, tenant-safe composite foreign keys, movement ledger, append-only enforcement, deferred balance-reconciliation trigger and PostgreSQL validation scenarios are specified in [Relational Database Model](database-model.md), section DATA-05 — Quantity-tracked Shop inventory physical foundation.
+
+This approval is limited to `ShopInventory` for `PRODUCT/QUANTITY` and its `InventoryMovement` ledger. It does not approve reservation persistence, serialized refurbished-unit movements, Sale/ServiceOrder source references, transfers, returns, procurement or UI. Those remain separate implementation tasks. A new ShopInventory starts at zero; every initial or subsequent on-hand quantity must be represented by a same-transaction movement. No legacy quantity import is authorized.
+## 13. STOCK-02 — explicit reservation persistence
+
+<escape>STOCK-02</escape> is implemented and CI-validated by migration `20261213020000_AddServiceOrderInventoryReservations`. It persists the quantity-tracked ServiceOrder reservation slice. It does not implement Sale reservations because SALES-01 has not yet introduced Sale/SaleItem persistence; a later migration adds that explicit source relationship. Do not add placeholder Sale tables or polymorphic source identifiers. Serialized refurbished units remain outside aggregate ShopInventory reservations.
+
+- Each reserve request creates a new reservation; released reservations are never reopened. Reservation expiry is not automatic.
+- A reservation line records requested quantity and actual reserved quantity. The backend reserves only positive current availability, up to the request. Partial reservation is valid; zero availability creates no reservation.
+- Active line quantity is reserved minus consumed minus released. The materialized ShopInventory reserved counter must equal the sum of active line quantities at commit.
+- Reservation inserts lock the ServiceOrder, then ServiceOrderItem, then ShopInventory rows. PostgreSQL triggers validate source-line quantity and current Shop, prevent overcommit and over-reservation, and maintain the reserved counter; deferred constraint triggers reconcile counters, header status and consumption movements.
+- Release closes the remaining active quantity and restores availability only. It does not change on-hand or create an InventoryMovement.
+- Consume may be partial. It reduces reserved and on-hand by the same quantity and appends a negative SERVICE_CONSUMPTION movement referencing the reservation line in the same transaction.
+- Reservation lines preserve immutable source/target/requested/reserved identity. The database rejects removed or non-Product source lines, prevents committed reservations from exceeding the ServiceOrderItem quantity, and locks the ServiceOrderItem against edits after its first reservation. Consumed and released quantities are monotonic and cannot exceed the reserved amount. Header status is reconciled from line quantities at commit. PostgreSQL 16 integration coverage includes partial allocation, release, consumption, source-line lock/overcommit rejection and concurrent reserve attempts.
+- STOCK-02 established reservation persistence without exposing a command/API. STOCK-03 adds ServicePartRequirement and implements create/update/cancel plus explicit reserve/release commands with fresh employee credential validation, idempotency and atomic ServiceOrderEvent/ServiceOrderHistory integration. Explicit consumption and lifecycle/settlement/Pickup disposition are handled by STOCK-04.
+- Reservation line source is a PRODUCT ServiceOrderItem and the target is the matching quantity-tracked ShopInventory row in the same Company and reservation Shop. The reservation Shop is validated against the ServiceOrder's current Shop at creation and remains immutable historical attribution if the order later transfers. STOCK-03 adds ServicePartRequirement and connects requirement coverage; no supplier/procurement workflow is introduced.
+
+### STOCK-03 — manual Parts to Buy entries and Product reference URLs
+
+The Shop-scoped `GET /api/v1/parts-to-buy` response exposes two separate collections: calculated `ServiceOrderDemand` and persisted `ManualEntries`. Manual entries never contribute to calculated demand totals and are never merged or deduplicated, even when multiple entries reference the same Product or free-text description. Both collections are sorted newest first and share one case-insensitive partial search across Product names and manual descriptions.
+
+Manual entries are persisted in `manual_part_to_buy` and are independent of stock availability and ServiceOrder reservations. Each entry is either Product-backed (`product_catalog_item_id`, no description and no entry-owned URLs) or free-text (description plus optional `manual_part_to_buy_reference` child rows). Quantity is a positive whole number and defaults to one. Product-backed entries obtain their multiple informational reference URLs from the Product catalogue's `product_external_reference` child rows; free-text entries own their `manual_part_to_buy_reference` child rows. URL values and descriptions are trimmed, blank URL values are ignored, and URL reachability is not validated.
+
+- `POST /api/v1/parts-to-buy/manual-entries`, `PUT /api/v1/parts-to-buy/manual-entries/{id}` and `POST /api/v1/parts-to-buy/manual-entries/{id}/removals` are Shop-authorized. Create, edit and delete each require a fresh employee credential challenge; Company, Shop and Employee are server-resolved.
+- Editing may switch between Product-backed and free-text modes. A no-op edit does not create an audit event. Effective create/edit operations write a `CatalogueAuditEvent` with timestamp and employee attribution.
+- Delete permanently removes the entry and its `manual_part_to_buy_reference` child rows. Delete is protected by the fresh employee challenge but deliberately creates no removal history or audit record. No restore operation exists.
+- Manual entries do not mutate ServiceOrder, ServiceOrderEvent or ServiceOrderHistory. They are informational reminders only; no supplier, purchase-order, delivery or procurement workflow is introduced.
+
+The physical key, trigger, index and PostgreSQL validation design is in Relational Database Model, section STOCK-02 — explicit ServiceOrder reservation persistence.
+

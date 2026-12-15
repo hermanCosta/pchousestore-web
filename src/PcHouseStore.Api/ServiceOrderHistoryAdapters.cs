@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
@@ -40,17 +41,13 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         EmployeeProtectedOperation operation,
         CancellationToken cancellationToken = default)
     {
-        if (operation is not (EmployeeProtectedOperation.ServiceOrderHistoryNote or EmployeeProtectedOperation.ServiceOrderCreate))
+        if (operation is not (EmployeeProtectedOperation.ServiceOrderHistoryNote or EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork or EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or EmployeeProtectedOperation.ServiceOrderPartStock or EmployeeProtectedOperation.PartsToBuyManualEntry))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
         if (context?.User.Identity?.IsAuthenticated != true ||
             companyId <= 0 || shopSessionContext.CompanyId != companyId || shopSessionContext.ShopId <= 0)
-        {
-            if (operation == EmployeeProtectedOperation.ServiceOrderHistoryNote)
-                throw new UnauthorizedAccessException("A valid authenticated ShopSession is required.");
             throw new EmployeeCredentialChallengeException("shop_session_required", "A valid authenticated ShopSession is required.", 401);
-        }
 
         if (challenge is null || string.IsNullOrWhiteSpace(challenge.EmployeeCode) || string.IsNullOrWhiteSpace(challenge.Password))
             ThrowInvalidEmployeeCredentials(operation);
@@ -68,8 +65,6 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         if (authentication.Error is not null || authentication.Employee is not { } employee)
         {
             var statusCode = (authentication.Error as IStatusCodeHttpResult)?.StatusCode ?? 401;
-            if (operation == EmployeeProtectedOperation.ServiceOrderHistoryNote)
-                throw new UnauthorizedAccessException("Employee credentials are invalid or the employee is not permitted.");
             throw new EmployeeCredentialChallengeException(
                 statusCode == 403 ? "action_not_permitted" : "invalid_employee_credentials",
                 statusCode == 403 ? "The employee is not permitted to perform this action." : "Employee credentials are invalid.", statusCode);
@@ -85,14 +80,15 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         {
             EmployeeProtectedOperation.ServiceOrderHistoryNote => ServiceOrderHistoryNotePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderCreate => ServiceOrderCreatePermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderStartWork => ServiceOrderStartWorkPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderDiagnosis => ServiceOrderDiagnosisPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderMarkNotFixed => ServiceOrderMarkNotFixedPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderPartStock => ServiceOrderPartStockPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.PartsToBuyManualEntry => PartsToBuyManualEntryPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)
-        {
-            if (operation == EmployeeProtectedOperation.ServiceOrderHistoryNote)
-                throw new UnauthorizedAccessException("The employee is not permitted to perform this action.");
             throw new EmployeeCredentialChallengeException("action_not_permitted", "The employee is not permitted to perform this action.", 403);
-        }
 
         var name = employee.PersonId is long personId
             ? await dbContext.People.AsNoTracking()
@@ -101,21 +97,13 @@ public sealed class EmployeeManagementHistoryNoteValidator(
                 .SingleOrDefaultAsync(cancellationToken)
             : null;
         if (string.IsNullOrWhiteSpace(name))
-        {
-            if (operation == EmployeeProtectedOperation.ServiceOrderHistoryNote)
-                throw new UnauthorizedAccessException("The employee cannot be identified for History attribution.");
             throw new EmployeeCredentialChallengeException("action_not_permitted", "The employee cannot be identified for attribution.", 403);
-        }
 
         return new ValidatedEmployee(employee.Id, name, profile!);
     }
 
-    private static void ThrowInvalidEmployeeCredentials(EmployeeProtectedOperation operation)
-    {
-        if (operation == EmployeeProtectedOperation.ServiceOrderHistoryNote)
-            throw new UnauthorizedAccessException("Employee credentials are invalid.");
+    private static void ThrowInvalidEmployeeCredentials(EmployeeProtectedOperation operation) =>
         throw new EmployeeCredentialChallengeException("invalid_employee_credentials", "Employee credentials are invalid.", 401);
-    }
 }
 
 public static class ServiceOrderHistoryAdapterRegistration

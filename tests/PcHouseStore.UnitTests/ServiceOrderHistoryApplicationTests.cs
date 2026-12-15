@@ -1,4 +1,5 @@
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.History;
 
 namespace PcHouseStore.UnitTests;
@@ -168,8 +169,9 @@ public sealed class ServiceOrderHistoryApplicationTests
             new ServiceOrderHistoryNoteValidator(),
             new FixedTimeProvider(DateTimeOffset.UtcNow));
 
-        await Assert.ThrowsAsync<ServiceOrderHistoryValidationException>(() => handler.HandleAsync(
+        var exception = await Assert.ThrowsAsync<ServiceOrderHistoryNoteException>(() => handler.HandleAsync(
             new AddServiceOrderHistoryNoteCommand(77, "note", new EmployeeCredentialChallenge("operator", "secret"))));
+        Assert.Equal(404, exception.StatusCode);
         Assert.Null(repository.Staged);
     }
 
@@ -186,6 +188,25 @@ public sealed class ServiceOrderHistoryApplicationTests
 
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() => handler.HandleAsync(
             new AddServiceOrderHistoryNoteCommand(77, "note", new EmployeeCredentialChallenge("operator", "wrong"))));
+        Assert.Null(repository.Staged);
+    }
+
+    [Fact]
+    public async Task AppendHandlerPreservesEmployeeChallengeStatusCode()
+    {
+        var repository = new FakeHistoryRepository { OrderIsInActiveShop = true };
+        var handler = new ServiceOrderHistoryNoteCommandHandler(
+            repository,
+            new FakeShopSession(42, 3),
+            new ForbiddenEmployeeValidator(),
+            new ServiceOrderHistoryNoteValidator(),
+            new FixedTimeProvider(DateTimeOffset.UtcNow));
+
+        var exception = await Assert.ThrowsAsync<ServiceOrderHistoryNoteException>(() => handler.HandleAsync(
+            new AddServiceOrderHistoryNoteCommand(77, "note", new EmployeeCredentialChallenge("operator", "secret"))));
+
+        Assert.Equal(403, exception.StatusCode);
+        Assert.Equal("action_not_permitted", exception.Code);
         Assert.Null(repository.Staged);
     }
 
@@ -236,6 +257,12 @@ public sealed class ServiceOrderHistoryApplicationTests
     {
         public Task<ValidatedEmployee> ValidateAsync(EmployeeCredentialChallenge challenge, long companyId, EmployeeProtectedOperation operation, CancellationToken cancellationToken = default) =>
             throw new UnauthorizedAccessException("Invalid employee credentials.");
+    }
+
+    private sealed class ForbiddenEmployeeValidator : IEmployeeCredentialChallengeValidator
+    {
+        public Task<ValidatedEmployee> ValidateAsync(EmployeeCredentialChallenge challenge, long companyId, EmployeeProtectedOperation operation, CancellationToken cancellationToken = default) =>
+            throw new EmployeeCredentialChallengeException("action_not_permitted", "The employee is not permitted.", 403);
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset value) : TimeProvider
