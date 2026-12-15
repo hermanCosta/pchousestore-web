@@ -188,7 +188,9 @@ export default function CreateServiceOrder({ onCreated }: Props) {
   }
 
   function addLine() {
-    const item = catalogue.find((candidate) => candidate.id === catalogueItemId);
+    const item = catalogue.find(
+      (candidate) => candidate.id === catalogueItemId,
+    );
     const parsedQuantity = Number(quantity);
     if (!item || !Number.isSafeInteger(parsedQuantity) || parsedQuantity < 1) {
       setError(
@@ -211,7 +213,9 @@ export default function CreateServiceOrder({ onCreated }: Props) {
 
   function removeLine(index: number) {
     changed();
-    setLines((current) => current.filter((_, lineIndex) => lineIndex !== index));
+    setLines((current) =>
+      current.filter((_, lineIndex) => lineIndex !== index),
+    );
   }
 
   async function saveCustomer(event: FormEvent<HTMLFormElement>) {
