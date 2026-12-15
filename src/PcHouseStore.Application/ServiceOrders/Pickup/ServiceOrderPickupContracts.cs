@@ -80,7 +80,7 @@ public sealed class ServiceOrderPickupCommandHandler(
             actor = await employeeValidator.ValidateAsync(
                 command.EmployeeCredentials,
                 shopSession.CompanyId,
-                EmployeeProtectedOperation.ServiceOrderPartStock,
+                EmployeeProtectedOperation.ServiceOrderPickup,
                 cancellationToken);
         }
         catch (EmployeeCredentialChallengeException exception)
