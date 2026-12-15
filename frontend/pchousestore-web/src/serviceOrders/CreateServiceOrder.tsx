@@ -85,7 +85,11 @@ export default function CreateServiceOrder({ onCreated }: Props) {
       })
       .catch((cause: unknown) => {
         if (cause instanceof Error && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : "Booking data could not be loaded.");
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Booking data could not be loaded.",
+        );
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -187,7 +191,9 @@ export default function CreateServiceOrder({ onCreated }: Props) {
     const item = catalogue.find((candidate) => candidate.id === catalogueItemId);
     const parsedQuantity = Number(quantity);
     if (!item || !Number.isSafeInteger(parsedQuantity) || parsedQuantity < 1) {
-      setError("Choose a catalogue item and enter a positive whole-unit quantity.");
+      setError(
+        "Choose a catalogue item and enter a positive whole-unit quantity.",
+      );
       return;
     }
     if (item.kind === "SERVICE" && parsedQuantity !== 1) {
@@ -234,7 +240,11 @@ export default function CreateServiceOrder({ onCreated }: Props) {
       setCustomerFormOpen(false);
       changed();
     } catch (cause) {
-      setCustomerError(cause instanceof Error ? cause.message : "Customer could not be created.");
+      setCustomerError(
+        cause instanceof Error
+          ? cause.message
+          : "Customer could not be created.",
+      );
     } finally {
       setSavingCustomer(false);
     }
@@ -264,7 +274,9 @@ export default function CreateServiceOrder({ onCreated }: Props) {
     }
     if (requiresBadSector && (badSector.trim() === "" ||
       !Number.isSafeInteger(Number(badSector)) || Number(badSector) < 0)) {
-      setError("Enter a whole-number HDD bad-sector count for the selected Service.");
+      setError(
+        "Enter a whole-number HDD bad-sector count for the selected Service.",
+      );
       return false;
     }
     if (badSector.trim() !== "" &&
@@ -279,7 +291,9 @@ export default function CreateServiceOrder({ onCreated }: Props) {
     return true;
   }
 
-  async function submitBooking(credentials: ManagerCredentials): Promise<boolean> {
+  async function submitBooking(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
     if (saving) return false;
     const key = idempotencyKey ?? crypto.randomUUID();
     setIdempotencyKey(key);
@@ -331,11 +345,21 @@ export default function CreateServiceOrder({ onCreated }: Props) {
           <h2>Create Service Order</h2>
           <p>Register the customer, device, reported faults and work items.</p>
         </div>
-        <span className="service-order-create-total">Estimated total: {money.format(total)}</span>
+        <span className="service-order-create-total">
+          Estimated total: {money.format(total)}
+        </span>
       </div>
 
-      {error && <p className="service-order-list-error" role="alert">{error}</p>}
-      {loading && <p className="form-help" role="status">Loading customers and catalogues…</p>}
+      {error && (
+        <p className="service-order-list-error" role="alert">
+          {error}
+        </p>
+      )}
+      {loading && (
+        <p className="form-help" role="status">
+          Loading customers and catalogues…
+        </p>
+      )}
 
       <div className="service-order-create-grid">
         <fieldset className="service-order-create-fieldset">
@@ -392,7 +416,10 @@ export default function CreateServiceOrder({ onCreated }: Props) {
                 First name
                 <input required maxLength={200} value={customerForm.firstName}
                   onChange={(event) =>
-                    setCustomerForm({ ...customerForm, firstName: event.target.value })
+                    setCustomerForm({
+                      ...customerForm,
+                      firstName: event.target.value,
+                    })
                   }
                 />
               </label>
@@ -400,7 +427,10 @@ export default function CreateServiceOrder({ onCreated }: Props) {
                 Last name
                 <input required maxLength={200} value={customerForm.lastName}
                   onChange={(event) =>
-                    setCustomerForm({ ...customerForm, lastName: event.target.value })
+                    setCustomerForm({
+                      ...customerForm,
+                      lastName: event.target.value,
+                    })
                   }
                 />
               </label>
@@ -408,14 +438,20 @@ export default function CreateServiceOrder({ onCreated }: Props) {
                 Phone
                 <input required maxLength={80} value={customerForm.phone}
                   onChange={(event) =>
-                    setCustomerForm({ ...customerForm, phone: event.target.value })
+                    setCustomerForm({
+                      ...customerForm,
+                      phone: event.target.value,
+                    })
                   }
                 />
               </label>
               <label className="service-order-checkbox">
                 <input type="checkbox" checked={customerForm.isInternational}
                   onChange={(event) =>
-                    setCustomerForm({ ...customerForm, isInternational: event.target.checked })
+                    setCustomerForm({
+                      ...customerForm,
+                      isInternational: event.target.checked,
+                    })
                   }
                 />
                 International number
@@ -424,7 +460,10 @@ export default function CreateServiceOrder({ onCreated }: Props) {
                 Email (optional)
                 <input type="email" maxLength={320} value={customerForm.email}
                   onChange={(event) =>
-                    setCustomerForm({ ...customerForm, email: event.target.value })
+                    setCustomerForm({
+                      ...customerForm,
+                      email: event.target.value,
+                    })
                   }
                 />
               </label>
@@ -438,7 +477,11 @@ export default function CreateServiceOrder({ onCreated }: Props) {
         <fieldset className="service-order-create-fieldset">
           <legend>2. Device</legend>
           <div className="service-order-choice">
-            <label><input type="radio" name="deviceMode" checked={deviceMode === "new"}
+            <label>
+              <input
+                type="radio"
+                name="deviceMode"
+                checked={deviceMode === "new"}
               onChange={() => {
                 changed();
                 setDeviceMode("new");
@@ -447,7 +490,11 @@ export default function CreateServiceOrder({ onCreated }: Props) {
             />
             Register new device
           </label>
-            <label><input type="radio" name="deviceMode" checked={deviceMode === "existing"}
+            <label>
+              <input
+                type="radio"
+                name="deviceMode"
+                checked={deviceMode === "existing"}
               onChange={() => {
                 changed();
                 setDeviceMode("existing");
@@ -478,7 +525,10 @@ export default function CreateServiceOrder({ onCreated }: Props) {
                 <input required maxLength={200} value={newDevice.serialNumber}
                   onChange={(event) => {
                     changed();
-                    setNewDevice({ ...newDevice, serialNumber: event.target.value });
+                    setNewDevice({
+                      ...newDevice,
+                      serialNumber: event.target.value,
+                    });
                   }}
                 />
               </label>
@@ -530,7 +580,10 @@ export default function CreateServiceOrder({ onCreated }: Props) {
             {faults.map((fault) => (
               <label key={fault.id} className="service-order-checkbox">
                 <input type="checkbox" checked={faultIds.includes(fault.id)}
-                  onChange={(event) => toggleFault(fault.id, event.target.checked)} />
+                  onChange={(event) =>
+                    toggleFault(fault.id, event.target.checked)
+                  }
+                />
                 <span>{fault.description} <small>{fault.code}</small></span>
               </label>
             ))}
@@ -553,7 +606,9 @@ export default function CreateServiceOrder({ onCreated }: Props) {
             <select
               value={catalogueItemId}
               onChange={(event) => {
-                const selected = catalogue.find((item) => item.id === event.target.value);
+                const selected = catalogue.find(
+                  (item) => item.id === event.target.value,
+                );
                 setCatalogueItemId(event.target.value);
                 if (selected?.kind === "SERVICE") setQuantity("1");
               }}
@@ -569,23 +624,41 @@ export default function CreateServiceOrder({ onCreated }: Props) {
           <div className="service-order-add-line">
             <label className="auth-field">Quantity
               <input type="number" min="1" step="1" value={quantity}
-                disabled={catalogue.find((item) => item.id === catalogueItemId)?.kind === "SERVICE"}
+                disabled={
+                  catalogue.find((item) => item.id === catalogueItemId)
+                    ?.kind === "SERVICE"
+                }
                 onChange={(event) => setQuantity(event.target.value)} />
             </label>
-            <button type="button" className="secondary" onClick={addLine}>Add item</button>
+            <button
+              type="button"
+              className="secondary"
+              onClick={addLine}
+            >
+              Add item
+            </button>
           </div>
           <div className="service-order-lines">
             {selectedCatalogueItems.map(({ line, item }, index) => (
-              <div className="service-order-line" key={`${line.catalogueItemId}-${index}`}>
+              <div
+                className="service-order-line"
+                key={`${line.catalogueItemId}-${index}`}
+              >
                 <span>
-                  {item ? `${item.kind} · ${item.name}` : "Catalogue item"} × {line.quantity}
+                  {item ? `${item.kind} · ${item.name}` : "Catalogue item"} ×
+                  {line.quantity}
                 </span>
-                <strong>{money.format((item?.listPrice ?? 0) * line.quantity)}</strong>
+                <strong>
+                  {money.format((item.listPrice ?? 0) * line.quantity)}
+                </strong>
                 <button
                   type="button"
                   className="secondary"
                   aria-label={`Remove ${item?.name ?? "item"}`}
-                  onClick={() => removeLine(index)}>Remove</button>
+                  onClick={() => removeLine(index)}
+                >
+                  Remove
+                </button>
               </div>
             ))}
             {lines.length === 0 && (
@@ -601,17 +674,29 @@ export default function CreateServiceOrder({ onCreated }: Props) {
           {requiresBadSector ? "(required for selected Service)" : "(optional)"}
           <input type="number" min="0" step="1" value={badSector}
             required={requiresBadSector}
-            onChange={(event) => { changed(); setBadSector(event.target.value); }} />
+            onChange={(event) => {
+              changed();
+              setBadSector(event.target.value);
+            }}
+          />
         </label>
         <label className="auth-field">
           Initial note (optional)
           <textarea rows={3} maxLength={5000} value={initialNote}
-            onChange={(event) => { changed(); setInitialNote(event.target.value); }} />
+            onChange={(event) => {
+              changed();
+              setInitialNote(event.target.value);
+            }}
+          />
         </label>
       </div>
 
       <div className="service-order-create-actions">
-        <button type="button" onClick={validateBooking} disabled={loading || saving}>
+        <button
+          type="button"
+          onClick={validateBooking}
+          disabled={loading || saving}
+        >
           Verify employee and create Service Order
         </button>
       </div>
