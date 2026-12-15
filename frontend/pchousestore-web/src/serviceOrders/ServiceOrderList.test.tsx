@@ -229,7 +229,6 @@ describe("ServiceOrderList", () => {
     });
   });
 
-
   it("opens the booking form and refreshes the list after creation", async () => {
     getPageMock
       .mockResolvedValueOnce(page([], 0, 0))

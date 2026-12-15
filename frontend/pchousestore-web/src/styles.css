@@ -1539,7 +1539,6 @@ button:disabled {
   color: var(--pc-navy-900);
 }
 
-
 .service-order-create-toggle {
   display: flex;
   justify-content: flex-end;
