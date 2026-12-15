@@ -54,6 +54,8 @@ public sealed class PaymentTransactionRecordConfiguration : IEntityTypeConfigura
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(x => x.SettledAt).HasColumnName("settled_at").HasColumnType("timestamp with time zone");
 
+        builder.HasIndex(x => new { x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_payment_transaction_shop_company");
         builder.HasIndex(x => new { x.CompanyId, x.ShopId, x.CreatedAt, x.Id })
             .IsDescending(false, false, true, true)
             .HasDatabaseName("ix_payment_transaction_shop_created");
