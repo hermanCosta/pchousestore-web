@@ -70,6 +70,7 @@ The shared financial ledger owns payment and balance facts. The Stock module own
 Exact routes and DTOs are to be implemented alongside the owning command slices. Required command semantics:
 - Create Sale: `POST /api/v1/sales`. ShopSession, Company-scoped customer/catalogue validation, fresh employee challenge, `Idempotency-Key`, atomic Sale/SaleItem/event persistence. All three profiles are permitted. Implemented; no stock reservation or movement is created by this command.
 - Read/list Sale: `GET /api/v1/sales`. Shop-scoped; never accept CompanyId/ShopId as authority from the client. Supports search, status, created-date range and bounded page/pageSize. All three profiles are permitted. The financial balance projection remains FIN-01-owned and is not duplicated in this response.
+- Initial UI: the authenticated Sales workspace exposes Shop-scoped listing and Sale creation, with customer/catalogue lookup and a fresh employee credential challenge. It intentionally does not offer payment, reservation, delivery or cancellation controls until their owning workflows are implemented.
 - Reserve/release: STOCK-owned commands referencing SaleItem; all three profiles are permitted and each command requires a fresh employee challenge.
 - Record payment/settlement: FIN-01-owned command; no Sale-specific payment table.
 - Deliver: fresh employee challenge, idempotency key, zero-balance guard, concurrency-safe atomic event and delivery timestamp. All three profiles are permitted.
