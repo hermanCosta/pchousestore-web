@@ -1538,3 +1538,159 @@ button:disabled {
   background: var(--app-card);
   color: var(--pc-navy-900);
 }
+
+
+.service-order-create-toggle {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 1rem;
+}
+.service-order-create {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  margin: 0 0 1.5rem;
+  padding: 1.25rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.75rem;
+  background: var(--app-card);
+}
+.service-order-create-heading,
+.service-order-create-actions,
+.service-order-create-total,
+.service-order-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.service-order-create-heading h2 {
+  margin: 0;
+  color: var(--pc-navy-900);
+  font-size: 1.15rem;
+}
+.service-order-create-heading p {
+  margin: 0.35rem 0 0;
+  color: var(--app-text-muted);
+  font-size: 0.9rem;
+}
+.service-order-create-total {
+  white-space: nowrap;
+  color: var(--pc-navy-900);
+  font-weight: 700;
+}
+.service-order-create-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.service-order-create-fieldset {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.65rem;
+}
+.service-order-create-fieldset legend {
+  padding: 0 0.35rem;
+  color: var(--pc-navy-900);
+  font-weight: 700;
+}
+.service-order-create-fieldset .auth-field,
+.service-order-inline-form .auth-field {
+  min-width: 0;
+}
+.service-order-inline-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.service-order-inline-form .service-order-list-error,
+.service-order-inline-form > button,
+.service-order-inline-form > .form-help {
+  grid-column: 1 / -1;
+}
+.service-order-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.service-order-choice label,
+.service-order-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--app-text);
+  font-size: 0.9rem;
+}
+.service-order-choice input,
+.service-order-checkbox input {
+  width: auto;
+  min-width: 1rem;
+  min-height: 1rem;
+}
+.service-order-option-list,
+.service-order-lines {
+  display: flex;
+  max-height: 13rem;
+  flex-direction: column;
+  gap: 0.55rem;
+  overflow: auto;
+  padding: 0.25rem;
+}
+.service-order-option-list small {
+  display: block;
+  color: var(--app-text-muted);
+  font-size: 0.75rem;
+}
+.service-order-add-line {
+  display: grid;
+  grid-template-columns: minmax(5rem, 8rem) auto;
+  align-items: end;
+  gap: 0.75rem;
+}
+.service-order-line {
+  justify-content: flex-start;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--app-border);
+  font-size: 0.86rem;
+}
+.service-order-line > span {
+  flex: 1;
+}
+.service-order-line button {
+  min-height: 2rem;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.78rem;
+}
+.service-order-create-extras {
+  display: grid;
+  grid-template-columns: minmax(10rem, 0.6fr) minmax(0, 1.4fr);
+  gap: 1rem;
+}
+.service-order-create-extras .auth-field textarea {
+  width: 100%;
+  resize: vertical;
+}
+@media (max-width: 760px) {
+  .service-order-create-grid,
+  .service-order-create-extras,
+  .service-order-inline-form {
+    grid-template-columns: 1fr;
+  }
+  .service-order-create-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .service-order-create-total {
+    white-space: normal;
+  }
+  .service-order-create-actions button {
+    width: 100%;
+  }
+}
