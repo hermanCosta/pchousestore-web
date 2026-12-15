@@ -37,6 +37,7 @@ const currency = new Intl.NumberFormat("en-IE", {
 export default function Sales() {
   const [sales, setSales] = useState<SaleListItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
   const [page, setPage] = useState(1);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [search, setSearch] = useState("");
@@ -73,6 +74,7 @@ export default function Sales() {
       });
       setSales(result.items);
       setTotalCount(result.totalCount);
+      setTotalPages(result.totalPages);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Sales could not be loaded.");
     } finally {
@@ -289,7 +291,7 @@ export default function Sales() {
           <button
             type="button"
             className="secondary"
-            disabled={sales.length < 20 || loading}
+            disabled={page >= totalPages || loading}
             onClick={() => setPage((value) => value + 1)}
           >
             Next
