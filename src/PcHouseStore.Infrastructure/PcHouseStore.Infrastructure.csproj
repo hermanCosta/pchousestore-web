@@ -28,6 +28,8 @@
     <Compile Include="Persistence/Configurations/ProductExternalReferenceConfiguration.cs" />
     <Compile Include="Persistence/Configurations/ManualPartsToBuyReferenceConfiguration.cs" />
     <Compile Include="Persistence/Migrations/20261213030000_AddServicePartRequirements.cs" />
+    <Compile Include="Persistence/Migrations/20261214010000_AddServicePartConsumptionReversals.cs" />
+    <Compile Include="Persistence/Migrations/20261214010000_AddServicePartConsumptionReversals.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261213030000_AddServicePartRequirements.Designer.cs" />
