@@ -60,16 +60,24 @@ export class SalesApiError extends Error {
   }
 }
 
-export async function listSales(options: {
-  search?: string;
-  status?: string;
-  page?: number;
-  pageSize?: number;
-} = {}): Promise<SaleListPage> {
+export async function listSales(
+  options: {
+    search?: string;
+    status?: string;
+    page?: number;
+    pageSize?: number;
+  } = {},
+): Promise<SaleListPage> {
   const token = await requireToken();
   const query = new URLSearchParams();
-  if (options.search?.trim()) query.set("search", options.search.trim());
-  if (options.status) query.set("status", options.status);
+
+  if (options.search?.trim()) {
+    query.set("search", options.search.trim());
+  }
+  if (options.status) {
+    query.set("status", options.status);
+  }
+
   query.set("page", String(options.page ?? 1));
   query.set("pageSize", String(options.pageSize ?? 20));
   query.set("sortDirection", "desc");
@@ -77,25 +85,44 @@ export async function listSales(options: {
   const response = await fetch(
     `${apiBaseUrl}/api/v1/sales?${query.toString()}`,
     {
-      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
     },
   );
-  if (!response.ok) throw await apiError(response);
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
   return (await response.json()) as SaleListPage;
 }
 
 export async function searchSaleCustomers(search: string) {
   const token = await requireToken();
-  const response = await fetch(`${apiBaseUrl}/api/v1/customers/queries`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/customers/queries`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        search,
+        includeInactive: false,
+        page: 1,
+        pageSize: 20,
+      }),
     },
-    body: JSON.stringify({ search, includeInactive: false, page: 1, pageSize: 20 }),
-  });
-  if (!response.ok) throw await apiError(response);
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
   return (await response.json()) as {
     items: {
       id: string;
@@ -110,16 +137,28 @@ export async function searchSaleCustomers(search: string) {
 
 export async function searchSaleCatalogue(search: string) {
   const token = await requireToken();
-  const response = await fetch(`${apiBaseUrl}/api/v1/catalog-items/queries`, {
-    method: "POST",
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/catalog-items/queries`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        search,
+        includeInactive: false,
+        page: 1,
+        pageSize: 50,
+      }),
     },
-    body: JSON.stringify({ search, includeInactive: false, page: 1, pageSize: 50 }),
-  });
-  if (!response.ok) throw await apiError(response);
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
   return (await response.json()) as {
     items: {
       id: string;
@@ -154,23 +193,34 @@ export async function createSale(
       employeePassword: credentials.password,
     }),
   });
-  if (!response.ok) throw await apiError(response);
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
   return (await response.json()) as SaleCreated;
 }
 
 async function requireToken(): Promise<string> {
   const token = await getShopAccessToken();
-  if (!token) throw new Error("Your Shop session has expired. Sign in again.");
+  if (!token) {
+    throw new Error("Your Shop session has expired. Sign in again.");
+  }
   return token;
 }
 
 async function apiError(response: Response): Promise<SalesApiError> {
   let payload: { code?: unknown; message?: unknown } | null = null;
+
   try {
-    payload = (await response.json()) as { code?: unknown; message?: unknown };
+    payload = (await response.json()) as {
+      code?: unknown;
+      message?: unknown;
+    };
   } catch {
     // Infrastructure errors may not include a JSON response.
   }
+
   return new SalesApiError(
     typeof payload?.message === "string"
       ? payload.message
