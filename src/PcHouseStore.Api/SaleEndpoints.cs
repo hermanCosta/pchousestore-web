@@ -9,9 +9,8 @@ public static class SaleEndpoints
 {
     public static IEndpointRouteBuilder MapSaleEndpoints(this IEndpointRouteBuilder routes)
     {
-        routes.MapGroup("/api/v1/sales")
-            .RequireAuthorization("ShopApi")
-            .MapPost("", CreateAsync);
+        var sales = routes.MapGroup("/api/v1/sales").RequireAuthorization("ShopApi");
+        sales.MapPost("", CreateAsync);
         return routes;
     }
 
