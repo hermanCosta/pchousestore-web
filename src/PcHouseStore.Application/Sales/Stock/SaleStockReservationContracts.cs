@@ -94,9 +94,17 @@ public sealed class SaleStockReservationCommandHandler(
         Func<ValidatedEmployee, Task<SaleStockReservationResult>> action,
         CancellationToken cancellationToken)
     {
-        if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
+        try
+        {
+            if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
+                throw new SaleStockReservationException("shop_session_required",
+                    "An active ShopSession is required.", 401);
+        }
+        catch (UnauthorizedAccessException)
+        {
             throw new SaleStockReservationException("shop_session_required",
                 "An active ShopSession is required.", 401);
+        }
 
         ValidatedEmployee actor;
         try
