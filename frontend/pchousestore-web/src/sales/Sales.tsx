@@ -339,21 +339,19 @@ export default function Sales() {
 
                   return (
                     <tr key={sale.id}>
-                    <td>#{sale.id}</td>
-                    <td>
-                      <strong>{sale.customerName}</strong>
-                      <span>{sale.customerPhone}</span>
-                    </td>
-                    <td>
-                      {new Date(sale.createdAtUtc).toLocaleString("en-IE")}
-                    </td>
-                    <td>{sale.lineCount}</td>
-                    <td>
-                      <span className={statusClassName}>
-                        {sale.status}
-                      </span>
-                    </td>
-                    <td>{currency.format(sale.total)}</td>
+                      <td>#{sale.id}</td>
+                      <td>
+                        <strong>{sale.customerName}</strong>
+                        <span>{sale.customerPhone}</span>
+                      </td>
+                      <td>
+                        {new Date(sale.createdAtUtc).toLocaleString("en-IE")}
+                      </td>
+                      <td>{sale.lineCount}</td>
+                      <td>
+                        <span className={statusClassName}>{sale.status}</span>
+                      </td>
+                      <td>{currency.format(sale.total)}</td>
                     </tr>
                   );
                 })}
