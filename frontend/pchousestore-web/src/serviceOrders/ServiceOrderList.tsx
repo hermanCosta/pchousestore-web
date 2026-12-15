@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent } from "react";
+import CreateServiceOrder from "./CreateServiceOrder";
 import ManagerCredentialsDialog, {
   type ManagerCredentials,
 } from "../app/ManagerCredentialsDialog";
@@ -53,6 +54,7 @@ export default function ServiceOrderList() {
   const [startWorkSaving, setStartWorkSaving] = useState(false);
   const [startWorkError, setStartWorkError] = useState<string | null>(null);
   const [startWorkNotice, setStartWorkNotice] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
 
   const createdFromUtc = useMemo(
     () => (createdFrom ? localDateStartUtc(createdFrom) : undefined),
@@ -197,6 +199,24 @@ export default function ServiceOrderList() {
 
   return (
     <section className="service-order-list" aria-label="Service orders">
+      <div className="service-order-create-toggle">
+        <button
+          type="button"
+          onClick={() => setShowCreate((value) => !value)}
+          aria-expanded={showCreate}
+        >
+          {showCreate ? "Close booking form" : "Create service order"}
+        </button>
+      </div>
+      {showCreate && (
+        <CreateServiceOrder
+          onCreated={(displayNumber) => {
+            setShowCreate(false);
+            setStartWorkNotice(`Service order #${displayNumber} created successfully.`);
+            setRefreshVersion((value) => value + 1);
+          }}
+        />
+      )}
       <div className="service-order-list-toolbar">
         <label className="auth-field service-order-search">
           Search service orders
