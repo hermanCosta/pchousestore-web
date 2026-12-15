@@ -47,9 +47,11 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(27, appendOnlyTriggers.Length);
+            Assert.Equal(28, appendOnlyTriggers.Length);
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_service_order_history_no_new_corrections|service_order_history", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_inventory_movement_validate_reversal|inventory_movement", StringComparison.Ordinal));
 
             var appendOnlyFunction = await ReadCatalogAsync(
                 context,
