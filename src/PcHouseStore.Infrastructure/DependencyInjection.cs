@@ -1,3 +1,4 @@
+using PcHouseStore.Application.ServiceOrders.Pickup;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
@@ -11,6 +12,7 @@ using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
+        services.AddScoped<IServiceOrderPickupRepository, ServiceOrderPickupRepository>();
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
