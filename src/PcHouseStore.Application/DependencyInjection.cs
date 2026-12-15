@@ -11,6 +11,7 @@ using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
 using PcHouseStore.Application.Sales.Creation;
+using PcHouseStore.Application.Sales.Listing;
 
 namespace PcHouseStore.Application;
 
@@ -27,6 +28,8 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();
         services.TryAddSingleton<ISaleCreationValidator, SaleCreationValidator>();
         services.TryAddScoped<ISaleCreationCommandHandler, SaleCreationCommandHandler>();
+        services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
+        services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
