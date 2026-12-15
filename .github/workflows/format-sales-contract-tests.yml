@@ -1,4 +1,4 @@
-name: Format Sales contract tests
+name: Format Sales UI files
 
 on:
   push:
@@ -6,6 +6,9 @@ on:
       - phase4/service-order-creation-ui
     paths:
       - .github/workflows/format-sales-contract-tests.yml
+      - frontend/pchousestore-web/src/sales/Sales.tsx
+      - frontend/pchousestore-web/src/sales/Sales.test.tsx
+      - frontend/pchousestore-web/src/sales/salesApi.ts
       - frontend/pchousestore-web/src/sales/salesApi.test.ts
 
 permissions:
@@ -26,7 +29,7 @@ jobs:
         working-directory: frontend/pchousestore-web
         run: |
           npm ci
-          npx prettier --write src/sales/salesApi.test.ts
+          npx prettier --write src/sales/Sales.tsx src/sales/Sales.test.tsx src/sales/salesApi.ts src/sales/salesApi.test.ts
       - name: Commit formatting on feature branch
         run: |
           if git diff --quiet; then
@@ -35,6 +38,6 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add frontend/pchousestore-web/src/sales/salesApi.test.ts
-          git commit -m "style(sales-ui): apply Prettier to Sales API tests"
+          git add frontend/pchousestore-web/src/sales/Sales.tsx frontend/pchousestore-web/src/sales/Sales.test.tsx frontend/pchousestore-web/src/sales/salesApi.ts frontend/pchousestore-web/src/sales/salesApi.test.ts
+          git commit -m "style(sales-ui): apply Prettier to Sales reservation UI"
           git push origin HEAD:phase4/service-order-creation-ui
