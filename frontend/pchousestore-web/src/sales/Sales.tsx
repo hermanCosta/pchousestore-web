@@ -64,10 +64,14 @@ export default function Sales() {
   const [saleDetails, setSaleDetails] = useState<SaleDetails | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [stockBusy, setStockBusy] = useState(false);
-  const [stockQuantities, setStockQuantities] = useState<Record<string, number>>({});
+  const [stockQuantities, setStockQuantities] = useState<
+    Record<string, number>
+  >({});
   const [stockEmployeeCode, setStockEmployeeCode] = useState("");
   const [stockEmployeePassword, setStockEmployeePassword] = useState("");
-  const stockIdempotencyKey = useRef<{ identity: string; key: string } | null>(null);
+  const stockIdempotencyKey = useRef<{ identity: string; key: string } | null>(
+    null,
+  );
 
   const [customerSearch, setCustomerSearch] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -112,7 +116,6 @@ export default function Sales() {
     void loadSales();
   }, [loadSales]);
 
-
   async function toggleSaleDetails(saleId: string) {
     if (selectedSaleId === saleId) {
       setSelectedSaleId(null);
@@ -129,12 +132,16 @@ export default function Sales() {
       const result = await getSaleDetails(saleId);
       setSaleDetails(result);
       setStockQuantities((current) => ({
-        ...Object.fromEntries(result.lines.map((line) => [line.id, current[line.id] ?? 1])),
+        ...Object.fromEntries(
+          result.lines.map((line) => [line.id, current[line.id] ?? 1]),
+        ),
         ...current,
       }));
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Sale details could not be loaded.",
+        cause instanceof Error
+          ? cause.message
+          : "Sale details could not be loaded.",
       );
     } finally {
       setDetailsLoading(false);
@@ -155,7 +162,9 @@ export default function Sales() {
     }
 
     if (!stockEmployeeCode.trim() || !stockEmployeePassword) {
-      setError("Enter your employee code and password to authorize this stock operation.");
+      setError(
+        "Enter your employee code and password to authorize this stock operation.",
+      );
       return;
     }
 
@@ -460,7 +469,9 @@ export default function Sales() {
                           className="secondary"
                           onClick={() => void toggleSaleDetails(sale.id)}
                         >
-                          {selectedSaleId === sale.id ? "Hide details" : "View details"}
+                          {selectedSaleId === sale.id
+                            ? "Hide details"
+                            : "View details"}
                         </button>
                       </td>
                     </tr>
@@ -471,9 +482,11 @@ export default function Sales() {
           </div>
         )}
 
-
         {selectedSaleId && (
-          <section className="sales-detail" aria-label={`Sale ${selectedSaleId} details`}>
+          <section
+            className="sales-detail"
+            aria-label={`Sale ${selectedSaleId} details`}
+          >
             <div className="sales-panel-heading">
               <div>
                 <h3>Sale #{selectedSaleId}</h3>
@@ -486,7 +499,9 @@ export default function Sales() {
             </div>
 
             {detailsLoading ? (
-              <p className="form-help" role="status">Loading Sale details…</p>
+              <p className="form-help" role="status">
+                Loading Sale details…
+              </p>
             ) : saleDetails ? (
               <>
                 <div className="sales-lines">
@@ -502,11 +517,13 @@ export default function Sales() {
                         <div>
                           <strong>{line.description}</strong>
                           <span>
-                            {line.itemKind} · Qty {line.quantity} · {currency.format(line.lineTotal)}
+                            {line.itemKind} · Qty {line.quantity} ·{" "}
+                            {currency.format(line.lineTotal)}
                           </span>
                           {line.canReserveStock && (
                             <span>
-                              Reserved {line.activeReservedQuantity} · Available {line.availableStock ?? 0}
+                              Reserved {line.activeReservedQuantity} · Available{" "}
+                              {line.availableStock ?? 0}
                             </span>
                           )}
                         </div>
@@ -518,7 +535,11 @@ export default function Sales() {
                               <input
                                 type="number"
                                 min="1"
-                                max={Math.max(remainingSaleQuantity, line.activeReservedQuantity, 1)}
+                                max={Math.max(
+                                  remainingSaleQuantity,
+                                  line.activeReservedQuantity,
+                                  1,
+                                )}
                                 step="1"
                                 value={quantity}
                                 onChange={(event) =>
@@ -571,7 +592,9 @@ export default function Sales() {
                             </button>
                           </>
                         ) : (
-                          <span className="form-help">Stock reservation not applicable.</span>
+                          <span className="form-help">
+                            Stock reservation not applicable.
+                          </span>
                         )}
                       </div>
                     );
@@ -585,7 +608,9 @@ export default function Sales() {
                       <input
                         autoComplete="username"
                         value={stockEmployeeCode}
-                        onChange={(event) => setStockEmployeeCode(event.target.value)}
+                        onChange={(event) =>
+                          setStockEmployeeCode(event.target.value)
+                        }
                         required
                       />
                     </label>
@@ -595,7 +620,9 @@ export default function Sales() {
                         type="password"
                         autoComplete="current-password"
                         value={stockEmployeePassword}
-                        onChange={(event) => setStockEmployeePassword(event.target.value)}
+                        onChange={(event) =>
+                          setStockEmployeePassword(event.target.value)
+                        }
                         required
                       />
                     </label>

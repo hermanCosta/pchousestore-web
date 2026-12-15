@@ -107,7 +107,6 @@ describe("Sales API", () => {
     });
   });
 
-
   it("retrieves Sale details scoped by the authenticated Shop session", async () => {
     const details = {
       id: "1001",

@@ -44,7 +44,6 @@ export type SaleCreated = {
   }[];
 };
 
-
 export type SaleDetailsLine = {
   id: string;
   catalogueItemId: string;
@@ -231,7 +230,6 @@ export async function createSale(
 
   return (await response.json()) as SaleCreated;
 }
-
 
 export async function getSaleDetails(saleId: string): Promise<SaleDetails> {
   const token = await requireToken();

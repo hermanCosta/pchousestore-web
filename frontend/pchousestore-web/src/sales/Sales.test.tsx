@@ -149,7 +149,6 @@ describe("Sales workspace", () => {
     });
   });
 
-
   it("loads SaleItem details and reserves stock with a fresh employee challenge", async () => {
     const user = userEvent.setup();
     render(<Sales />);
