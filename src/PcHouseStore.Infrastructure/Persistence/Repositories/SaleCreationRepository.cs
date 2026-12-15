@@ -29,6 +29,10 @@ public sealed class SaleCreationRepository(
         ValidatedEmployee actor,
         CancellationToken cancellationToken = default)
     {
+        var lines = command.Lines;
+        if (lines is null || lines.Count == 0)
+            throw RuleViolation("invalid_lines", "At least one Sale line is required.", "lines");
+
         try
         {
             await using var transaction = await dbContext.Database.BeginTransactionAsync(
@@ -47,7 +51,7 @@ public sealed class SaleCreationRepository(
             if (!string.Equals(company.DefaultCurrencyCode, "EUR", StringComparison.Ordinal))
                 throw RuleViolation("unsupported_currency", "Common Sales are currently restricted to EUR.", "currencyCode");
 
-            var payloadHash = CalculateRequestHash(command);
+            var payloadHash = CalculateRequestHash(command.CustomerId, lines);
             var claim = await ClaimIdempotencyAsync(shopId, command.IdempotencyKey, payloadHash, cancellationToken);
             if (claim is IdempotencyClaim.Replay replay)
             {
@@ -70,7 +74,7 @@ public sealed class SaleCreationRepository(
             if (!customer.Customer.IsActive)
                 throw RuleViolation("customer_not_selectable", "Customer must be active to create a Sale.", nameof(command.CustomerId));
 
-            var catalogueIds = command.Lines!.Select(line => line.CatalogItemId).Distinct().ToArray();
+            var catalogueIds = lines.Select(line => line.CatalogItemId).Distinct().ToArray();
             var catalogueItems = await dbContext.CatalogItems.AsNoTracking()
                 .Where(item => catalogueIds.Contains(item.Id) && item.CompanyId == companyId)
                 .ToListAsync(cancellationToken);
@@ -80,11 +84,11 @@ public sealed class SaleCreationRepository(
                 throw RuleViolation("catalogue_item_not_selectable", "All selected catalogue items must be active.", nameof(command.Lines));
 
             var catalogueById = catalogueItems.ToDictionary(item => item.Id);
-            var preparedLines = new List<PreparedLine>(command.Lines.Count);
+            var preparedLines = new List<PreparedLine>(lines.Count);
             decimal total = 0m;
-            for (var index = 0; index < command.Lines.Count; index++)
+            for (var index = 0; index < lines.Count; index++)
             {
-                var input = command.Lines[index];
+                var input = lines[index];
                 var item = catalogueById[input.CatalogItemId];
                 if (item.Kind is not ("PRODUCT" or "SERVICE"))
                     throw RuleViolation("catalogue_item_not_selectable", "Only Product and Service catalogue items can be sold through a common Sale.", $"lines[{index}].catalogueItemId");
@@ -342,12 +346,12 @@ public sealed class SaleCreationRepository(
             throw new InvalidOperationException("The Sale idempotency claim could not be completed.");
     }
 
-    private static string CalculateRequestHash(CreateSaleCommand command)
+    private static string CalculateRequestHash(long customerId, IReadOnlyList<SaleCreationLine> lines)
     {
         var canonicalPayload = JsonSerializer.Serialize(new
         {
-            customerId = command.CustomerId,
-            lines = command.Lines!.Select(line => new
+            customerId,
+            lines = lines.Select(line => new
             {
                 catalogueItemId = line.CatalogItemId,
                 quantity = line.Quantity
