@@ -343,18 +343,21 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
                     b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
                     b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
-                    b.Property<long>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long?>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long?>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
                     b.Property<long>("CreatedByEmployeeId").HasColumnType("bigint").HasColumnName("created_by_employee_id");
                     b.Property<DateTime>("CreatedAt").IsRequired().HasColumnType("timestamp with time zone").HasColumnName("created_at");
                     b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd().HasMaxLength(24).HasColumnType("character varying(24)").HasDefaultValue("ACTIVE").HasColumnName("status");
                     b.HasKey("Id");
-                    b.HasAlternateKey("Id", "ServiceOrderId", "ShopId", "CompanyId").HasName("ak_inventory_reservation_scope_order");
+                    b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_inventory_reservation_scope");
                     b.HasIndex("ServiceOrderId", "CompanyId", "ShopId", "CreatedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_inventory_reservation_order_time");
+                    b.HasIndex("SaleId", "CompanyId", "ShopId", "CreatedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_inventory_reservation_sale_time");
                     b.HasIndex("ShopId", "CompanyId", "Status", "CreatedAt").IsDescending(false, false, false, true).HasDatabaseName("ix_inventory_reservation_shop_status");
                     b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_inventory_reservation_employee_company");
                     b.ToTable("inventory_reservation", null, t =>
                     {
                         t.HasCheckConstraint("ck_inventory_reservation_status", "status IN ('ACTIVE', 'PARTIALLY_CONSUMED', 'CONSUMED', 'RELEASED')");
+                        t.HasCheckConstraint("ck_inventory_reservation_owner", "(service_order_id IS NOT NULL AND sale_id IS NULL) OR (service_order_id IS NULL AND sale_id IS NOT NULL)");
                     });
                 });
 
@@ -364,9 +367,11 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
                     b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
                     b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
-                    b.Property<long>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long?>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long?>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
                     b.Property<long>("ReservationId").HasColumnType("bigint").HasColumnName("reservation_id");
-                    b.Property<long>("ServiceOrderItemId").HasColumnType("bigint").HasColumnName("service_order_item_id");
+                    b.Property<long?>("ServiceOrderItemId").HasColumnType("bigint").HasColumnName("service_order_item_id");
+                    b.Property<long?>("SaleItemId").HasColumnType("bigint").HasColumnName("sale_item_id");
                     b.Property<long>("ProductCatalogItemId").HasColumnType("bigint").HasColumnName("product_catalog_item_id");
                     b.Property<long>("ShopInventoryId").HasColumnType("bigint").HasColumnName("shop_inventory_id");
                     b.Property<string>("SourceItemType").IsRequired().ValueGeneratedOnAdd().HasMaxLength(20).HasColumnType("character varying(20)").HasDefaultValue("PRODUCT").HasColumnName("source_item_type");
@@ -377,12 +382,15 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<int>("QuantityReleased").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("quantity_released");
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasName("ak_inventory_reservation_line_inventory_scope");
-                    b.HasIndex("ReservationId", "ServiceOrderId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_line_header_scope");
-                    b.HasIndex("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasDatabaseName("ix_inventory_reservation_line_source_item");
+                    b.HasIndex("ReservationId", "ServiceOrderId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_line_header_order_scope");
+                    b.HasIndex("ReservationId", "SaleId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_line_header_sale_scope");
+                    b.HasIndex("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasDatabaseName("ix_inventory_reservation_line_source_order_item");
+                    b.HasIndex("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasDatabaseName("ix_inventory_reservation_line_source_sale_item");
                     b.HasIndex("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasDatabaseName("ix_inventory_reservation_line_inventory_scope");
                     b.ToTable("inventory_reservation_line", null, t =>
                     {
                         t.HasCheckConstraint("ck_inventory_reservation_line_product_source", "source_item_type = 'PRODUCT'");
+                        t.HasCheckConstraint("ck_inventory_reservation_line_source", "(service_order_item_id IS NOT NULL AND sale_item_id IS NULL AND service_order_id IS NOT NULL AND sale_id IS NULL) OR (service_order_item_id IS NULL AND sale_item_id IS NOT NULL AND service_order_id IS NULL AND sale_id IS NOT NULL)");
                         t.HasCheckConstraint("ck_inventory_reservation_line_quantities", "quantity_requested > 0 AND quantity_reserved > 0 AND quantity_reserved <= quantity_requested AND quantity_consumed >= 0 AND quantity_reversed >= 0 AND quantity_released >= 0 AND quantity_reversed <= quantity_consumed AND (quantity_consumed::bigint - quantity_reversed::bigint) + quantity_released::bigint <= quantity_reserved::bigint");
                     });
                 });
@@ -2429,6 +2437,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("LineTotal").HasColumnType("numeric(19,2)").HasColumnName("line_total");
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "SaleId", "CompanyId").HasName("ak_sale_item_id_sale_company");
+                    b.HasAlternateKey("Id", "SaleId", "CompanyId", "CatalogItemId", "ItemKindSnapshot").HasName("ak_sale_item_stock_source");
                     b.HasIndex("SaleId", "CompanyId").HasDatabaseName("ix_sale_item_sale_company");
                     b.HasIndex("CatalogItemId", "CompanyId").HasDatabaseName("ix_sale_item_catalog_company");
                     b.ToTable("sale_item", null, t =>
@@ -3092,9 +3101,12 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany()
                         .HasForeignKey("CreatedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany()
+                        .HasForeignKey("SaleId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderRecord", null).WithMany()
                         .HasForeignKey("ServiceOrderId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany()
                         .HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
@@ -3103,13 +3115,17 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.InventoryReservationLineRecord", b =>
                 {
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.InventoryReservationRecord", null).WithMany()
-                        .HasForeignKey("ReservationId", "ServiceOrderId", "ShopId", "CompanyId")
-                        .HasPrincipalKey("Id", "ServiceOrderId", "ShopId", "CompanyId")
+                        .HasForeignKey("ReservationId", "ShopId", "CompanyId")
+                        .HasPrincipalKey("Id", "ShopId", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleItemRecord", null).WithMany()
+                        .HasForeignKey("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType")
+                        .HasPrincipalKey("Id", "SaleId", "CompanyId", "CatalogItemId", "ItemKindSnapshot")
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderItemRecord", null).WithMany()
                         .HasForeignKey("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType")
                         .HasPrincipalKey("Id", "ServiceOrderId", "CompanyId", "CatalogItemId", "ItemType")
-                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopInventoryRecord", null).WithMany()
                         .HasForeignKey("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
                         .HasPrincipalKey("Id", "ShopId", "CompanyId", "ProductCatalogItemId")
