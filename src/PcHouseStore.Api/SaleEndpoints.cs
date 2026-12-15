@@ -12,6 +12,7 @@ public static class SaleEndpoints
     {
         var sales = routes.MapGroup("/api/v1/sales").RequireAuthorization("ShopApi");
         sales.MapGet("", ListAsync);
+        sales.MapGet("/{saleId:long}", GetDetailsAsync);
         sales.MapPost("", CreateAsync);
         return routes;
     }
@@ -120,6 +121,44 @@ public static class SaleEndpoints
          (value[^6] == '+' || value[^6] == '-') &&
          char.IsDigit(value[^5]) && char.IsDigit(value[^4]) &&
          value[^3] == ':' && char.IsDigit(value[^2]) && char.IsDigit(value[^1]));
+
+
+    private static async Task<IResult> GetDetailsAsync(
+        long saleId,
+        ISaleDetailsQueryHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await handler.HandleAsync(new SaleDetailsQuery(saleId), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (SaleListValidationException exception)
+        {
+            return Error(context, 400, "validation_failed",
+                "The Sale identifier is invalid.", exception.Errors);
+        }
+        catch (SaleDetailsNotFoundException exception)
+        {
+            return Error(context, 404, "sale_not_found", exception.Message);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Error(context, 401, "shop_session_required", "An authenticated ShopSession is required.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("SaleDetailsQuery").LogError(exception,
+                "Sale details query failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "Sale details could not be retrieved.");
+        }
+    }
 
     private static async Task<IResult> CreateAsync(
         CreateSaleHttpRequest? request,
