@@ -67,7 +67,12 @@ export type ServiceOrderCreated = {
   }>;
 };
 
-type DirectoryPage<T> = { items: T[]; total: number; page: number; pageSize: number };
+type DirectoryPage<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
 
 export class ServiceOrderCreationApiError extends Error {
   constructor(
@@ -86,8 +91,14 @@ async function shopToken(): Promise<string> {
   return token;
 }
 
-async function readError(response: Response): Promise<ServiceOrderCreationApiError> {
-  let payload: { message?: unknown; detail?: unknown; code?: unknown } | null = null;
+async function readError(
+  response: Response,
+): Promise<ServiceOrderCreationApiError> {
+  let payload: {
+    message?: unknown;
+    detail?: unknown;
+    code?: unknown;
+  } | null = null;
   try {
     payload = (await response.json()) as typeof payload;
   } catch {
@@ -166,7 +177,11 @@ export async function createServiceOrder(
     deviceId?: string;
     newDevice?: { brand: string; model: string; serialNumber: string };
     faultIds: string[];
-    lines: Array<{ catalogueItemId: string; quantity: number; discount: number }>;
+    lines: Array<{
+      catalogueItemId: string;
+      quantity: number;
+      discount: number;
+    }>;
     badSector: number | null;
     initialNote: string | null;
     employeeCode: string;
@@ -185,7 +200,9 @@ export async function createServiceOrder(
     },
     body: JSON.stringify({
       customerId: input.customerId,
-      ...(input.deviceId ? { deviceId: input.deviceId } : { newDevice: input.newDevice }),
+      ...(input.deviceId
+        ? { deviceId: input.deviceId }
+        : { newDevice: input.newDevice }),
       faultIds: input.faultIds,
       lines: input.lines,
       badSector: input.badSector,
