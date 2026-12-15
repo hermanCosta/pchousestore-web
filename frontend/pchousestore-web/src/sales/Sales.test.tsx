@@ -103,7 +103,10 @@ describe("Sales workspace", () => {
     render(<Sales />);
 
     await screen.findByText("#1001");
-    await user.type(screen.getByLabelText("Find customer by name or phone"), "Test");
+    await user.type(
+      screen.getByLabelText("Find customer by name or phone"),
+      "Test",
+    );
     await user.click(screen.getByRole("button", { name: "Find customer" }));
     await user.click(await screen.findByRole("button", { name: /Test Customer/ }));
 
