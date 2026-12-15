@@ -335,7 +335,10 @@ export default function Sales() {
               </thead>
               <tbody>
                 {sales.map((sale) => {
-                  const statusClassName = `sales-status sales-status-${sale.status.toLowerCase()}`;
+                  const statusClassName = [
+                    "sales-status",
+                    `sales-status-${sale.status.toLowerCase()}`,
+                  ].join(" ");
 
                   return (
                     <tr key={sale.id}>
