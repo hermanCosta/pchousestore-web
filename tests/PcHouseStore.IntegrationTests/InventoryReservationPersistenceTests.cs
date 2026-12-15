@@ -26,6 +26,10 @@ public sealed class InventoryReservationPersistenceTests
             foreignKey.PrincipalEntityType.ClrType == typeof(SaleRecord) &&
             foreignKey.Properties.Select(property => property.Name)
                 .SequenceEqual(new[] { "SaleId", "ShopId", "CompanyId" }));
+        Assert.Contains(reservation.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(ServiceOrderRecord) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "ServiceOrderId", "CompanyId" }));
 
         var line = context.Model.FindEntityType(typeof(InventoryReservationLineRecord));
         Assert.NotNull(line);
