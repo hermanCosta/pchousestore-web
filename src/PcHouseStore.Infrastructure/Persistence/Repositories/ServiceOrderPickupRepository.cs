@@ -170,12 +170,12 @@ public sealed class ServiceOrderPickupRepository(
                     .ToListAsync(cancellationToken);
 
                 var active = activeLines.Select(line => new
-                    {
-                        Line = line,
-                        Quantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased
-                    })
-                    .Where(x => x.Quantity > 0)
-                    .ToArray();
+                {
+                    Line = line,
+                    Quantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased
+                })
+                .Where(x => x.Quantity > 0)
+                .ToArray();
 
                 if (command.PartUsage.Count != active.Length ||
                     active.Any(x => !command.PartUsage.Any(u => u.ReservationLineId == x.Line.Id)))
