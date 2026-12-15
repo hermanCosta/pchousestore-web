@@ -17,6 +17,7 @@ public static class ServicePartRequirementEndpoints
         requirements.MapPost("/{requirementId:long}/reservations", ReserveAsync);
         requirements.MapPost("/{requirementId:long}/reservation-releases", ReleaseAsync);
         requirements.MapPost("/{requirementId:long}/consumptions", ConsumeAsync);
+        requirements.MapPost("/{requirementId:long}/consumption-reversals", ReverseConsumptionAsync);
         return routes;
     }
 
@@ -252,6 +253,49 @@ public static class ServicePartRequirementEndpoints
         }
     }
 
+    private static async Task<IResult> ReverseConsumptionAsync(
+        long serviceOrderId,
+        long requirementId,
+        ReverseServicePartConsumptionHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServicePartRequirementCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+        if (!long.TryParse(request.OriginalConsumptionMovementId, NumberStyles.None, CultureInfo.InvariantCulture, out var movementId) ||
+            movementId <= 0)
+            return Error(context, 400, "validation_failed", "OriginalConsumptionMovementId must be a positive decimal identifier.");
+        if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Trim().Length > 500)
+            return Error(context, 400, "validation_failed", "A non-empty reason of at most 500 characters is required.");
+
+        try
+        {
+            var result = await handler.ReverseConsumptionAsync(new ReverseServicePartConsumptionCommand(
+                serviceOrderId, requirementId, movementId, request.Quantity, request.Reason.Trim(),
+                Credentials(request.EmployeeCode, request.EmployeePassword), key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (ServicePartRequirementException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message, exception.Errors);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServicePartConsumptionReversal").LogError(exception,
+                "Part consumption reversal failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The reserved part consumption could not be reversed.");
+        }
+    }
+
     private static EmployeeCredentialChallenge? Credentials(string? employeeCode, string? employeePassword) =>
         employeeCode is null || employeePassword is null
             ? null
@@ -296,6 +340,13 @@ public sealed record ReleaseServicePartReservationHttpRequest(
 public sealed record ConsumeServicePartHttpRequest(
     string? ReservationLineId,
     int Quantity,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ReverseServicePartConsumptionHttpRequest(
+    string? OriginalConsumptionMovementId,
+    int Quantity,
+    string? Reason,
     string? EmployeeCode,
     string? EmployeePassword);
 

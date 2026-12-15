@@ -207,7 +207,7 @@ public sealed class ServicePartRequirementCommandPersistenceTests
             await context.Entry(inventory).ReloadAsync();
             Assert.Equal(3, line.QuantityConsumed);
             Assert.Equal(0, line.QuantityReleased);
-            Assert.Equal(1, line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased);
+            Assert.Equal(1, line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased);
             Assert.Equal(2, inventory.QuantityOnHand);
             Assert.Equal(1, inventory.QuantityReserved);
             Assert.Equal(2, await context.InventoryMovements.CountAsync(x => x.MovementKind == "SERVICE_CONSUMPTION"));
@@ -217,6 +217,109 @@ public sealed class ServicePartRequirementCommandPersistenceTests
             Assert.Equal(4, await context.ServiceOrderEvents.CountAsync());
             Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
             Assert.Equal(4, await context.IdempotencyRecords.CountAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task ConsumptionReversal_RestoresStockAndReservationWithPartialReplayAndOriginalMovementLink()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_part_consumption_reversal_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var history = new TestHistoryRepository(context);
+            var repository = new ServicePartRequirementRepository(
+                context, history, new TestShopSession(seed.CompanyId, seed.ShopId), TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Parts Technician", "EMPLOYEE");
+
+            var requirement = await repository.CreateAsync(
+                new CreateServicePartRequirementCommand(
+                    seed.ServiceOrderId, seed.ServiceOrderItemId, 4, true, null, Guid.NewGuid()),
+                actor);
+            var requirementId = long.Parse(requirement.RequirementId);
+            await repository.ReserveAsync(
+                new ReserveServicePartCommand(
+                    seed.ServiceOrderId, requirementId, 4, null, Guid.NewGuid()),
+                actor);
+            var reservationLineId = await context.InventoryReservationLines
+                .Where(x => x.ServiceOrderId == seed.ServiceOrderId)
+                .Select(x => x.Id)
+                .SingleAsync();
+
+            var order = await context.ServiceOrders.SingleAsync(x => x.Id == seed.ServiceOrderId);
+            order.Status = "IN_PROGRESS";
+            await context.SaveChangesAsync();
+
+            await repository.ConsumeAsync(
+                new ConsumeServicePartCommand(
+                    seed.ServiceOrderId, requirementId, reservationLineId, 3, null, Guid.NewGuid()),
+                actor);
+            var original = await context.InventoryMovements
+                .SingleAsync(x => x.MovementKind == "SERVICE_CONSUMPTION");
+            var reversalCommand = new ReverseServicePartConsumptionCommand(
+                seed.ServiceOrderId, requirementId, original.Id, 2,
+                "Consumption was entered with the wrong quantity.", null, Guid.NewGuid());
+
+            var first = await repository.ReverseConsumptionAsync(reversalCommand, actor);
+            Assert.Equal(2, first.ReversedQuantity);
+            Assert.Equal(original.Id.ToString(), first.OriginalConsumptionMovementId);
+            Assert.Equal(first, await repository.ReverseConsumptionAsync(reversalCommand, actor));
+
+            var second = await repository.ReverseConsumptionAsync(
+                reversalCommand with { Quantity = 1, IdempotencyKey = Guid.NewGuid() }, actor);
+            Assert.Equal(1, second.ReversedQuantity);
+
+            var excess = await Assert.ThrowsAsync<ServicePartRequirementException>(() =>
+                repository.ReverseConsumptionAsync(
+                    reversalCommand with { Quantity = 1, IdempotencyKey = Guid.NewGuid() }, actor));
+            Assert.Equal("consumption_already_fully_reversed", excess.Code);
+            Assert.Equal(409, excess.StatusCode);
+
+            var line = await context.InventoryReservationLines.SingleAsync(x => x.Id == reservationLineId);
+            var inventory = await context.ShopInventories.SingleAsync(x => x.Id == seed.ShopInventoryId);
+            await context.Entry(inventory).ReloadAsync();
+            Assert.Equal(3, line.QuantityConsumed);
+            Assert.Equal(3, line.QuantityReversed);
+            Assert.Equal(0, line.QuantityReleased);
+            Assert.Equal(4, line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased);
+            Assert.Equal(5, inventory.QuantityOnHand);
+            Assert.Equal(4, inventory.QuantityReserved);
+            Assert.Equal(1, await context.InventoryMovements.CountAsync(x => x.MovementKind == "SERVICE_CONSUMPTION"));
+            Assert.Equal(2, await context.InventoryMovements.CountAsync(x =>
+                x.MovementKind == "SERVICE_CONSUMPTION_REVERSAL" &&
+                x.ReversalOfInventoryMovementId == original.Id));
+            Assert.Equal(3, await context.InventoryMovements
+                .Where(x => x.MovementKind == "SERVICE_CONSUMPTION_REVERSAL")
+                .SumAsync(x => x.QuantityDelta));
+            Assert.Equal(5, await context.ServiceOrderEvents.CountAsync());
+            Assert.Equal(5, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(5, await context.IdempotencyRecords.CountAsync());
         }
         finally
         {

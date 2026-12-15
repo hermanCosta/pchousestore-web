@@ -47,6 +47,15 @@ public sealed record ConsumeServicePartCommand(
     EmployeeCredentialChallenge? EmployeeCredentials,
     Guid IdempotencyKey);
 
+public sealed record ReverseServicePartConsumptionCommand(
+    long ServiceOrderId,
+    long RequirementId,
+    long OriginalConsumptionMovementId,
+    int Quantity,
+    string Reason,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
 public sealed record ServicePartRequirementResult(
     string RequirementId,
     string Status,
@@ -57,7 +66,10 @@ public sealed record ServicePartRequirementResult(
     int? ReleasedQuantity = null,
     string? ReservationId = null,
     int? ConsumedQuantity = null,
-    string? ReservationLineId = null);
+    string? ReservationLineId = null,
+    int? ReversedQuantity = null,
+    string? OriginalConsumptionMovementId = null,
+    string? ReversalMovementId = null);
 
 public sealed record ServicePartRequirementValidationError(string Field, string Code, string Message);
 
@@ -105,6 +117,11 @@ public interface IServicePartRequirementRepository
         ConsumeServicePartCommand command,
         ValidatedEmployee actor,
         CancellationToken cancellationToken = default);
+
+    Task<ServicePartRequirementResult> ReverseConsumptionAsync(
+        ReverseServicePartConsumptionCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IServicePartRequirementCommandHandler
@@ -131,6 +148,10 @@ public interface IServicePartRequirementCommandHandler
 
     Task<ServicePartRequirementResult> ConsumeAsync(
         ConsumeServicePartCommand command,
+        CancellationToken cancellationToken = default);
+
+    Task<ServicePartRequirementResult> ReverseConsumptionAsync(
+        ReverseServicePartConsumptionCommand command,
         CancellationToken cancellationToken = default);
 }
 
@@ -203,6 +224,20 @@ public sealed class ServicePartRequirementCommandHandler(
             throw InvalidRequest("A valid requirement, reservation line and positive consumed quantity are required.");
         return ExecuteAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.ServiceOrderPartStock,
             actor => repository.ConsumeAsync(command, actor, cancellationToken), cancellationToken);
+    }
+
+    public Task<ServicePartRequirementResult> ReverseConsumptionAsync(
+        ReverseServicePartConsumptionCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        ValidateCommon(command.ServiceOrderId, command.EmployeeCredentials, command.IdempotencyKey);
+        if (command.RequirementId <= 0 || command.OriginalConsumptionMovementId <= 0 || command.Quantity <= 0)
+            throw InvalidRequest("A valid requirement, original consumption movement and positive reversal quantity are required.");
+        if (string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Trim().Length > 500)
+            throw InvalidRequest("A non-empty reversal reason of at most 500 characters is required.");
+        return ExecuteAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.ServiceOrderPartStock,
+            actor => repository.ReverseConsumptionAsync(command with { Reason = command.Reason.Trim() }, actor, cancellationToken),
+            cancellationToken);
     }
 
     private async Task<ServicePartRequirementResult> ExecuteAsync(

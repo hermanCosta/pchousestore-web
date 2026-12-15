@@ -555,6 +555,166 @@ public sealed class ServicePartRequirementRepository(
                     ReservationLineId: line.Id.ToString(CultureInfo.InvariantCulture));
             }, command.IdempotencyKey, actor, cancellationToken);
 
+    public Task<ServicePartRequirementResult> ReverseConsumptionAsync(
+        ReverseServicePartConsumptionCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(command.ServiceOrderId, "SERVICE_PART_CONSUMPTION_REVERSAL",
+            new
+            {
+                command.ServiceOrderId,
+                command.RequirementId,
+                command.OriginalConsumptionMovementId,
+                command.Quantity,
+                Reason = command.Reason.Trim()
+            },
+            200,
+            async (order, companyId, shopId, now) =>
+            {
+                if (order.Status is "CANCELLED" or "PICKED")
+                    throw new ServicePartRequirementException("service_order_status_conflict",
+                        "Consumption can only be reversed while the ServiceOrder remains active and has not been cancelled or picked up.", 409);
+
+                var requirement = await LoadRequirementForUpdateAsync(
+                    command.RequirementId, order.Id, companyId, shopId, cancellationToken);
+                if (requirement is null)
+                    throw new ServicePartRequirementException("part_requirement_not_found",
+                        "The part requirement was not found in the active Shop.", 404);
+
+                var originalPreview = await dbContext.InventoryMovements.AsNoTracking()
+                    .Where(movement =>
+                        movement.Id == command.OriginalConsumptionMovementId &&
+                        movement.CompanyId == companyId &&
+                        movement.ShopId == shopId &&
+                        movement.MovementKind == "SERVICE_CONSUMPTION" &&
+                        movement.InventoryReservationLineId != null &&
+                        dbContext.InventoryReservationLines.Any(line =>
+                            line.Id == movement.InventoryReservationLineId &&
+                            line.ServiceOrderId == order.Id &&
+                            line.CompanyId == companyId &&
+                            line.ShopId == shopId &&
+                            line.ServiceOrderItemId == requirement.ServiceOrderItemId &&
+                            line.ProductCatalogItemId == requirement.ProductCatalogItemId))
+                    .Select(movement => new { movement.Id, movement.InventoryReservationLineId })
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (originalPreview?.InventoryReservationLineId is not long lineId)
+                    throw new ServicePartRequirementException("original_consumption_not_found",
+                        "The original consumption movement was not found for this requirement and active Shop.", 404);
+
+                var line = await dbContext.InventoryReservationLines
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM inventory_reservation_line
+                        WHERE id = {lineId}
+                          AND service_order_id = {order.Id}
+                          AND company_id = {companyId}
+                          AND shop_id = {shopId}
+                          AND service_order_item_id = {requirement.ServiceOrderItemId}
+                          AND product_catalog_item_id = {requirement.ProductCatalogItemId}
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (line is null)
+                    throw new ServicePartRequirementException("reservation_line_not_found",
+                        "The original consumption reservation line is no longer available in the active Shop.", 404);
+
+                var original = await dbContext.InventoryMovements
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM inventory_movement
+                        WHERE id = {command.OriginalConsumptionMovementId}
+                          AND company_id = {companyId}
+                          AND shop_id = {shopId}
+                          AND movement_kind = 'SERVICE_CONSUMPTION'
+                          AND inventory_reservation_line_id = {line.Id}
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (original is null || original.QuantityDelta >= 0)
+                    throw new ServicePartRequirementException("original_consumption_not_found",
+                        "The original consumption movement was not found for this requirement and active Shop.", 404);
+
+                var reversedAlready = await dbContext.InventoryMovements
+                    .Where(movement =>
+                        movement.MovementKind == "SERVICE_CONSUMPTION_REVERSAL" &&
+                        movement.ReversalOfInventoryMovementId == original.Id)
+                    .Select(movement => (long)movement.QuantityDelta)
+                    .SumAsync(cancellationToken);
+                var originalQuantity = -(long)original.QuantityDelta;
+                var remainingReversible = originalQuantity - reversedAlready;
+                if (remainingReversible <= 0)
+                    throw new ServicePartRequirementException("consumption_already_fully_reversed",
+                        "The original consumption has already been fully reversed.", 409);
+                if (command.Quantity > remainingReversible)
+                    throw new ServicePartRequirementException("consumption_reversal_exceeds_remaining",
+                        "The reversal quantity cannot exceed the unreversed remainder of the original consumption.", 422);
+
+                var inventory = await dbContext.ShopInventories
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM shop_inventory
+                        WHERE id = {line.ShopInventoryId}
+                          AND shop_id = {shopId}
+                          AND company_id = {companyId}
+                          AND product_catalog_item_id = {line.ProductCatalogItemId}
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (inventory is null)
+                    throw new ServicePartRequirementException("stock_unavailable",
+                        "The original consumption inventory record could not be found in the active Shop.", 409);
+
+                line.QuantityReversed = checked(line.QuantityReversed + command.Quantity);
+                inventory.QuantityOnHand = checked(inventory.QuantityOnHand + command.Quantity);
+                var reversal = new InventoryMovementRecord
+                {
+                    CompanyId = companyId,
+                    ShopId = shopId,
+                    ProductCatalogItemId = line.ProductCatalogItemId,
+                    ShopInventoryId = inventory.Id,
+                    QuantityDelta = command.Quantity,
+                    MovementKind = "SERVICE_CONSUMPTION_REVERSAL",
+                    EmployeeId = actor.EmployeeId,
+                    OccurredAt = now,
+                    Reason = command.Reason.Trim(),
+                    InventoryReservationLineId = line.Id,
+                    ReversalOfInventoryMovementId = original.Id
+                };
+                dbContext.InventoryMovements.Add(reversal);
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                var activeReservedQuantity = line.QuantityReserved - line.QuantityConsumed +
+                    line.QuantityReversed - line.QuantityReleased;
+                var covered = await GetCoveredQuantityAsync(requirement, cancellationToken);
+                var description = $"Reversed {command.Quantity} unit(s) from consumption movement {original.Id} for part requirement {requirement.Id}.";
+                await AppendAuditAsync(
+                    order,
+                    actor,
+                    "SERVICE_PART_CONSUMPTION_REVERSED",
+                    "STOCK_CONSUMPTION_REVERSAL",
+                    description,
+                    new
+                    {
+                        requirementId = requirement.Id,
+                        originalConsumptionMovementId = original.Id,
+                        reversalMovementId = reversal.Id,
+                        reservationLineId = line.Id,
+                        productCatalogItemId = line.ProductCatalogItemId,
+                        reversedQuantity = command.Quantity,
+                        remainingReversibleQuantity = remainingReversible - command.Quantity,
+                        activeReservedQuantity,
+                        quantityOnHand = inventory.QuantityOnHand,
+                        reason = command.Reason.Trim()
+                    },
+                    now,
+                    cancellationToken);
+
+                return new ServicePartRequirementResult(
+                    requirement.Id.ToString(CultureInfo.InvariantCulture), requirement.Status,
+                    requirement.RequiredQuantity, covered,
+                    Math.Max(requirement.RequiredQuantity - covered, 0),
+                    ReversedQuantity: command.Quantity,
+                    OriginalConsumptionMovementId: original.Id.ToString(CultureInfo.InvariantCulture),
+                    ReversalMovementId: reversal.Id.ToString(CultureInfo.InvariantCulture));
+            }, command.IdempotencyKey, actor, cancellationToken);
+
     private async Task<ServicePartRequirementResult> ExecuteAsync(
         long serviceOrderId,
         string operationCode,

@@ -106,6 +106,41 @@ public sealed class ServicePartRequirementApplicationTests
     }
 
     [Fact]
+    public async Task ReverseConsumption_RequiresFreshEmployeeCredentialsAndPreservesOriginalMovementReference()
+    {
+        var validator = new CapturingValidator();
+        var repository = new CapturingRepository();
+        var handler = new ServicePartRequirementCommandHandler(validator, repository, new TestShopSession(71, 82));
+        var command = new ReverseServicePartConsumptionCommand(
+            123, 789, 654, 2, "Wrong quantity entered", new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+
+        await handler.ReverseConsumptionAsync(command);
+
+        Assert.Equal(EmployeeProtectedOperation.ServiceOrderPartStock, validator.Operation);
+        Assert.Equal(71, validator.CompanyId);
+        Assert.Equal(789, repository.ReversalCommand!.RequirementId);
+        Assert.Equal(654, repository.ReversalCommand.OriginalConsumptionMovementId);
+        Assert.Equal(2, repository.ReversalCommand.Quantity);
+        Assert.Equal("Wrong quantity entered", repository.ReversalCommand.Reason);
+        Assert.Equal(91, repository.Actor!.EmployeeId);
+    }
+
+    [Fact]
+    public async Task ReverseConsumption_RejectsMissingReasonBeforeRepository()
+    {
+        var validator = new CapturingValidator();
+        var repository = new CapturingRepository();
+        var handler = new ServicePartRequirementCommandHandler(validator, repository, new TestShopSession(71, 82));
+
+        var exception = await Assert.ThrowsAsync<ServicePartRequirementException>(() =>
+            handler.ReverseConsumptionAsync(new ReverseServicePartConsumptionCommand(
+                123, 789, 654, 1, "  ", new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid())));
+
+        Assert.Equal(400, exception.StatusCode);
+        Assert.Null(repository.ReversalCommand);
+    }
+
+    [Fact]
     public async Task Reserve_RejectsMissingCredentialsBeforeRepository()
     {
         var validator = new CapturingValidator();
@@ -153,6 +188,7 @@ public sealed class ServicePartRequirementApplicationTests
         public ReserveServicePartCommand? ReserveCommand { get; private set; }
         public ReleaseServicePartReservationCommand? ReleaseCommand { get; private set; }
         public ConsumeServicePartCommand? ConsumeCommand { get; private set; }
+        public ReverseServicePartConsumptionCommand? ReversalCommand { get; private set; }
         public ValidatedEmployee? Actor { get; private set; }
 
         public Task<ServicePartRequirementResult> CreateAsync(
@@ -219,6 +255,18 @@ public sealed class ServicePartRequirementApplicationTests
             return Task.FromResult(new ServicePartRequirementResult("10", "RESERVED",
                 3, 3, 0, ConsumedQuantity: command.Quantity,
                 ReservationLineId: command.ReservationLineId.ToString()));
+        }
+
+        public Task<ServicePartRequirementResult> ReverseConsumptionAsync(
+            ReverseServicePartConsumptionCommand command,
+            ValidatedEmployee actor,
+            CancellationToken cancellationToken = default)
+        {
+            ReversalCommand = command;
+            Actor = actor;
+            return Task.FromResult(new ServicePartRequirementResult("10", "ACTIVE",
+                3, 3, 0, ReversedQuantity: command.Quantity,
+                OriginalConsumptionMovementId: command.OriginalConsumptionMovementId.ToString()));
         }
     }
 }

@@ -1126,6 +1126,8 @@ Each command commits its domain event, exactly one linked `ServiceOrderHistory` 
 
 The employee-authorized consumption command is exposed as `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/consumptions`. The request contains `reservationLineId` (positive decimal string), positive whole-number `quantity`, `employeeCode` and `employeePassword`, plus a UUID `Idempotency-Key` header. The reservation line must belong to the selected requirement, ServiceOrder and active Shop. Only `IN_PROGRESS` orders accept consumption. The command may consume a partial quantity and returns the consumed quantity and reservation-line identity; it does not change lifecycle status, requirement quantity or financial balances.
 
+The employee-authorized correction command is exposed as `POST /api/v1/service-orders/{serviceOrderId}/part-requirements/{requirementId}/consumption-reversals`. The request contains `originalConsumptionMovementId` (positive decimal string), positive whole-number `quantity`, a mandatory non-empty `reason` (maximum 500 characters), `employeeCode` and `employeePassword`, plus a UUID `Idempotency-Key` header. The original movement must be a consumption movement belonging to the selected requirement, ServiceOrder and active Shop. A reversal may be partial and cumulative reversals cannot exceed the original movement quantity. It appends a positive `SERVICE_CONSUMPTION_REVERSAL` movement linked to the exact original movement, increases physical stock, and restores the same quantity to the original reservation line. The original `quantity_consumed` remains unchanged; `quantity_reversed` tracks the cumulative compensating amount. Reversals are idempotent, employee-attributed and recorded in the ServiceOrder event/history. Reversals are rejected after cancellation or pickup.
+
 #### Multiple partial consumption records per reservation — approved (2026-11-23)
 
 #### Correcting a recorded part consumption — approved (2026-11-23)
@@ -1138,6 +1140,7 @@ A confirmed Product-part consumption record must never be edited or deleted. If 
 - The original consumption, every reversal, and all related stock movements remain immutable and auditable. A reversal does not delete or rewrite the original consumption record.
 - Persist the compensating stock movement, restored reservation quantity, immutable employee-attributed ServiceOrder event and append-only `ServiceOrderHistory` entry atomically. Any failure rolls back all effects.
 - Reversal must be concurrency-safe and idempotent so the same consumed quantity cannot be restored more than once. A reversal cannot exceed the unreversed remainder of its original consumption.
+- Persist gross consumed and cumulative reversed quantities separately. Gross consumption remains monotonic; the active reservation quantity is `quantity_reserved - quantity_consumed + quantity_reversed - quantity_released`. A reversal movement is positive and references the exact original negative consumption movement. Database constraints reconcile both counters with the immutable movement ledger.
 
 
 The same active reservation may receive multiple separate consumption records over the course of the repair. Each record represents only the additional quantity consumed in that operation; it does not replace or repeat earlier consumption.

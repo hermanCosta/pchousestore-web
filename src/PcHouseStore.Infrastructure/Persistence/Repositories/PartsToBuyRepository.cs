@@ -43,7 +43,7 @@ public sealed class PartsToBuyRepository(PcHouseStoreDbContext dbContext) : IPar
                                    line.ServiceOrderId == requirement.ServiceOrderId &&
                                    line.CompanyId == requirement.CompanyId &&
                                    line.ShopId == requirement.ShopId)
-                    .Select(line => line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased)
+                    .Select(line => line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased)
                     .Sum(),
                 Inventory = dbContext.ShopInventories
                     .Where(inventory => inventory.ShopId == requirement.ShopId &&
