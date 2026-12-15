@@ -2398,6 +2398,12 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "CompanyId").HasName("ak_sale_id_company");
                     b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_sale_id_shop_company");
+                    b.HasIndex("CompanyId").HasDatabaseName("ix_sale_company_id");
+                    b.HasIndex("ShopId", "CompanyId").HasDatabaseName("ix_sale_shop_company");
+                    b.HasIndex("CustomerId", "CompanyId").HasDatabaseName("ix_sale_customer_company");
+                    b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_sale_created_by_employee_company");
+                    b.HasIndex("DeliveredByEmployeeId", "CompanyId").HasDatabaseName("ix_sale_delivered_by_employee_company");
+                    b.HasIndex("CancelledByEmployeeId", "CompanyId").HasDatabaseName("ix_sale_cancelled_by_employee_company");
                     b.HasIndex("ShopId", "Status", "CreatedAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_sale_shop_status_created");
                     b.ToTable("sale", null, t =>
                         {
@@ -2448,6 +2454,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<string>("PayloadJson").IsRequired().HasColumnType("jsonb").HasColumnName("payload_json");
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "SaleId", "ShopId", "CompanyId").HasName("ak_sale_event_scope");
+                    b.HasIndex("ShopId", "CompanyId").HasDatabaseName("ix_sale_event_shop_company");
                     b.HasIndex("SaleId", "ShopId", "CompanyId", "OccurredAt", "Id").HasDatabaseName("ix_sale_event_sale_time");
                     b.HasIndex("EmployeeId", "CompanyId", "OccurredAt").HasDatabaseName("ix_sale_event_employee_time");
                     b.ToTable("sale_event", null, t =>
