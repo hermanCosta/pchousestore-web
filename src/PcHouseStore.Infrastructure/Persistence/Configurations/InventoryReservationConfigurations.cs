@@ -19,8 +19,6 @@ public sealed class InventoryReservationRecordConfiguration : IEntityTypeConfigu
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.Id, x.ShopId, x.CompanyId })
             .HasName("ak_inventory_reservation_scope");
-        builder.HasAlternateKey(x => new { x.Id, x.SaleId, x.ShopId, x.CompanyId })
-            .HasName("ak_inventory_reservation_scope_sale");
 
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
@@ -114,10 +112,6 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
         builder.HasOne<InventoryReservationRecord>().WithMany()
             .HasForeignKey(x => new { x.ReservationId, x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
-            .OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<InventoryReservationRecord>().WithMany()
-            .HasForeignKey(x => new { x.ReservationId, x.SaleId, x.ShopId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.Id, x.SaleId, x.ShopId, x.CompanyId })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ServiceOrderItemRecord>().WithMany()
             .HasForeignKey(x => new { x.ServiceOrderItemId, x.ServiceOrderId, x.CompanyId, x.ProductCatalogItemId, x.SourceItemType })
