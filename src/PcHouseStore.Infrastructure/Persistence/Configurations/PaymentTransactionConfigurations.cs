@@ -93,9 +93,9 @@ public sealed class PaymentTransactionRecordConfiguration : IEntityTypeConfigura
             .HasConstraintName("fk_payment_transaction_service_order_company")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ServiceDepositRecord>().WithMany()
-            .HasForeignKey(x => new { x.ServiceDepositId, x.ServiceOrderId, x.CompanyId })
-            .HasPrincipalKey(x => new { x.Id, x.ServiceOrderId, x.CompanyId })
-            .HasConstraintName("fk_payment_transaction_service_deposit_scope")
+            .HasForeignKey(x => new { x.ServiceDepositId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_payment_transaction_service_deposit_company")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<PaymentTransactionRecord>().WithMany()
             .HasForeignKey(x => new { x.OriginalTransactionId, x.CompanyId })
