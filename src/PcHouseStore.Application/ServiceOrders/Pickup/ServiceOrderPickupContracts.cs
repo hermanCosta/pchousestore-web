@@ -91,3 +91,9 @@ public sealed class ServiceOrderPickupCommandHandler(
         return await repository.PickUpAsync(command, actor, cancellationToken);
     }
 }
+
+public static class ServiceOrderPickupPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
