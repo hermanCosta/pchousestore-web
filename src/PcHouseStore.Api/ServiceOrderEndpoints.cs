@@ -5,6 +5,7 @@ using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
+using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Application.ServiceOrders.StartWork;
 using System.Globalization;
 
@@ -19,6 +20,7 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("", CreateAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/pickup", PickUpAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/awaiting-parts", AwaitingPartsAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/resume", ResumeAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/diagnosis", RecordDiagnosisAsync);
@@ -432,6 +434,57 @@ public static class ServiceOrderEndpoints
         }
     }
 
+    private static async Task<IResult> PickUpAsync(
+        long serviceOrderId,
+        PickUpServiceOrderHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceOrderPickupCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Results.Json(new { code = "invalid_request", message = "A request body is required." }, statusCode: 400);
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Results.Json(new { code = "invalid_request", message = "A valid UUID Idempotency-Key header is required." }, statusCode: 400);
+
+        var usage = new List<ServiceOrderPickupPartUsage>();
+        foreach (var item in request.PartUsage ?? [])
+        {
+            if (!long.TryParse(item.ReservationLineId, NumberStyles.None, CultureInfo.InvariantCulture, out var lineId) ||
+                lineId <= 0 || item.UsedQuantity < 0)
+                return Results.Json(new { code = "validation_failed", message = "Each PartUsage item requires a positive ReservationLineId and a non-negative UsedQuantity." }, statusCode: 422);
+            usage.Add(new ServiceOrderPickupPartUsage(lineId, item.UsedQuantity));
+        }
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new PcHouseStore.Application.Security.EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.HandleAsync(
+                new PickUpServiceOrderCommand(serviceOrderId, usage, credentials, key),
+                cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (ServiceOrderPickupException exception)
+        {
+            var body = new Dictionary<string, object?> { ["code"] = exception.Code, ["message"] = exception.Message };
+            if (exception.StatusCode == 500) body["traceId"] = context.TraceIdentifier;
+            return Results.Json(body, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderPickup").LogError(exception,
+                "ServiceOrder Pickup failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Results.Json(new { code = "internal_error", message = "The ServiceOrder could not be picked up.", traceId = context.TraceIdentifier }, statusCode: 500);
+        }
+    }
+
     private static async Task<IResult> MarkNotFixedAsync(
         long serviceOrderId,
         MarkServiceOrderNotFixedHttpRequest? request,
@@ -644,6 +697,13 @@ public sealed record AddServiceOrderHistoryNoteHttpRequest(string? EmployeeCode,
 public sealed record StartServiceOrderWorkHttpRequest(string? EmployeeCode, string? EmployeePassword);
 
 public sealed record RecordServiceOrderDiagnosisHttpRequest(string? EmployeeCode, string? EmployeePassword, string? Description);
+
+public sealed record PickUpServiceOrderHttpRequest(
+    string? EmployeeCode,
+    string? EmployeePassword,
+    IReadOnlyList<ServiceOrderPickupPartUsageHttpRequest>? PartUsage);
+
+public sealed record ServiceOrderPickupPartUsageHttpRequest(string? ReservationLineId, int UsedQuantity);
 
 public sealed record MarkServiceOrderNotFixedHttpRequest(string? EmployeeCode, string? EmployeePassword);
 
