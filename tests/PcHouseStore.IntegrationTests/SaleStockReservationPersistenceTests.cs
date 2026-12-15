@@ -35,8 +35,10 @@ public sealed class SaleStockReservationPersistenceTests
             await using var context = new PcHouseStoreDbContext(options);
             await context.Database.MigrateAsync();
             var seed = await SeedAsync(context);
+            var shopSession = new TestShopSession(seed.CompanyId, seed.ShopId);
             var repository = new SaleStockReservationRepository(
-                context, new TestShopSession(seed.CompanyId, seed.ShopId), TimeProvider.System);
+                context, shopSession, TimeProvider.System);
+            var detailsRepository = new SaleListRepository(context, shopSession);
             var actor = new ValidatedEmployee(seed.EmployeeId, "Sale Employee", "EMPLOYEE");
 
             var reserveCommand = new ReserveSaleStockCommand(
@@ -58,6 +60,13 @@ public sealed class SaleStockReservationPersistenceTests
                 $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
             Assert.Equal(1, await context.InventoryMovements.CountAsync());
 
+            var detailsAfterReserve = await detailsRepository.GetDetailsAsync(seed.SaleId);
+            Assert.NotNull(detailsAfterReserve);
+            Assert.Single(detailsAfterReserve.Lines);
+            Assert.True(detailsAfterReserve.Lines[0].CanReserveStock);
+            Assert.Equal(3, detailsAfterReserve.Lines[0].ActiveReservedQuantity);
+            Assert.Equal(0, detailsAfterReserve.Lines[0].AvailableStock);
+
             var releaseCommand = new ReleaseSaleStockCommand(
                 seed.SaleId, seed.SaleItemId, 2, null, Guid.NewGuid());
             var released = await repository.ReleaseAsync(releaseCommand, actor);
@@ -71,6 +80,11 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal(1, await context.InventoryMovements.CountAsync());
             Assert.Equal(2, await context.SaleEvents.CountAsync());
             Assert.Equal(2, await context.IdempotencyRecords.CountAsync());
+
+            var detailsAfterRelease = await detailsRepository.GetDetailsAsync(seed.SaleId);
+            Assert.NotNull(detailsAfterRelease);
+            Assert.Equal(1, detailsAfterRelease.Lines[0].ActiveReservedQuantity);
+            Assert.Equal(2, detailsAfterRelease.Lines[0].AvailableStock);
 
             var overRelease = await Assert.ThrowsAsync<SaleStockReservationException>(() =>
                 repository.ReleaseAsync(releaseCommand with
