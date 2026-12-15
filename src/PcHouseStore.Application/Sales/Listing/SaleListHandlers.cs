@@ -32,7 +32,7 @@ public sealed class SaleListQueryValidator : ISaleListQueryValidator
                 errors.Add(new(nameof(query.Statuses), "invalid_status", "At least one status is required when the status filter is supplied."));
             foreach (var status in query.Statuses)
             {
-                if (!AllowedStatuses.Contains(status))
+                if (!AllowedStatuses.Contains(status.Trim().ToUpperInvariant()))
                     errors.Add(new(nameof(query.Statuses), "invalid_status", $"Status '{status}' is not supported."));
             }
         }
