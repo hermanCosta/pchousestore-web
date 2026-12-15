@@ -29,6 +29,7 @@ const customer = {
   email: "john@example.ie",
   isActive: true,
 };
+
 const product = {
   id: "20",
   kind: "PRODUCT" as const,
@@ -39,6 +40,7 @@ const product = {
   requiresBadSectorCount: false,
   isActive: true,
 };
+
 const service = {
   id: "21",
   kind: "SERVICE" as const,
@@ -49,12 +51,14 @@ const service = {
   requiresBadSectorCount: true,
   isActive: true,
 };
+
 const fault = {
   id: "30",
   code: "FLT-000001",
   description: "Device does not start",
   isActive: true,
 };
+
 const created = {
   id: "100",
   displayNumber: 126,
@@ -108,103 +112,125 @@ describe("CreateServiceOrder", () => {
   it(
     "creates a ServiceOrder with the canonical booking payload and fresh employee challenge",
     async () => {
-    const user = userEvent.setup();
-    const onCreated = vi.fn();
-    render(<CreateServiceOrder onCreated={onCreated} />);
+      const user = userEvent.setup();
+      const onCreated = vi.fn();
+      render(<CreateServiceOrder onCreated={onCreated} />);
 
-    await screen.findByRole("option", { name: /John Smith/ });
-    await user.selectOptions(screen.getByLabelText("Select customer"), "10");
-    await user.type(screen.getByLabelText("Brand"), "Dell");
-    await user.type(screen.getByLabelText("Model"), "Latitude");
-    await user.type(screen.getByLabelText("Serial number"), "ABC123");
-    await user.click(
-      screen.getByRole("checkbox", { name: /Device does not start/ }),
-    );
-    await user.selectOptions(screen.getByLabelText("Catalogue item"), "20");
-    await user.click(screen.getByRole("button", { name: "Add item" }));
-    await user.type(
-      screen.getByLabelText("Initial note (optional)"),
-      "Customer reports random shutdowns.",
-    );
+      await screen.findByRole("option", { name: /John Smith/ });
+      await user.selectOptions(screen.getByLabelText("Select customer"), "10");
+      await user.type(screen.getByLabelText("Brand"), "Dell");
+      await user.type(screen.getByLabelText("Model"), "Latitude");
+      await user.type(screen.getByLabelText("Serial number"), "ABC123");
+      await user.click(
+        screen.getByRole("checkbox", { name: /Device does not start/ }),
+      );
+      await user.selectOptions(screen.getByLabelText("Catalogue item"), "20");
+      await user.click(screen.getByRole("button", { name: "Add item" }));
+      await user.type(
+        screen.getByLabelText("Initial note (optional)"),
+        "Customer reports random shutdowns.",
+      );
 
-    await user.click(
-      screen.getByRole("button", {
-        name: "Verify employee and create Service Order",
-      }),
-    );
-    expect(
-      await screen.findByRole("dialog", { name: "Employee verification" }),
-    ).toBeInTheDocument();
+      await user.click(
+        screen.getByRole("button", {
+          name: "Verify employee and create Service Order",
+        }),
+      );
+      expect(
+        await screen.findByRole("dialog", { name: "Employee verification" }),
+      ).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("Employee employee code"), "EMP001");
-    await user.type(
-      screen.getByLabelText("Employee password"),
-      "employee-secret",
-    );
-    await user.click(screen.getByRole("button", { name: "Confirm change" }));
+      await user.type(
+        screen.getByLabelText("Employee employee code"),
+        "EMP001",
+      );
+      await user.type(
+        screen.getByLabelText("Employee password"),
+        "employee-secret",
+      );
+      await user.click(screen.getByRole("button", { name: "Confirm change" }));
 
-    await waitFor(() => expect(mocks.createServiceOrder).toHaveBeenCalledWith(
-      expect.objectContaining({
-        customerId: "10",
-        newDevice: { brand: "Dell", model: "Latitude", serialNumber: "ABC123" },
-        faultIds: ["30"],
-        lines: [{ catalogueItemId: "20", quantity: 1, discount: 0 }],
-        badSector: null,
-        initialNote: "Customer reports random shutdowns.",
-        employeeCode: "EMP001",
-        employeePassword: "employee-secret",
-      }),
-      "2e7bcf9c-f40d-4f9e-bdc7-fef2e8e4c452",
-    ));
-    expect(onCreated).toHaveBeenCalledWith(126);
-  });
+      await waitFor(() =>
+        expect(mocks.createServiceOrder).toHaveBeenCalledWith(
+          expect.objectContaining({
+            customerId: "10",
+            newDevice: {
+              brand: "Dell",
+              model: "Latitude",
+              serialNumber: "ABC123",
+            },
+            faultIds: ["30"],
+            lines: [{ catalogueItemId: "20", quantity: 1, discount: 0 }],
+            badSector: null,
+            initialNote: "Customer reports random shutdowns.",
+            employeeCode: "EMP001",
+            employeePassword: "employee-secret",
+          }),
+          "2e7bcf9c-f40d-4f9e-bdc7-fef2e8e4c452",
+        ),
+      );
+      expect(onCreated).toHaveBeenCalledWith(126);
+    },
+  );
 
   it(
     "requires a bad-sector count when a selected Service requires it",
     async () => {
-    const user = userEvent.setup();
-    render(<CreateServiceOrder onCreated={vi.fn()} />);
-    await screen.findByRole("option", { name: /John Smith/ });
+      const user = userEvent.setup();
+      render(<CreateServiceOrder onCreated={vi.fn()} />);
+      await screen.findByRole("option", { name: /John Smith/ });
 
-    await user.selectOptions(screen.getByLabelText("Select customer"), "10");
-    await user.type(screen.getByLabelText("Brand"), "Dell");
-    await user.type(screen.getByLabelText("Model"), "Latitude");
-    await user.type(screen.getByLabelText("Serial number"), "ABC123");
-    await user.click(screen.getByRole("checkbox", { name: /Device does not start/ }));
-    await user.selectOptions(screen.getByLabelText("Catalogue item"), "21");
-    await user.click(screen.getByRole("button", { name: "Add item" }));
+      await user.selectOptions(screen.getByLabelText("Select customer"), "10");
+      await user.type(screen.getByLabelText("Brand"), "Dell");
+      await user.type(screen.getByLabelText("Model"), "Latitude");
+      await user.type(screen.getByLabelText("Serial number"), "ABC123");
+      await user.click(
+        screen.getByRole("checkbox", { name: /Device does not start/ }),
+      );
+      await user.selectOptions(screen.getByLabelText("Catalogue item"), "21");
+      await user.click(screen.getByRole("button", { name: "Add item" }));
 
-    expect(screen.getByLabelText(/HDD bad-sector count/)).toBeRequired();
-    await user.click(screen.getByRole("button", { name: "Verify employee and create Service Order" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Enter a whole-number HDD bad-sector count",
-    );
-    expect(mocks.createServiceOrder).not.toHaveBeenCalled();
-  });
+      expect(screen.getByLabelText(/HDD bad-sector count/)).toBeRequired();
+      await user.click(
+        screen.getByRole("button", {
+          name: "Verify employee and create Service Order",
+        }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Enter a whole-number HDD bad-sector count",
+      );
+      expect(mocks.createServiceOrder).not.toHaveBeenCalled();
+    },
+  );
 
   it(
     "creates a customer through CAT-01 and selects the returned record",
     async () => {
-    const user = userEvent.setup();
-    mocks.createCustomer.mockResolvedValue(customer);
-    render(<CreateServiceOrder onCreated={vi.fn()} />);
-    await screen.findByRole("option", { name: /John Smith/ });
-    await user.click(screen.getByRole("button", { name: "Create customer" }));
+      const user = userEvent.setup();
+      mocks.createCustomer.mockResolvedValue(customer);
+      render(<CreateServiceOrder onCreated={vi.fn()} />);
+      await screen.findByRole("option", { name: /John Smith/ });
+      await user.click(
+        screen.getByRole("button", { name: "Create customer" }),
+      );
 
-    await user.type(screen.getByLabelText("First name"), "John");
-    await user.type(screen.getByLabelText("Last name"), "Smith");
-    await user.type(screen.getByLabelText("Phone"), "+3531234567");
-    await user.click(
-      screen.getByRole("button", { name: "Save and select customer" }),
-    );
+      await user.type(screen.getByLabelText("First name"), "John");
+      await user.type(screen.getByLabelText("Last name"), "Smith");
+      await user.type(screen.getByLabelText("Phone"), "+3531234567");
+      await user.click(
+        screen.getByRole("button", { name: "Save and select customer" }),
+      );
 
-    await waitFor(() => expect(mocks.createCustomer).toHaveBeenCalledWith({
-      firstName: "John",
-      lastName: "Smith",
-      phone: "+3531234567",
-      isInternational: false,
-      email: null,
-    }));
-    expect(screen.getByLabelText("Select customer")).toHaveValue("10");
-  });
+      await waitFor(() =>
+        expect(mocks.createCustomer).toHaveBeenCalledWith({
+          firstName: "John",
+          lastName: "Smith",
+          phone: "+3531234567",
+          isInternational: false,
+          email: null,
+        }),
+      );
+      expect(screen.getByLabelText("Select customer")).toHaveValue("10");
+    },
+  );
 });
