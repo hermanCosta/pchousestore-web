@@ -44,6 +44,13 @@ public sealed class SaleRecordConfiguration : IEntityTypeConfiguration<SaleRecor
         builder.Property(x => x.CancelledAt).HasColumnName("cancelled_at").HasColumnType("timestamp with time zone");
         builder.Property(x => x.CancelledByEmployeeId).HasColumnName("cancelled_by_employee_id");
 
+        builder.HasIndex(x => x.CompanyId).HasDatabaseName("ix_sale_company_id");
+        builder.HasIndex(x => new { x.ShopId, x.CompanyId }).HasDatabaseName("ix_sale_shop_company");
+        builder.HasIndex(x => new { x.CustomerId, x.CompanyId }).HasDatabaseName("ix_sale_customer_company");
+        builder.HasIndex(x => new { x.CreatedByEmployeeId, x.CompanyId }).HasDatabaseName("ix_sale_created_by_employee_company");
+        builder.HasIndex(x => new { x.DeliveredByEmployeeId, x.CompanyId }).HasDatabaseName("ix_sale_delivered_by_employee_company");
+        builder.HasIndex(x => new { x.CancelledByEmployeeId, x.CompanyId }).HasDatabaseName("ix_sale_cancelled_by_employee_company");
+
         builder.HasIndex(x => new { x.ShopId, x.Status, x.CreatedAt, x.Id })
             .IsDescending(false, false, true, true)
             .HasDatabaseName("ix_sale_shop_status_created");
@@ -134,6 +141,7 @@ public sealed class SaleEventRecordConfiguration : IEntityTypeConfiguration<Sale
         builder.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(x => x.PayloadJson).HasColumnName("payload_json").HasColumnType("jsonb").IsRequired();
 
+        builder.HasIndex(x => new { x.ShopId, x.CompanyId }).HasDatabaseName("ix_sale_event_shop_company");
         builder.HasIndex(x => new { x.SaleId, x.ShopId, x.CompanyId, x.OccurredAt, x.Id })
             .HasDatabaseName("ix_sale_event_sale_time");
         builder.HasIndex(x => new { x.EmployeeId, x.CompanyId, x.OccurredAt })
