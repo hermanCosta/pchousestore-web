@@ -38,6 +38,7 @@ export default function Sales() {
   const [sales, setSales] = useState<SaleListItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
+  const [refreshVersion, setRefreshVersion] = useState(0);
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -77,7 +78,7 @@ export default function Sales() {
     } finally {
       setLoading(false);
     }
-  }, [page, appliedSearch, statusFilter]);
+  }, [page, appliedSearch, statusFilter, refreshVersion]);
 
   useEffect(() => {
     void loadSales();
@@ -186,7 +187,9 @@ export default function Sales() {
       setEmployeeCode("");
       setEmployeePassword("");
       setPage(1);
-      await loadSales();
+      setAppliedSearch("");
+      setSearch("");
+      setRefreshVersion((value) => value + 1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The Sale could not be created.");
     } finally {
