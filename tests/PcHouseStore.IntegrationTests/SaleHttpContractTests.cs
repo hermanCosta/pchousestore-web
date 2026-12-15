@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PcHouseStore.Api;
 using PcHouseStore.Application.Sales.Creation;
+using PcHouseStore.Application.Sales.Listing;
 
 namespace PcHouseStore.IntegrationTests;
 
@@ -80,6 +81,71 @@ public sealed class SaleHttpContractTests
         using var json = await JsonDocument.ParseAsync(body);
         Assert.Equal("customer_not_found", json.RootElement.GetProperty("code").GetString());
         Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ListEndpoint_ParsesShopScopedFiltersAndReturnsPage()
+    {
+        var page = new SaleListPageDto(
+            [new("1001", "OPEN", DateTime.UtcNow, "20", "Customer Name", "+353000000000", 100m, "EUR", 1)],
+            2, 10, 11, 2);
+        var handler = new StubSaleListHandler(page);
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString(
+            "?search=Customer&status=open&createdFrom=2026-12-01T00:00:00Z&createdTo=2026-12-14T23:59:59Z&page=2&pageSize=10&sortDirection=asc");
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var list = typeof(SaleEndpoints).GetMethod("ListAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(list.Invoke(null,
+            [context, handler, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal("Customer", handler.Query!.Search);
+        Assert.Equal(["OPEN"], handler.Query.Statuses);
+        Assert.Equal(2, handler.Query.Page);
+        Assert.Equal(10, handler.Query.PageSize);
+        Assert.Equal("asc", handler.Query.SortDirection);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal(11, json.RootElement.GetProperty("totalCount").GetInt64());
+        Assert.Single(json.RootElement.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task ListEndpoint_RejectsDateWithoutExplicitOffset()
+    {
+        var handler = new StubSaleListHandler(new([], 1, 20, 0, 0));
+        var context = new DefaultHttpContext();
+        context.Request.QueryString = new QueryString("?createdFrom=2026-12-01");
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var list = typeof(SaleEndpoints).GetMethod("ListAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(list.Invoke(null,
+            [context, handler, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Query);
+    }
+
+    private sealed class StubSaleListHandler(SaleListPageDto result) : ISaleListQueryHandler
+    {
+        public SaleListQuery? Query { get; private set; }
+
+        public Task<SaleListPageDto> HandleAsync(SaleListQuery query, CancellationToken cancellationToken = default)
+        {
+            Query = query;
+            return Task.FromResult(result);
+        }
     }
 
     private sealed class StubSaleCreationHandler(
