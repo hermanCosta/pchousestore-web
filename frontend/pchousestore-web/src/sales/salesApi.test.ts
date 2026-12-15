@@ -75,29 +75,29 @@ describe("Sales API", () => {
   it(
     "searches customers and catalogue using their existing query contracts",
     async () => {
-    fetchMock
-      .mockResolvedValueOnce(jsonResponse({ items: [] }))
-      .mockResolvedValueOnce(jsonResponse({ items: [] }));
+      fetchMock
+        .mockResolvedValueOnce(jsonResponse({ items: [] }))
+        .mockResolvedValueOnce(jsonResponse({ items: [] }));
 
-    await expect(searchSaleCustomers("Customer")).resolves.toEqual({
-      items: [],
-    });
-    await expect(searchSaleCatalogue("Laptop")).resolves.toEqual({
-      items: [],
-    });
+      await expect(searchSaleCustomers("Customer")).resolves.toEqual({
+        items: [],
+      });
+      await expect(searchSaleCatalogue("Laptop")).resolves.toEqual({
+        items: [],
+      });
 
-    expect(String(fetchMock.mock.calls[0]![0])).toBe(
-      "https://api.test/api/v1/customers/queries",
-    );
-    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({
-      search: "Customer",
-      includeInactive: false,
-      page: 1,
-      pageSize: 20,
-    });
-    expect(String(fetchMock.mock.calls[1]![0])).toBe(
-      "https://api.test/api/v1/catalog-items/queries",
-    );
+      expect(String(fetchMock.mock.calls[0]![0])).toBe(
+        "https://api.test/api/v1/customers/queries",
+      );
+      expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({
+        search: "Customer",
+        includeInactive: false,
+        page: 1,
+        pageSize: 20,
+      });
+      expect(String(fetchMock.mock.calls[1]![0])).toBe(
+        "https://api.test/api/v1/catalog-items/queries",
+      );
       expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toEqual({
         search: "Laptop",
         includeInactive: false,
@@ -154,32 +154,35 @@ describe("Sales API", () => {
   it(
     "preserves structured API errors and does not request without a Shop token",
     async () => {
-    fetchMock.mockResolvedValue(
-      jsonResponse(
-        { code: "invalid_employee_credentials", message: "Challenge failed." },
-        401,
-      ),
-    );
+      fetchMock.mockResolvedValue(
+        jsonResponse(
+          {
+            code: "invalid_employee_credentials",
+            message: "Challenge failed.",
+          },
+          401,
+        ),
+      );
 
-    await expect(
-      createSale(
-        "20",
-        [{ catalogueItemId: "50", quantity: 1 }],
-        credentials,
-        idempotencyKey,
-      ),
-    ).rejects.toMatchObject({
-      name: "SalesApiError",
-      status: 401,
-      code: "invalid_employee_credentials",
-      message: "Challenge failed.",
-    } satisfies Partial<SalesApiError>);
+      await expect(
+        createSale(
+          "20",
+          [{ catalogueItemId: "50", quantity: 1 }],
+          credentials,
+          idempotencyKey,
+        ),
+      ).rejects.toMatchObject({
+        name: "SalesApiError",
+        status: 401,
+        code: "invalid_employee_credentials",
+        message: "Challenge failed.",
+      } satisfies Partial<SalesApiError>);
 
-    tokenMock.mockResolvedValue(null);
-    fetchMock.mockReset();
-    await expect(listSales()).rejects.toThrow(
-      "Your Shop session has expired. Sign in again.",
-    );
+      tokenMock.mockResolvedValue(null);
+      fetchMock.mockReset();
+      await expect(listSales()).rejects.toThrow(
+        "Your Shop session has expired. Sign in again.",
+      );
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
