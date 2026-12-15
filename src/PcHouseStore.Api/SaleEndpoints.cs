@@ -194,6 +194,26 @@ public static class SaleEndpoints
         int statusCode,
         string code,
         string message,
+        IReadOnlyList<SaleListValidationError> errors)
+    {
+        var body = new Dictionary<string, object?> { ["code"] = code, ["message"] = message };
+        if (errors.Count > 0)
+            body["errors"] = errors.Select(error => new
+            {
+                field = error.Field,
+                code = error.Code,
+                message = error.Message
+            }).ToArray();
+        if (statusCode == 500)
+            body["traceId"] = context.TraceIdentifier;
+        return Results.Json(body, statusCode: statusCode);
+    }
+
+    private static IResult Error(
+        HttpContext context,
+        int statusCode,
+        string code,
+        string message,
         IReadOnlyList<SaleCreationValidationError>? errors = null)
     {
         var body = new Dictionary<string, object?> { ["code"] = code, ["message"] = message };
