@@ -569,22 +569,37 @@ public sealed class InventoryReservationPersistenceTests
 
             await using (var transaction = await context.Database.BeginTransactionAsync())
             {
-                reservationId = await context.Database.SqlQuery<long>($"""
+                var connection = (NpgsqlConnection)context.Database.GetDbConnection();
+                var dbTransaction = (NpgsqlTransaction)transaction.GetDbTransaction();
+                await using var header = new NpgsqlCommand("""
                     INSERT INTO inventory_reservation
                         (company_id, shop_id, service_order_id, created_by_employee_id, created_at, status)
-                    VALUES ({seed.CompanyId}, {seed.ShopId}, {seed.ServiceOrderId}, {seed.EmployeeId}, {DateTime.UtcNow}, 'ACTIVE')
-                    RETURNING id AS "Value"
-                    """).SingleAsync();
-                reservationLineId = await context.Database.SqlQuery<long>($"""
+                    VALUES (@company_id, @shop_id, @service_order_id, @employee_id, now(), 'ACTIVE')
+                    RETURNING id
+                    """, connection, dbTransaction);
+                header.Parameters.AddWithValue("company_id", seed.CompanyId);
+                header.Parameters.AddWithValue("shop_id", seed.ShopId);
+                header.Parameters.AddWithValue("service_order_id", seed.ServiceOrderId);
+                header.Parameters.AddWithValue("employee_id", seed.EmployeeId);
+                reservationId = (long)(await header.ExecuteScalarAsync())!;
+
+                await using var line = new NpgsqlCommand("""
                     INSERT INTO inventory_reservation_line
                         (company_id, shop_id, service_order_id, reservation_id, service_order_item_id,
                          product_catalog_item_id, shop_inventory_id, source_item_type,
                          quantity_requested, quantity_reserved)
-                    VALUES ({seed.CompanyId}, {seed.ShopId}, {seed.ServiceOrderId}, {reservationId},
-                            {seed.ServiceOrderItemId}, {seed.ProductCatalogItemId}, {seed.ShopInventoryId},
-                            'PRODUCT', 2, 2)
-                    RETURNING id AS "Value"
-                    """).SingleAsync();
+                    VALUES (@company_id, @shop_id, @service_order_id, @reservation_id, @item_id,
+                            @product_id, @inventory_id, 'PRODUCT', 2, 2)
+                    RETURNING id
+                    """, connection, dbTransaction);
+                line.Parameters.AddWithValue("company_id", seed.CompanyId);
+                line.Parameters.AddWithValue("shop_id", seed.ShopId);
+                line.Parameters.AddWithValue("service_order_id", seed.ServiceOrderId);
+                line.Parameters.AddWithValue("reservation_id", reservationId);
+                line.Parameters.AddWithValue("item_id", seed.ServiceOrderItemId);
+                line.Parameters.AddWithValue("product_id", seed.ProductCatalogItemId);
+                line.Parameters.AddWithValue("inventory_id", seed.ShopInventoryId);
+                reservationLineId = (long)(await line.ExecuteScalarAsync())!;
                 await transaction.CommitAsync();
             }
 
