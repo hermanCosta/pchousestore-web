@@ -70,8 +70,8 @@ The shared financial ledger owns payment and balance facts. The Stock module own
 Exact routes and DTOs are to be implemented alongside the owning command slices. Required command semantics:
 - Create Sale: `POST /api/v1/sales`. ShopSession, Company-scoped customer/catalogue validation, fresh employee challenge, `Idempotency-Key`, atomic Sale/SaleItem/event persistence. All three profiles are permitted. Implemented; no stock reservation or movement is created by this command.
 - Read/list Sale: `GET /api/v1/sales`. Shop-scoped; never accept CompanyId/ShopId as authority from the client. Supports search, status, created-date range and bounded page/pageSize. All three profiles are permitted. The financial balance projection remains FIN-01-owned and is not duplicated in this response.
-- Initial UI: the authenticated Sales workspace exposes Shop-scoped listing and Sale creation, with customer/catalogue lookup and a fresh employee credential challenge. It intentionally does not offer payment, reservation, delivery or cancellation controls until their owning workflows are implemented.
-- Reserve/release: STOCK-owned commands referencing SaleItem; all three profiles are permitted and each command requires a fresh employee challenge.
+- Initial UI: the authenticated Sales workspace exposes Shop-scoped listing and Sale creation, with customer/catalogue lookup and a fresh employee credential challenge. Payment, reservation, delivery and cancellation controls remain hidden until their owning frontend workflows are implemented.
+- Reserve/release: STOCK-owned commands reference the exact SaleItem through `POST /api/v1/sales/{saleId}/items/{saleItemId}/reservations` and `POST /api/v1/sales/{saleId}/items/{saleItemId}/reservation-releases`. Both require a fresh employee challenge and `Idempotency-Key`; Company/Shop and employee identity are backend-derived. All three profiles are permitted. Reservation is partial up to currently available stock and the uncommitted SaleItem quantity; release cannot exceed remaining active reservation. Both operations use the shared reservation ledger/counter and append a SaleEvent. They do not change on-hand quantity or create inventory movements.
 - Record payment/settlement: FIN-01-owned command; no Sale-specific payment table.
 - Deliver: fresh employee challenge, idempotency key, zero-balance guard, concurrency-safe atomic event and delivery timestamp. All three profiles are permitted.
 - Cancel: all three profiles may cancel an unpaid Sale, releasing active reservations atomically. Cancellation after any settled payment remains a separate unresolved business flow and must not be inferred.
@@ -87,6 +87,7 @@ Common Sale workspace: create Sale, select/search Customer and catalogue entries
 - [x] AC-02: Sale creation persists Sale and SaleItems atomically with immutable price/description snapshots.
 - [x] AC-03: Creating a Sale does not reserve or consume stock.
 - [ ] AC-04: Partial payments are recorded through FIN-01 and do not consume stock or permit delivery.
+- [ ] AC-11: SaleItem reserve/release commands use the shared STOCK ledger, require fresh employee challenge and idempotency, preserve SaleItem quantity limits, and do not change on-hand stock or create movements.
 - [ ] AC-05: Full settlement consumes Product stock exactly once, atomically with settlement; active reservations are consumed first.
 - [ ] AC-06: Delivery is rejected while balance is positive, including concurrent/stale requests.
 - [ ] AC-07: Successful delivery is a separate employee-attributed, idempotent event and cannot be duplicated.
@@ -97,7 +98,7 @@ Common Sale workspace: create Sale, select/search Customer and catalogue entries
 ## 10. Test scenarios
 
 Unit tests: Sale line and money validation, quantity whole-number validation, settlement/delivery eligibility, snapshot immutability.
-Integration tests: tenant isolation; transactional Sale/SaleItem/event creation; no implicit reservation or stock movement; catalogue/customer snapshots; idempotent replay and request-key conflict; Shop-scoped listing, filters and pagination; partial/full settlement; atomic stock consumption; negative quantity-stock balance; serialized-unit non-negativity; delivery balance guard under concurrency; no implicit restock on refund.
+Integration tests: tenant isolation; transactional Sale/SaleItem/event creation; no implicit reservation or stock movement; catalogue/customer snapshots; idempotent replay and request-key conflict; Shop-scoped listing, filters and pagination; SaleItem reservation/release, SaleEvent attribution, shared reserved-counter reconciliation, no on-hand movement, quantity caps and replay; partial/full settlement; atomic stock consumption; negative quantity-stock balance; serialized-unit non-negativity; delivery balance guard under concurrency; no implicit restock on refund.
 Frontend tests: Sale creation validation, line editing, payment/balance projection, explicit reservation controls, delivery disabled until server-confirmed settlement, confirmation and error/conflict states.
 
 ## 11. Open questions
