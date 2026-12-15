@@ -16,6 +16,7 @@
   <ItemGroup>
     <Compile Include="CatalogueEndpoints.cs" />
     <Compile Include="EmployeeAdministrationEndpoints.cs" />
+    <Compile Include="DeviceEndpoints.cs" />
     <Compile Include="EmployeeCredentialPolicy.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="ServiceOrderHistoryAdapters.cs" />
