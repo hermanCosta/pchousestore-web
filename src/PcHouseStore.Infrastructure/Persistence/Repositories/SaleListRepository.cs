@@ -88,4 +88,117 @@ public sealed class SaleListRepository(
             : (int)Math.Ceiling(totalCount / (double)query.PageSize);
         return new SaleListPageDto(items, query.Page, query.PageSize, totalCount, totalPages);
     }
+
+    public async Task<SaleDetailsDto?> GetDetailsAsync(
+        long saleId,
+        CancellationToken cancellationToken = default)
+    {
+        var companyId = shopSession.CompanyId;
+        var shopId = shopSession.ShopId;
+        var activeScope = await dbContext.Shops.AsNoTracking().AnyAsync(
+            shop => shop.Id == shopId && shop.CompanyId == companyId && shop.IsActive,
+            cancellationToken);
+        var activeCompany = await dbContext.Companies.AsNoTracking().AnyAsync(
+            company => company.Id == companyId && company.IsActive,
+            cancellationToken);
+        if (!activeScope || !activeCompany)
+            throw new UnauthorizedAccessException("The active ShopSession is no longer valid.");
+
+        var sale = await dbContext.Sales.AsNoTracking().SingleOrDefaultAsync(
+            row => row.Id == saleId && row.CompanyId == companyId && row.ShopId == shopId,
+            cancellationToken);
+        if (sale is null)
+            return null;
+
+        var customer = await (
+            from row in dbContext.Customers.AsNoTracking()
+            join person in dbContext.People.AsNoTracking()
+                on new { row.PersonId, row.CompanyId }
+                equals new { PersonId = person.Id, person.CompanyId }
+            where row.Id == sale.CustomerId && row.CompanyId == companyId
+            select new
+            {
+                CustomerId = row.Id,
+                CustomerName = (person.FirstName + " " + person.LastName).Trim(),
+                CustomerPhone = row.PhoneE164
+            }).SingleAsync(cancellationToken);
+
+        var saleItems = await dbContext.SaleItems.AsNoTracking()
+            .Where(item => item.SaleId == sale.Id && item.CompanyId == companyId)
+            .OrderBy(item => item.Id)
+            .ToListAsync(cancellationToken);
+        var productIds = saleItems
+            .Where(item => item.ItemKindSnapshot == "PRODUCT")
+            .Select(item => item.CatalogItemId)
+            .Distinct()
+            .ToArray();
+
+        var catalogue = await dbContext.CatalogItems.AsNoTracking()
+            .Where(item => item.CompanyId == companyId && productIds.Contains(item.Id))
+            .Select(item => new { item.Id, item.InventoryTrackingMode })
+            .ToDictionaryAsync(item => item.Id, cancellationToken);
+
+        var reservableProductIds = catalogue
+            .Where(pair => pair.Value.InventoryTrackingMode == "QUANTITY")
+            .Select(pair => pair.Key)
+            .ToArray();
+
+        var reservations = await dbContext.InventoryReservationLines.AsNoTracking()
+            .Where(line => line.SaleId == sale.Id && line.CompanyId == companyId &&
+                           line.ShopId == shopId && line.SaleItemId != null)
+            .GroupBy(line => line.SaleItemId!.Value)
+            .Select(group => new
+            {
+                SaleItemId = group.Key,
+                ActiveReservedQuantity = group.Sum(line => line.QuantityReserved - line.QuantityReleased)
+            })
+            .ToDictionaryAsync(row => row.SaleItemId, row => row.ActiveReservedQuantity, cancellationToken);
+
+        var inventories = await dbContext.ShopInventories.AsNoTracking()
+            .Where(inventory => inventory.CompanyId == companyId && inventory.ShopId == shopId &&
+                                reservableProductIds.Contains(inventory.ProductCatalogItemId))
+            .ToDictionaryAsync(inventory => inventory.ProductCatalogItemId, cancellationToken);
+
+        var lines = saleItems.Select(item =>
+        {
+            var canReserve = item.ItemKindSnapshot == "PRODUCT" &&
+                             catalogue.TryGetValue(item.CatalogItemId, out var catalogueItem) &&
+                             catalogueItem.InventoryTrackingMode == "QUANTITY";
+            var activeReserved = canReserve && reservations.TryGetValue(item.Id, out var quantity)
+                ? quantity
+                : 0;
+            int? availableStock = null;
+            if (canReserve)
+            {
+                var availableInventory = inventories.GetValueOrDefault(item.CatalogItemId);
+                availableStock = availableInventory is null
+                    ? 0
+                    : Math.Max(availableInventory.QuantityOnHand - availableInventory.QuantityReserved, 0);
+            }
+
+            return new SaleDetailsLineDto(
+                item.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                item.CatalogItemId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                item.ItemKindSnapshot,
+                item.DescriptionSnapshot,
+                item.Quantity,
+                item.UnitPrice,
+                item.LineTotal,
+                activeReserved,
+                availableStock,
+                canReserve);
+        }).ToArray();
+
+        return new SaleDetailsDto(
+            sale.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            sale.Status,
+            sale.CreatedAt,
+            customer.CustomerId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            customer.CustomerName,
+            customer.CustomerPhone,
+            sale.CurrencyCode,
+            sale.Total,
+            lines);
+    }
+
 }
