@@ -48,7 +48,12 @@ describe("Sales API", () => {
     fetchMock.mockResolvedValue(jsonResponse(page));
 
     await expect(
-      listSales({ search: " Customer ", status: "OPEN", page: 2, pageSize: 20 }),
+      listSales({
+        search: " Customer ",
+        status: "OPEN",
+        page: 2,
+        pageSize: 20,
+      }),
     ).resolves.toEqual(page);
 
     const [url, init] = fetchMock.mock.calls[0]!;
@@ -72,8 +77,12 @@ describe("Sales API", () => {
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }));
 
-    await expect(searchSaleCustomers("Customer")).resolves.toEqual({ items: [] });
-    await expect(searchSaleCatalogue("Laptop")).resolves.toEqual({ items: [] });
+    await expect(searchSaleCustomers("Customer")).resolves.toEqual({
+      items: [],
+    });
+    await expect(searchSaleCatalogue("Laptop")).resolves.toEqual({
+      items: [],
+    });
 
     expect(String(fetchMock.mock.calls[0]![0])).toBe(
       "https://api.test/api/v1/customers/queries",
@@ -95,41 +104,49 @@ describe("Sales API", () => {
     });
   });
 
-  it("creates a Sale with the HTTP contract's employee challenge and idempotency key", async () => {
-    const created = {
-      id: "1001",
-      status: "OPEN",
-      currencyCode: "EUR",
-      createdAtUtc: "2026-12-15T10:00:00Z",
-      customerId: "20",
-      customerName: "Test Customer",
-      total: 100,
-      lines: [],
-    };
-    fetchMock.mockResolvedValue(jsonResponse(created, 201));
+  it(
+    "creates a Sale with the HTTP contract's employee challenge and idempotency key",
+    async () => {
+      const created = {
+        id: "1001",
+        status: "OPEN",
+        currencyCode: "EUR",
+        createdAtUtc: "2026-12-15T10:00:00Z",
+        customerId: "20",
+        customerName: "Test Customer",
+        total: 100,
+        lines: [],
+      };
+      fetchMock.mockResolvedValue(jsonResponse(created, 201));
 
-    await expect(
-      createSale("20", [{ catalogueItemId: "50", quantity: 2 }], credentials, idempotencyKey),
-    ).resolves.toEqual(created);
+      await expect(
+        createSale(
+          "20",
+          [{ catalogueItemId: "50", quantity: 2 }],
+          credentials,
+          idempotencyKey,
+        ),
+      ).resolves.toEqual(created);
 
-    const [url, init] = fetchMock.mock.calls[0]!;
-    expect(String(url)).toBe("https://api.test/api/v1/sales");
-    expect(init?.method).toBe("POST");
-    expect(init?.headers).toEqual({
-      Accept: "application/json",
-      Authorization: "Bearer shop-token",
-      "Content-Type": "application/json",
-      "Idempotency-Key": idempotencyKey,
-    });
-    expect(JSON.parse(String(init?.body))).toEqual({
-      customerId: "20",
-      lines: [{ catalogueItemId: "50", quantity: 2 }],
-      employeeCode: "EMP001",
-      employeePassword: "secret",
-    });
-    expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
-    expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
-  });
+      const [url, init] = fetchMock.mock.calls[0]!;
+      expect(String(url)).toBe("https://api.test/api/v1/sales");
+      expect(init?.method).toBe("POST");
+      expect(init?.headers).toEqual({
+        Accept: "application/json",
+        Authorization: "Bearer shop-token",
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      });
+      expect(JSON.parse(String(init?.body))).toEqual({
+        customerId: "20",
+        lines: [{ catalogueItemId: "50", quantity: 2 }],
+        employeeCode: "EMP001",
+        employeePassword: "secret",
+      });
+      expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
+      expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+    },
+  );
 
   it("preserves structured API errors and does not request without a Shop token", async () => {
     fetchMock.mockResolvedValue(
@@ -140,7 +157,12 @@ describe("Sales API", () => {
     );
 
     await expect(
-      createSale("20", [{ catalogueItemId: "50", quantity: 1 }], credentials, idempotencyKey),
+      createSale(
+        "20",
+        [{ catalogueItemId: "50", quantity: 1 }],
+        credentials,
+        idempotencyKey,
+      ),
     ).rejects.toMatchObject({
       name: "SalesApiError",
       status: 401,
