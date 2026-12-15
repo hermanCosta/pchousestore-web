@@ -533,6 +533,11 @@ public sealed class InventoryReservationPersistenceTests
                 .Where(item => item.Id == reservation.Id).Select(item => item.Status).SingleAsync());
             Assert.Empty(await context.InventoryMovements
                 .Where(movement => movement.MovementKind == "SALE_CONSUMPTION").ToListAsync());
+
+            var protectedRollback = await Assert.ThrowsAsync<PostgresException>(() =>
+                context.Database.MigrateAsync("20261215020000_AddSalesPersistence"));
+            Assert.Contains("Cannot roll back Sale reservation extension while Sale reservations exist.", protectedRollback.Message);
+            Assert.True(await context.InventoryReservations.AnyAsync(item => item.Id == reservation.Id));
         }
         finally
         {
@@ -613,6 +618,15 @@ public sealed class InventoryReservationPersistenceTests
                 .Where(item => item.Id == reservationLineId).Select(item => item.ServiceOrderItemId).SingleAsync());
             Assert.Null(await context.InventoryReservationLines
                 .Where(item => item.Id == reservationLineId).Select(item => item.SaleItemId).SingleAsync());
+            Assert.Equal(2, await ScalarIntAsync(context,
+                "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
+
+            await context.Database.MigrateAsync("20261215020000_AddSalesPersistence");
+
+            Assert.Equal(1, await ScalarIntAsync(context,
+                $"SELECT COUNT(*) FROM inventory_reservation WHERE id = {reservationId} AND service_order_id = {seed.ServiceOrderId}"));
+            Assert.Equal(1, await ScalarIntAsync(context,
+                $"SELECT COUNT(*) FROM inventory_reservation_line WHERE id = {reservationLineId} AND service_order_item_id = {seed.ServiceOrderItemId}"));
             Assert.Equal(2, await ScalarIntAsync(context,
                 "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
         }
