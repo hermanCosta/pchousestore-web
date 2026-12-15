@@ -72,21 +72,34 @@ public sealed class ServiceOrderPickupCommandHandler(
             string.IsNullOrWhiteSpace(command.EmployeeCredentials.Password))
             throw new ServiceOrderPickupException("invalid_employee_credentials", "Fresh employee credentials are required.", 401);
 
-        if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
+        long companyId;
+        try
+        {
+            companyId = shopSession.CompanyId;
+            if (companyId <= 0 || shopSession.ShopId <= 0)
+                throw new ServiceOrderPickupException("shop_session_required", "An active ShopSession is required.", 401);
+        }
+        catch (UnauthorizedAccessException)
+        {
             throw new ServiceOrderPickupException("shop_session_required", "An active ShopSession is required.", 401);
+        }
 
         ValidatedEmployee actor;
         try
         {
             actor = await employeeValidator.ValidateAsync(
                 command.EmployeeCredentials,
-                shopSession.CompanyId,
+                companyId,
                 EmployeeProtectedOperation.ServiceOrderPickup,
                 cancellationToken);
         }
         catch (EmployeeCredentialChallengeException exception)
         {
             throw new ServiceOrderPickupException(exception.Code, exception.Message, exception.StatusCode);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new ServiceOrderPickupException("shop_session_required", "An active ShopSession is required.", 401);
         }
 
         return await repository.PickUpAsync(command, actor, cancellationToken);
@@ -137,9 +150,18 @@ public sealed class ServiceOrderPickupPreviewQueryHandler(
     {
         if (serviceOrderId <= 0)
             throw new ServiceOrderPickupException("invalid_request", "ServiceOrderId must be a positive identifier.", 400);
-        if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
+        try
+        {
+            var companyId = shopSession.CompanyId;
+            var shopId = shopSession.ShopId;
+            if (companyId <= 0 || shopId <= 0)
+                throw new ServiceOrderPickupException("shop_session_required", "An active ShopSession is required.", 401);
+            return repository.GetPreviewAsync(serviceOrderId, companyId, shopId, cancellationToken);
+        }
+        catch (UnauthorizedAccessException)
+        {
             throw new ServiceOrderPickupException("shop_session_required", "An active ShopSession is required.", 401);
-        return repository.GetPreviewAsync(serviceOrderId, shopSession.CompanyId, shopSession.ShopId, cancellationToken);
+        }
     }
 }
 
