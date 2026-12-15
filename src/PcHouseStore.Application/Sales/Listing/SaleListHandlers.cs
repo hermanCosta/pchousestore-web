@@ -65,3 +65,26 @@ public sealed class SaleListQueryHandler(
         return repository.ListAsync(normalized, cancellationToken);
     }
 }
+
+
+public sealed class SaleDetailsQueryHandler(
+    ISaleListRepository repository,
+    IShopSessionContext shopSession) : ISaleDetailsQueryHandler
+{
+    public async Task<SaleDetailsDto> HandleAsync(
+        SaleDetailsQuery query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        if (query.SaleId <= 0)
+            throw new SaleListValidationException([
+                new(nameof(query.SaleId), "must_be_positive", "SaleId must be a positive identifier.")
+            ]);
+
+        if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
+            throw new UnauthorizedAccessException("An active ShopSession is required.");
+
+        return await repository.GetDetailsAsync(query.SaleId, cancellationToken)
+            ?? throw new SaleDetailsNotFoundException();
+    }
+}
