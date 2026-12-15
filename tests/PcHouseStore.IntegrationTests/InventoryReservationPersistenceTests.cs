@@ -615,10 +615,10 @@ public sealed class InventoryReservationPersistenceTests
             await context.SaveChangesAsync();
 
             var sourceStart = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var sourceAttempts = await Task.WhenAll(
-                TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, limitedItem.Id, 3, sourceStart),
-                TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, limitedItem.Id, 3, sourceStart));
+            var sourceFirst = TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, limitedItem.Id, 3, sourceStart);
+            var sourceSecond = TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, limitedItem.Id, 3, sourceStart);
             sourceStart.SetResult(true);
+            var sourceAttempts = await Task.WhenAll(sourceFirst, sourceSecond);
 
             Assert.Equal(1, sourceAttempts.Count(result => result == "reserved"));
             Assert.Equal(1, sourceAttempts.Count(result => result == "unavailable"));
@@ -626,10 +626,10 @@ public sealed class InventoryReservationPersistenceTests
                 "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
 
             var stockStart = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var stockAttempts = await Task.WhenAll(
-                TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, availableStockItem.Id, 2, stockStart),
-                TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, availableStockItem.Id, 2, stockStart));
+            var stockFirst = TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, availableStockItem.Id, 2, stockStart);
+            var stockSecond = TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, availableStockItem.Id, 2, stockStart);
             stockStart.SetResult(true);
+            var stockAttempts = await Task.WhenAll(stockFirst, stockSecond);
 
             Assert.Equal(1, stockAttempts.Count(result => result == "reserved"));
             Assert.Equal(1, stockAttempts.Count(result => result == "unavailable"));
