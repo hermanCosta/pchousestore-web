@@ -93,6 +93,56 @@ public sealed class ServiceOrderPickupCommandHandler(
     }
 }
 
+
+public sealed record ServiceOrderPickupReservationPreview(
+    string ReservationLineId,
+    string ProductName,
+    int RemainingActiveReservedQuantity);
+
+public sealed record ServiceOrderPickupPreview(
+    string ServiceOrderId,
+    long DisplayNumber,
+    string Status,
+    string TechnicalOutcome,
+    string CustomerName,
+    string DeviceBrand,
+    string DeviceModel,
+    string DeviceSerialNumber,
+    decimal BalanceDue,
+    IReadOnlyList<ServiceOrderPickupReservationPreview> ActiveReservations);
+
+public interface IServiceOrderPickupPreviewRepository
+{
+    Task<ServiceOrderPickupPreview> GetPreviewAsync(
+        long serviceOrderId,
+        long companyId,
+        long shopId,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IServiceOrderPickupPreviewQueryHandler
+{
+    Task<ServiceOrderPickupPreview> HandleAsync(
+        long serviceOrderId,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class ServiceOrderPickupPreviewQueryHandler(
+    IServiceOrderPickupPreviewRepository repository,
+    IShopSessionContext shopSession) : IServiceOrderPickupPreviewQueryHandler
+{
+    public Task<ServiceOrderPickupPreview> HandleAsync(
+        long serviceOrderId,
+        CancellationToken cancellationToken = default)
+    {
+        if (serviceOrderId <= 0)
+            throw new ServiceOrderPickupException("invalid_request", "ServiceOrderId must be a positive identifier.", 400);
+        if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
+            throw new ServiceOrderPickupException("shop_session_required", "An active ShopSession is required.", 401);
+        return repository.GetPreviewAsync(serviceOrderId, shopSession.CompanyId, shopSession.ShopId, cancellationToken);
+    }
+}
+
 public static class ServiceOrderPickupPermission
 {
     public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
