@@ -550,6 +550,108 @@ public sealed class InventoryReservationPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task ConcurrentSaleReservations_CannotOverreserveSaleItemOrShopInventory()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_sale_reservation_race_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connectionString).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var customerId = await context.ServiceOrders
+                .Where(order => order.Id == seed.ServiceOrderId)
+                .Select(order => order.CustomerId)
+                .SingleAsync();
+            var now = DateTime.UtcNow;
+            var sale = new SaleRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                CustomerId = customerId,
+                CreatedByEmployeeId = seed.EmployeeId,
+                Status = "OPEN",
+                CurrencyCode = "EUR",
+                Total = 120m,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            context.Sales.Add(sale);
+            await context.SaveChangesAsync();
+
+            var limitedItem = new SaleItemRecord
+            {
+                CompanyId = seed.CompanyId,
+                SaleId = sale.Id,
+                CatalogItemId = seed.ProductCatalogItemId,
+                ItemKindSnapshot = "PRODUCT",
+                DescriptionSnapshot = "Limited stock line",
+                Quantity = 4,
+                UnitPrice = 10m,
+                LineTotal = 40m
+            };
+            var availableStockItem = new SaleItemRecord
+            {
+                CompanyId = seed.CompanyId,
+                SaleId = sale.Id,
+                CatalogItemId = seed.ProductCatalogItemId,
+                ItemKindSnapshot = "PRODUCT",
+                DescriptionSnapshot = "Shared inventory line",
+                Quantity = 8,
+                UnitPrice = 10m,
+                LineTotal = 80m
+            };
+            context.SaleItems.AddRange(limitedItem, availableStockItem);
+            await context.SaveChangesAsync();
+
+            var sourceStart = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var sourceAttempts = await Task.WhenAll(
+                TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, limitedItem.Id, 3, sourceStart),
+                TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, limitedItem.Id, 3, sourceStart));
+            sourceStart.SetResult(true);
+
+            Assert.Equal(1, sourceAttempts.Count(result => result == "reserved"));
+            Assert.Equal(1, sourceAttempts.Count(result => result == "unavailable"));
+            Assert.Equal(3, await ScalarIntAsync(context,
+                "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
+
+            var stockStart = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var stockAttempts = await Task.WhenAll(
+                TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, availableStockItem.Id, 2, stockStart),
+                TryConcurrentSaleReserveAsync(connectionString, seed, sale.Id, availableStockItem.Id, 2, stockStart));
+            stockStart.SetResult(true);
+
+            Assert.Equal(1, stockAttempts.Count(result => result == "reserved"));
+            Assert.Equal(1, stockAttempts.Count(result => result == "unavailable"));
+            Assert.Equal(5, await ScalarIntAsync(context,
+                "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
+            Assert.Equal(5, await ScalarIntAsync(context,
+                "SELECT quantity_on_hand FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
+            Assert.Equal(2, await context.InventoryReservations.CountAsync());
+            Assert.Equal(2, await context.InventoryReservationLines.CountAsync());
+            Assert.Equal(1, await context.InventoryMovements.CountAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task SaleReservationExtension_MigrationPreservesExistingServiceOrderReservations()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
@@ -773,6 +875,69 @@ public sealed class InventoryReservationPersistenceTests
         }
 
         return new Seed(company.Id, shop.Id, employee.Id, order.Id, orderItem.Id, product.Id, inventory.Id);
+    }
+
+    private static async Task<string> TryConcurrentSaleReserveAsync(
+        string connectionString,
+        Seed seed,
+        long saleId,
+        long saleItemId,
+        int quantity,
+        TaskCompletionSource<bool> start)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await start.Task;
+
+        long reservationId;
+        await using (var header = connection.CreateCommand())
+        {
+            header.Transaction = transaction;
+            header.CommandText = """
+                INSERT INTO inventory_reservation
+                    (company_id, shop_id, sale_id, created_by_employee_id, created_at, status)
+                VALUES (@company_id, @shop_id, @sale_id, @employee_id, now(), 'ACTIVE')
+                RETURNING id
+                """;
+            header.Parameters.AddWithValue("company_id", seed.CompanyId);
+            header.Parameters.AddWithValue("shop_id", seed.ShopId);
+            header.Parameters.AddWithValue("sale_id", saleId);
+            header.Parameters.AddWithValue("employee_id", seed.EmployeeId);
+            reservationId = (long)(await header.ExecuteScalarAsync())!;
+        }
+
+        try
+        {
+            await using var line = connection.CreateCommand();
+            line.Transaction = transaction;
+            line.CommandText = """
+                INSERT INTO inventory_reservation_line
+                    (company_id, shop_id, sale_id, reservation_id, sale_item_id,
+                     product_catalog_item_id, shop_inventory_id, source_item_type,
+                     quantity_requested, quantity_reserved)
+                VALUES (@company_id, @shop_id, @sale_id, @reservation_id, @item_id,
+                        @product_id, @inventory_id, 'PRODUCT', @quantity, @quantity)
+                """;
+            line.Parameters.AddWithValue("company_id", seed.CompanyId);
+            line.Parameters.AddWithValue("shop_id", seed.ShopId);
+            line.Parameters.AddWithValue("sale_id", saleId);
+            line.Parameters.AddWithValue("reservation_id", reservationId);
+            line.Parameters.AddWithValue("item_id", saleItemId);
+            line.Parameters.AddWithValue("product_id", seed.ProductCatalogItemId);
+            line.Parameters.AddWithValue("inventory_id", seed.ShopInventoryId);
+            line.Parameters.AddWithValue("quantity", quantity);
+            await line.ExecuteNonQueryAsync();
+            await transaction.CommitAsync();
+            return "reserved";
+        }
+        catch (PostgresException exception) when (
+            exception.ConstraintName is "ck_inventory_reservation_line_source_quantity" or
+                "ck_inventory_reservation_line_available")
+        {
+            await transaction.RollbackAsync();
+            return "unavailable";
+        }
     }
 
     private static async Task<string> TryConcurrentReserveAsync(
