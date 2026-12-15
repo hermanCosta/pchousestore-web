@@ -8,10 +8,14 @@ import {
 } from "react";
 import {
   createSale,
+  getSaleDetails,
   listSales,
+  releaseSaleStock,
+  reserveSaleStock,
   searchSaleCatalogue,
   searchSaleCustomers,
   type SaleCreated,
+  type SaleDetails,
   type SaleListItem,
 } from "./salesApi";
 
@@ -56,6 +60,14 @@ export default function Sales() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [selectedSaleId, setSelectedSaleId] = useState<string | null>(null);
+  const [saleDetails, setSaleDetails] = useState<SaleDetails | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [stockBusy, setStockBusy] = useState(false);
+  const [stockQuantities, setStockQuantities] = useState<Record<string, number>>({});
+  const [stockEmployeeCode, setStockEmployeeCode] = useState("");
+  const [stockEmployeePassword, setStockEmployeePassword] = useState("");
+  const stockIdempotencyKey = useRef<{ identity: string; key: string } | null>(null);
 
   const [customerSearch, setCustomerSearch] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -99,6 +111,97 @@ export default function Sales() {
   useEffect(() => {
     void loadSales();
   }, [loadSales]);
+
+
+  async function toggleSaleDetails(saleId: string) {
+    if (selectedSaleId === saleId) {
+      setSelectedSaleId(null);
+      setSaleDetails(null);
+      return;
+    }
+
+    setSelectedSaleId(saleId);
+    setSaleDetails(null);
+    setDetailsLoading(true);
+    setError(null);
+
+    try {
+      const result = await getSaleDetails(saleId);
+      setSaleDetails(result);
+      setStockQuantities((current) => ({
+        ...Object.fromEntries(result.lines.map((line) => [line.id, current[line.id] ?? 1])),
+        ...current,
+      }));
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : "Sale details could not be loaded.",
+      );
+    } finally {
+      setDetailsLoading(false);
+    }
+  }
+
+  async function changeStockReservation(
+    action: "reserve" | "release",
+    saleId: string,
+    saleItemId: string,
+    quantity: number,
+  ) {
+    if (stockBusy) return;
+
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      setError("Stock quantity must be a positive whole number.");
+      return;
+    }
+
+    if (!stockEmployeeCode.trim() || !stockEmployeePassword) {
+      setError("Enter your employee code and password to authorize this stock operation.");
+      return;
+    }
+
+    const identity = [action, saleId, saleItemId, quantity].join(":");
+    if (stockIdempotencyKey.current?.identity !== identity) {
+      stockIdempotencyKey.current = {
+        identity,
+        key: crypto.randomUUID(),
+      };
+    }
+
+    setStockBusy(true);
+    setError(null);
+    setNotice(null);
+
+    try {
+      const credentials = {
+        employeeCode: stockEmployeeCode.trim(),
+        password: stockEmployeePassword,
+      };
+      const key = stockIdempotencyKey.current.key;
+      if (action === "reserve") {
+        await reserveSaleStock(saleId, saleItemId, quantity, credentials, key);
+      } else {
+        await releaseSaleStock(saleId, saleItemId, quantity, credentials, key);
+      }
+
+      stockIdempotencyKey.current = null;
+      setNotice(
+        action === "reserve"
+          ? "Stock reservation updated successfully."
+          : "Stock reservation released successfully.",
+      );
+      const refreshed = await getSaleDetails(saleId);
+      setSaleDetails(refreshed);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The stock reservation could not be updated.",
+      );
+    } finally {
+      setStockEmployeePassword("");
+      setStockBusy(false);
+    }
+  }
 
   async function loadCustomers(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -326,6 +429,7 @@ export default function Sales() {
                   <th>Lines</th>
                   <th>Status</th>
                   <th>Total</th>
+                  <th>Details</th>
                 </tr>
               </thead>
               <tbody>
@@ -350,12 +454,158 @@ export default function Sales() {
                         <span className={statusClassName}>{sale.status}</span>
                       </td>
                       <td>{currency.format(sale.total)}</td>
+                      <td>
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => void toggleSaleDetails(sale.id)}
+                        >
+                          {selectedSaleId === sale.id ? "Hide details" : "View details"}
+                        </button>
+                      </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
           </div>
+        )}
+
+
+        {selectedSaleId && (
+          <section className="sales-detail" aria-label={`Sale ${selectedSaleId} details`}>
+            <div className="sales-panel-heading">
+              <div>
+                <h3>Sale #{selectedSaleId}</h3>
+                <p>
+                  {saleDetails
+                    ? `${saleDetails.customerName} · ${saleDetails.status} · ${currency.format(saleDetails.total)}`
+                    : "Loading Sale details…"}
+                </p>
+              </div>
+            </div>
+
+            {detailsLoading ? (
+              <p className="form-help" role="status">Loading Sale details…</p>
+            ) : saleDetails ? (
+              <>
+                <div className="sales-lines">
+                  {saleDetails.lines.map((line) => {
+                    const quantity = stockQuantities[line.id] ?? 1;
+                    const remainingSaleQuantity = Math.max(
+                      line.quantity - line.activeReservedQuantity,
+                      0,
+                    );
+
+                    return (
+                      <div className="sales-line" key={line.id}>
+                        <div>
+                          <strong>{line.description}</strong>
+                          <span>
+                            {line.itemKind} · Qty {line.quantity} · {currency.format(line.lineTotal)}
+                          </span>
+                          {line.canReserveStock && (
+                            <span>
+                              Reserved {line.activeReservedQuantity} · Available {line.availableStock ?? 0}
+                            </span>
+                          )}
+                        </div>
+
+                        {line.canReserveStock ? (
+                          <>
+                            <label className="sales-quantity">
+                              Qty
+                              <input
+                                type="number"
+                                min="1"
+                                max={Math.max(remainingSaleQuantity, line.activeReservedQuantity, 1)}
+                                step="1"
+                                value={quantity}
+                                onChange={(event) =>
+                                  setStockQuantities((current) => ({
+                                    ...current,
+                                    [line.id]: Number(event.target.value),
+                                  }))
+                                }
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              disabled={
+                                stockBusy ||
+                                saleDetails.status !== "OPEN" ||
+                                remainingSaleQuantity <= 0 ||
+                                (line.availableStock ?? 0) <= 0 ||
+                                quantity > remainingSaleQuantity
+                              }
+                              onClick={() =>
+                                void changeStockReservation(
+                                  "reserve",
+                                  saleDetails.id,
+                                  line.id,
+                                  quantity,
+                                )
+                              }
+                            >
+                              Reserve
+                            </button>
+                            <button
+                              type="button"
+                              className="secondary"
+                              disabled={
+                                stockBusy ||
+                                saleDetails.status !== "OPEN" ||
+                                line.activeReservedQuantity <= 0 ||
+                                quantity > line.activeReservedQuantity
+                              }
+                              onClick={() =>
+                                void changeStockReservation(
+                                  "release",
+                                  saleDetails.id,
+                                  line.id,
+                                  quantity,
+                                )
+                              }
+                            >
+                              Release
+                            </button>
+                          </>
+                        ) : (
+                          <span className="form-help">Stock reservation not applicable.</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {saleDetails.lines.some((line) => line.canReserveStock) && (
+                  <div className="sales-employee-challenge">
+                    <label className="auth-field">
+                      Employee code for stock operation
+                      <input
+                        autoComplete="username"
+                        value={stockEmployeeCode}
+                        onChange={(event) => setStockEmployeeCode(event.target.value)}
+                        required
+                      />
+                    </label>
+                    <label className="auth-field">
+                      Employee password for stock operation
+                      <input
+                        type="password"
+                        autoComplete="current-password"
+                        value={stockEmployeePassword}
+                        onChange={(event) => setStockEmployeePassword(event.target.value)}
+                        required
+                      />
+                    </label>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="form-help">Sale details are unavailable.</p>
+            )}
+          </section>
         )}
 
         <div className="sales-pagination">
