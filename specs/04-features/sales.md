@@ -87,7 +87,7 @@ Common Sale workspace: create Sale, select/search Customer and catalogue entries
 - [x] AC-02: Sale creation persists Sale and SaleItems atomically with immutable price/description snapshots.
 - [x] AC-03: Creating a Sale does not reserve or consume stock.
 - [ ] AC-04: Partial payments are recorded through FIN-01 and do not consume stock or permit delivery.
-- [ ] AC-11: SaleItem reserve/release commands use the shared STOCK ledger, require fresh employee challenge and idempotency, preserve SaleItem quantity limits, and do not change on-hand stock or create movements.
+- [x] AC-11: SaleItem reserve/release commands use the shared STOCK ledger, require fresh employee challenge and idempotency, preserve SaleItem quantity limits, and do not change on-hand stock or create movements.
 - [ ] AC-05: Full settlement consumes Product stock exactly once, atomically with settlement; active reservations are consumed first.
 - [ ] AC-06: Delivery is rejected while balance is positive, including concurrent/stale requests.
 - [ ] AC-07: Successful delivery is a separate employee-attributed, idempotent event and cannot be duplicated.
