@@ -20,11 +20,79 @@ public sealed class ServiceOrderPickupRepository(
     PcHouseStoreDbContext dbContext,
     IServiceOrderHistoryRepository historyRepository,
     IShopSessionContext shopSession,
-    TimeProvider timeProvider) : IServiceOrderPickupRepository
+    TimeProvider timeProvider) : IServiceOrderPickupRepository, IServiceOrderPickupPreviewRepository
 {
     private const string OperationCode = "SERVICE_ORDER_PICKUP";
     private const string ResourceType = "ServiceOrder";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public async Task<ServiceOrderPickupPreview> GetPreviewAsync(
+        long serviceOrderId,
+        long companyId,
+        long shopId,
+        CancellationToken cancellationToken = default)
+    {
+        var orderData = await (
+            from order in dbContext.ServiceOrders.AsNoTracking()
+            join customer in dbContext.Customers.AsNoTracking()
+                on new { order.CustomerId, order.CompanyId } equals new { CustomerId = customer.Id, customer.CompanyId }
+            join person in dbContext.People.AsNoTracking()
+                on new { customer.PersonId, customer.CompanyId } equals new { PersonId = person.Id, person.CompanyId }
+            join device in dbContext.Devices.AsNoTracking()
+                on new { order.DeviceId, order.CompanyId } equals new { DeviceId = device.Id, device.CompanyId }
+            where order.Id == serviceOrderId && order.CompanyId == companyId && order.ShopId == shopId
+            select new
+            {
+                order.Id,
+                order.DisplayNumber,
+                order.Status,
+                order.TechnicalOutcome,
+                CustomerName = (person.FirstName + " " + person.LastName).Trim(),
+                device.Brand,
+                device.Model,
+                device.SerialNumber,
+                order.BalanceDue
+            }).SingleOrDefaultAsync(cancellationToken);
+
+        if (orderData is null)
+            throw new ServiceOrderPickupException("service_order_not_found",
+                "The ServiceOrder was not found in the active Shop.", 404);
+        if (orderData.Status is not ("FIXED" or "NOT_FIXED") ||
+            orderData.TechnicalOutcome != orderData.Status)
+            throw new ServiceOrderPickupException("service_order_status_conflict",
+                "Pickup is only available for a ServiceOrder with a FIXED or NOT_FIXED technical outcome.", 409);
+
+        var reservations = orderData.Status == "NOT_FIXED"
+            ? await (
+                from line in dbContext.InventoryReservationLines.AsNoTracking()
+                join item in dbContext.ServiceOrderItems.AsNoTracking()
+                    on new { line.ServiceOrderItemId, line.ServiceOrderId, line.CompanyId }
+                    equals new { ServiceOrderItemId = item.Id, item.ServiceOrderId, item.CompanyId }
+                where line.ServiceOrderId == serviceOrderId &&
+                      line.CompanyId == companyId &&
+                      line.ShopId == shopId
+                let activeQuantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased
+                where activeQuantity > 0
+                orderby line.Id
+                select new ServiceOrderPickupReservationPreview(
+                    line.Id.ToString(),
+                    item.NameSnapshot,
+                    activeQuantity))
+                .ToListAsync(cancellationToken)
+            : [];
+
+        return new ServiceOrderPickupPreview(
+            orderData.Id.ToString(),
+            orderData.DisplayNumber,
+            orderData.Status,
+            orderData.TechnicalOutcome!,
+            orderData.CustomerName,
+            orderData.Brand,
+            orderData.Model,
+            orderData.SerialNumber,
+            orderData.BalanceDue,
+            reservations);
+    }
 
     public async Task<ServiceOrderPickupResponse> PickUpAsync(
         PickUpServiceOrderCommand command,
