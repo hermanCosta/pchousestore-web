@@ -72,7 +72,9 @@ describe("Sales API", () => {
     });
   });
 
-  it("searches customers and catalogue using their existing query contracts", async () => {
+  it(
+    "searches customers and catalogue using their existing query contracts",
+    async () => {
     fetchMock
       .mockResolvedValueOnce(jsonResponse({ items: [] }))
       .mockResolvedValueOnce(jsonResponse({ items: [] }));
@@ -96,13 +98,14 @@ describe("Sales API", () => {
     expect(String(fetchMock.mock.calls[1]![0])).toBe(
       "https://api.test/api/v1/catalog-items/queries",
     );
-    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toEqual({
-      search: "Laptop",
-      includeInactive: false,
-      page: 1,
-      pageSize: 50,
-    });
-  });
+      expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toEqual({
+        search: "Laptop",
+        includeInactive: false,
+        page: 1,
+        pageSize: 50,
+      });
+    },
+  );
 
   it(
     "creates a Sale with the HTTP contract's employee challenge and idempotency key",
@@ -148,7 +151,9 @@ describe("Sales API", () => {
     },
   );
 
-  it("preserves structured API errors and does not request without a Shop token", async () => {
+  it(
+    "preserves structured API errors and does not request without a Shop token",
+    async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(
         { code: "invalid_employee_credentials", message: "Challenge failed." },
@@ -175,6 +180,7 @@ describe("Sales API", () => {
     await expect(listSales()).rejects.toThrow(
       "Your Shop session has expired. Sign in again.",
     );
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
 });
