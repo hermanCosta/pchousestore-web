@@ -183,8 +183,13 @@ public sealed class ServiceOrderPickupPersistenceTests
 
     private static async Task<PcHouseStoreDbContext> CreateContextAsync(string baseConnectionString, string schema)
     {
-        var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
-        var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connectionString).Options;
+        var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+        {
+            SearchPath = schema
+        }.ConnectionString;
+        var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+            .UseNpgsql(connectionString)
+            .Options;
         var context = new PcHouseStoreDbContext(options);
         await context.Database.MigrateAsync();
         return context;
@@ -195,46 +200,80 @@ public sealed class ServiceOrderPickupPersistenceTests
         var now = DateTime.UtcNow;
         var company = new CompanyRecord
         {
-            Name = "Pickup Test Company", Address = "Test", ContactOne = "Test", IsActive = true
+            Name = "Pickup Test Company",
+            Address = "Test",
+            ContactOne = "Test",
+            IsActive = true
         };
         context.Companies.Add(company);
         await context.SaveChangesAsync();
 
-        var shop = new ShopRecord { CompanyId = company.Id, Code = "PICKUP", Name = "Pickup Shop", IsActive = true };
+        var shop = new ShopRecord
+        {
+            CompanyId = company.Id,
+            Code = "PICKUP",
+            Name = "Pickup Shop",
+            IsActive = true
+        };
         var person = new PersonRecord
         {
-            CompanyId = company.Id, FirstName = "Test", LastName = "Customer", ContactNo = "+353000000001"
+            CompanyId = company.Id,
+            FirstName = "Test",
+            LastName = "Customer",
+            ContactNo = "+353000000001"
         };
         var employee = new EmployeeRecord
         {
-            CompanyId = company.Id, EmployeeCode = "pickup-employee", PasswordHash = "unused",
-            IsActive = true, CreatedAt = now, UpdatedAt = now
+            CompanyId = company.Id,
+            EmployeeCode = "pickup-employee",
+            PasswordHash = "unused",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
         };
         context.AddRange(shop, person, employee);
         await context.SaveChangesAsync();
 
         var customer = new CustomerRecord
         {
-            CompanyId = company.Id, PersonId = person.Id, PhoneE164 = "+353000000001",
-            IsActive = true, CreatedAt = now, UpdatedAt = now
+            CompanyId = company.Id,
+            PersonId = person.Id,
+            PhoneE164 = "+353000000001",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
         };
         var device = new DeviceRecord
         {
-            CompanyId = company.Id, Brand = "Test", Model = "Laptop", SerialNumber = "PICKUP-DEVICE", IsActive = true
+            CompanyId = company.Id,
+            Brand = "Test",
+            Model = "Laptop",
+            SerialNumber = "PICKUP-DEVICE",
+            IsActive = true
         };
         var category = new ProductCategoryRecord
         {
-            CompanyId = company.Id, Name = "Hardware", Code = "HARDWARE", IsActive = true,
-            CreatedAt = now, UpdatedAt = now
+            CompanyId = company.Id,
+            Name = "Hardware",
+            Code = "HARDWARE",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
         };
         context.AddRange(customer, device, category);
         await context.SaveChangesAsync();
 
         var product = new CatalogItemRecord
         {
-            CompanyId = company.Id, Kind = "PRODUCT", Name = "Memory", ListPrice = 10m,
-            ProductCategoryId = category.Id, InventoryTrackingMode = "QUANTITY",
-            IsActive = true, CreatedAt = now, UpdatedAt = now
+            CompanyId = company.Id,
+            Kind = "PRODUCT",
+            Name = "Memory",
+            ListPrice = 10m,
+            ProductCategoryId = category.Id,
+            InventoryTrackingMode = "QUANTITY",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
         };
         context.CatalogItems.Add(product);
         await context.SaveChangesAsync();
