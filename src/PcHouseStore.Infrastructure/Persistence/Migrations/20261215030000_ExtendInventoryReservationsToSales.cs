@@ -385,7 +385,7 @@ public partial class ExtendInventoryReservationsToSales : Migration
             DROP TRIGGER IF EXISTS trg_sale_item_locked_after_reservation ON sale_item;
             DROP FUNCTION IF EXISTS prevent_reserved_sale_item_mutation();
 
-            CREATE FUNCTION maintain_inventory_reservation_header()
+            CREATE OR REPLACE FUNCTION maintain_inventory_reservation_header()
             RETURNS trigger
             LANGUAGE plpgsql
             AS $function$
@@ -579,6 +579,15 @@ public partial class ExtendInventoryReservationsToSales : Migration
         migrationBuilder.DropIndex("ix_inventory_reservation_line_header_sale_scope", "inventory_reservation_line");
         migrationBuilder.DropIndex("ix_inventory_reservation_line_source_order_item", "inventory_reservation_line");
         migrationBuilder.DropIndex("ix_inventory_reservation_line_source_sale_item", "inventory_reservation_line");
+
+        migrationBuilder.CreateIndex(
+            name: "ix_inventory_reservation_line_header_scope",
+            table: "inventory_reservation_line",
+            columns: new[] { "reservation_id", "service_order_id", "shop_id", "company_id" });
+        migrationBuilder.CreateIndex(
+            name: "ix_inventory_reservation_line_source_item",
+            table: "inventory_reservation_line",
+            columns: new[] { "service_order_item_id", "service_order_id", "company_id", "product_catalog_item_id", "source_item_type" });
 
         migrationBuilder.AddUniqueConstraint(
             name: "ak_inventory_reservation_scope_order",
