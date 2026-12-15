@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PcHouseStore.Api;
@@ -69,7 +70,13 @@ public sealed class SaleStockReservationHttpContractTests
 
     private static DefaultHttpContext CreateContext()
     {
-        var context = new DefaultHttpContext();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.ConfigureHttpJsonOptions(_ => { });
+        var context = new DefaultHttpContext
+        {
+            RequestServices = services.BuildServiceProvider()
+        };
         context.Response.Body = new MemoryStream();
         return context;
     }
