@@ -47,13 +47,15 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(33, appendOnlyTriggers.Length);
+            Assert.Equal(34, appendOnlyTriggers.Length);
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_service_order_history_no_new_corrections|service_order_history", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_inventory_movement_validate_reversal|inventory_movement", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_sale_item_locked_after_reservation|sale_item", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_payment_transaction_insert_guard|payment_transaction", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_payment_transaction_mutation_guard|payment_transaction", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
