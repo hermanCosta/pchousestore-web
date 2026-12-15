@@ -4,6 +4,7 @@
 
 - [Employee administration](employee-administration.md) — approved and implemented as a local foundation 2026-11-12; bootstrap runbook and end-to-end validation remain.
 - [CAT-01 Customers and Shared Catalogues](customer-and-catalog.md) — DRAFT; legacy audit recorded, product rules remain open; no implementation authorized.
+- [SALES-01 Sales and Sale Payments](sales.md) — common-sale full-payment-before-delivery rule confirmed 2026-12-14; implementation in progress, shared financial and stock ledgers remain authoritative.
 
 Feature folders are created only when the corresponding legacy behavior has been investigated.
 
