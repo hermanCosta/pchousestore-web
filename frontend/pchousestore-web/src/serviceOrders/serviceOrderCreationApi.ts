@@ -91,16 +91,18 @@ async function shopToken(): Promise<string> {
   return token;
 }
 
+type ApiErrorPayload = {
+  message?: unknown;
+  detail?: unknown;
+  code?: unknown;
+};
+
 async function readError(
   response: Response,
 ): Promise<ServiceOrderCreationApiError> {
-  let payload: {
-    message?: unknown;
-    detail?: unknown;
-    code?: unknown;
-  } | null = null;
+  let payload: ApiErrorPayload | null = null;
   try {
-    payload = (await response.json()) as typeof payload;
+    payload = (await response.json()) as ApiErrorPayload;
   } catch {
     // A gateway or infrastructure error may not include a JSON response.
   }
