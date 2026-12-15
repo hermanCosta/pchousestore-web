@@ -98,6 +98,12 @@ public partial class AddShopPaymentMethods : Migration
                 { 1L, "CASH", "CASH", "Cash", false, true, true },
                 { 2L, "CARD", "CARD", "Card", true, false, true }
             });
+
+        migrationBuilder.Sql("""
+            SELECT setval(
+                pg_get_serial_sequence('payment_method', 'id'),
+                (SELECT MAX(id) FROM payment_method));
+            """);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
