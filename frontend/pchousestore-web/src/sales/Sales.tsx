@@ -344,7 +344,9 @@ export default function Sales() {
                     <td>{sale.lineCount}</td>
                     <td>
                       <span
-                        className={`sales-status sales-status-${sale.status.toLowerCase()}`}
+                        className={
+                          `sales-status sales-status-${sale.status.toLowerCase()}`
+                        }
                       >
                         {sale.status}
                       </span>
