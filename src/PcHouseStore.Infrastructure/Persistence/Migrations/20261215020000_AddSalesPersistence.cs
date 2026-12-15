@@ -103,6 +103,13 @@ public partial class AddSalesPersistence : Migration
                 table.ForeignKey("fk_sale_event_employee_company", x => new { x.employee_id, x.company_id }, "employee", new[] { "id", "company_id" }, onDelete: ReferentialAction.Restrict);
             });
 
+        migrationBuilder.CreateIndex("ix_sale_company_id", "sale", "company_id");
+        migrationBuilder.CreateIndex("ix_sale_shop_company", "sale", new[] { "shop_id", "company_id" });
+        migrationBuilder.CreateIndex("ix_sale_customer_company", "sale", new[] { "customer_id", "company_id" });
+        migrationBuilder.CreateIndex("ix_sale_created_by_employee_company", "sale", new[] { "created_by_employee_id", "company_id" });
+        migrationBuilder.CreateIndex("ix_sale_delivered_by_employee_company", "sale", new[] { "delivered_by_employee_id", "company_id" });
+        migrationBuilder.CreateIndex("ix_sale_cancelled_by_employee_company", "sale", new[] { "cancelled_by_employee_id", "company_id" });
+        migrationBuilder.CreateIndex("ix_sale_event_shop_company", "sale_event", new[] { "shop_id", "company_id" });
         migrationBuilder.CreateIndex("ix_sale_shop_status_created", "sale", new[] { "shop_id", "status", "created_at", "id" }, descending: new[] { false, false, true, true });
         migrationBuilder.CreateIndex("ix_sale_item_sale_company", "sale_item", new[] { "sale_id", "company_id" });
         migrationBuilder.CreateIndex("ix_sale_item_catalog_company", "sale_item", new[] { "catalog_item_id", "company_id" });
