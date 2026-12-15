@@ -1194,3 +1194,32 @@ Recording a Product-part requirement or changing its required quantity never res
 A ServiceOrder may contain multiple Product-part requirements. Each requirement references an existing active Product catalogue item belonging to the same Company and records a required `qty` as a positive whole number greater than zero. Requirements may be added at different times during diagnosis and repair; adding a later requirement does not replace or overwrite previously recorded requirements.
 
 Each requirement preserves an immutable snapshot of the referenced Product identity and name at the time the requirement is recorded. Later catalogue renames or other Product master-data changes must not rewrite the historical requirement snapshot. Product eligibility is validated by the backend when the requirement is recorded; the client cannot override Company ownership or active status.
+
+
+### 7.21 Device directory lookup for ServiceOrder booking
+
+The booking UI may select an existing active Device from the active Company's shared Device records or submit a new Device through the atomic ServiceOrder creation command.
+
+**Endpoint**
+
+`POST /api/v1/devices/queries`
+
+**Request body**
+
+```json
+{
+  "search": "Dell ABC123",
+  "page": 1,
+  "pageSize": 25
+}
+```
+
+- The endpoint requires an authenticated active ShopSession.
+- Company scope is derived exclusively from the authenticated ShopSession. The request must not accept CompanyId or ShopId.
+- Search is optional, case-insensitive and partial-match across Device brand, model and serial number.
+- `page` must be positive and `pageSize` must be between 1 and 100. Search text is limited to 200 characters.
+- Only active Devices are returned by default. Inactive records are not selectable for a new ServiceOrder.
+- Results use the shared paginated directory response shape: `items`, `total`, `page` and `pageSize`. Each item contains `id`, `brand`, `model`, `serialNumber` and `isActive`.
+- The endpoint is read-only. It does not create, update, merge or reactivate Device records.
+- The selected Device identifier is submitted as `deviceId` to the ServiceOrder creation endpoint. When registering a new Device, the booking UI submits `newDevice` instead. Exactly one of those references is used for a creation request.
+- Device serial numbers are not unique. Search results must not be treated as a uniqueness check or used to silently merge new Device records.
