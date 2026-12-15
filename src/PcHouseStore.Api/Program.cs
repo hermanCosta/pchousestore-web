@@ -414,6 +414,7 @@ app.MapPatch("/api/v1/shops/{shopId:long}/access-credential", async (
 
 app.MapEmployeeAdministrationEndpoints();
 app.MapCatalogueEndpoints();
+app.MapDeviceEndpoints();
 app.MapServiceOrderEndpoints();
 app.MapPartsToBuyEndpoints();
 app.MapServicePartRequirementEndpoints();
