@@ -76,6 +76,24 @@ public sealed class SaleStockReservationApplicationTests
         Assert.Equal(400, missingKey.StatusCode);
     }
 
+    [Theory]
+    [InlineData("EMPLOYEE")]
+    [InlineData("MANAGER")]
+    [InlineData("ADMIN")]
+    public void SaleStockPermission_AllowsEveryCurrentEmployeeProfile(string profile)
+    {
+        Assert.True(SaleStockReservationPermission.IsAllowedProfile(profile));
+    }
+
+    [Theory]
+    [InlineData("TECHNICIAN")]
+    [InlineData("INVALID")]
+    [InlineData(null)]
+    public void SaleStockPermission_RejectsLegacyOrUnknownProfiles(string? profile)
+    {
+        Assert.False(SaleStockReservationPermission.IsAllowedProfile(profile));
+    }
+
     private static ReserveSaleStockCommand ValidReserveCommand() => new(
         1001, 2001, 2,
         new EmployeeCredentialChallenge("employee", "secret"),
