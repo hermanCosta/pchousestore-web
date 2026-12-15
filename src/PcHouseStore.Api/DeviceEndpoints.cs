@@ -38,8 +38,7 @@ public static class DeviceEndpoints
                 statusCode: StatusCodes.Status401Unauthorized);
 
         var query = db.Devices.AsNoTracking()
-            .Where(device => device.CompanyId == companyId &&
-                (request.IncludeInactive || device.IsActive));
+            .Where(device => device.CompanyId == companyId && device.IsActive);
 
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
