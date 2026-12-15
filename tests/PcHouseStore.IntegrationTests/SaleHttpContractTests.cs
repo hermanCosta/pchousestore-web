@@ -137,11 +137,57 @@ public sealed class SaleHttpContractTests
         Assert.Null(handler.Query);
     }
 
+
+    [Fact]
+    public async Task DetailsEndpoint_ReturnsSaleItemsAndStockReservationSummary()
+    {
+        var details = new SaleDetailsDto(
+            "1001", "OPEN", DateTime.UtcNow, "20", "Customer Name", "+353000000000",
+            "EUR", 100m,
+            [new("3001", "50", "PRODUCT", "Laptop", 3, 50m, 150m, 2, 4, true)]);
+        var handler = new StubSaleDetailsHandler(details);
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var getDetails = typeof(SaleEndpoints).GetMethod("GetDetailsAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(getDetails.Invoke(null,
+            [1001L, handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(1001L, handler.Query!.SaleId);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("1001", json.RootElement.GetProperty("id").GetString());
+        var line = Assert.Single(json.RootElement.GetProperty("lines").EnumerateArray());
+        Assert.Equal("3001", line.GetProperty("id").GetString());
+        Assert.Equal(2, line.GetProperty("activeReservedQuantity").GetInt32());
+        Assert.Equal(4, line.GetProperty("availableStock").GetInt32());
+        Assert.True(line.GetProperty("canReserveStock").GetBoolean());
+    }
+
     private sealed class StubSaleListHandler(SaleListPageDto result) : ISaleListQueryHandler
     {
         public SaleListQuery? Query { get; private set; }
 
         public Task<SaleListPageDto> HandleAsync(SaleListQuery query, CancellationToken cancellationToken = default)
+        {
+            Query = query;
+            return Task.FromResult(result);
+        }
+    }
+
+    private sealed class StubSaleDetailsHandler(SaleDetailsDto result) : ISaleDetailsQueryHandler
+    {
+        public SaleDetailsQuery? Query { get; private set; }
+
+        public Task<SaleDetailsDto> HandleAsync(
+            SaleDetailsQuery query,
+            CancellationToken cancellationToken = default)
         {
             Query = query;
             return Task.FromResult(result);
