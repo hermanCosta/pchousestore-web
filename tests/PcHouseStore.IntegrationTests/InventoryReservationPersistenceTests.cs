@@ -550,6 +550,162 @@ public sealed class InventoryReservationPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task SaleReservation_RejectsCrossShopCancelledAndNonProductSources()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_sale_reservation_scope_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connectionString).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var customerId = await context.ServiceOrders
+                .Where(order => order.Id == seed.ServiceOrderId)
+                .Select(order => order.CustomerId)
+                .SingleAsync();
+            var now = DateTime.UtcNow;
+            var otherShop = new ShopRecord
+            {
+                CompanyId = seed.CompanyId,
+                Code = "OTHER-RESERVE",
+                Name = "Other Reservation Shop",
+                IsActive = true
+            };
+            context.Shops.Add(otherShop);
+            await context.SaveChangesAsync();
+
+            var crossShopSale = new SaleRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = otherShop.Id,
+                CustomerId = customerId,
+                CreatedByEmployeeId = seed.EmployeeId,
+                Status = "OPEN",
+                CurrencyCode = "EUR",
+                Total = 0m,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            var cancelledSale = new SaleRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                CustomerId = customerId,
+                CreatedByEmployeeId = seed.EmployeeId,
+                Status = "CANCELLED",
+                CurrencyCode = "EUR",
+                Total = 0m,
+                CreatedAt = now,
+                UpdatedAt = now,
+                CancelledAt = now,
+                CancelledByEmployeeId = seed.EmployeeId
+            };
+            context.Sales.AddRange(crossShopSale, cancelledSale);
+            await context.SaveChangesAsync();
+
+            async Task AssertOwnerRejectedAsync(long saleId)
+            {
+                await using var transaction = await context.Database.BeginTransactionAsync();
+                context.InventoryReservations.Add(new InventoryReservationRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = saleId,
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = DateTime.UtcNow,
+                    Status = "ACTIVE"
+                });
+                var failure = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+                Assert.Equal("ck_inventory_reservation_order_shop",
+                    Assert.IsType<PostgresException>(failure.InnerException).ConstraintName);
+                await transaction.RollbackAsync();
+                context.ChangeTracker.Clear();
+            }
+
+            await AssertOwnerRejectedAsync(crossShopSale.Id);
+            await AssertOwnerRejectedAsync(cancelledSale.Id);
+
+            var activeSale = new SaleRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                CustomerId = customerId,
+                CreatedByEmployeeId = seed.EmployeeId,
+                Status = "OPEN",
+                CurrencyCode = "EUR",
+                Total = 10m,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            context.Sales.Add(activeSale);
+            await context.SaveChangesAsync();
+            var serviceSnapshot = new SaleItemRecord
+            {
+                CompanyId = seed.CompanyId,
+                SaleId = activeSale.Id,
+                CatalogItemId = seed.ProductCatalogItemId,
+                ItemKindSnapshot = "SERVICE",
+                DescriptionSnapshot = "Service line",
+                Quantity = 1,
+                UnitPrice = 10m,
+                LineTotal = 10m
+            };
+            context.SaleItems.Add(serviceSnapshot);
+            await context.SaveChangesAsync();
+
+            await using (var transaction = await context.Database.BeginTransactionAsync())
+            {
+                var reservation = new InventoryReservationRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = activeSale.Id,
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = DateTime.UtcNow,
+                    Status = "ACTIVE"
+                };
+                context.InventoryReservations.Add(reservation);
+                await context.SaveChangesAsync();
+                context.InventoryReservationLines.Add(new InventoryReservationLineRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = activeSale.Id,
+                    ReservationId = reservation.Id,
+                    SaleItemId = serviceSnapshot.Id,
+                    ProductCatalogItemId = seed.ProductCatalogItemId,
+                    ShopInventoryId = seed.ShopInventoryId,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = 1,
+                    QuantityReserved = 1
+                });
+                var failure = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+                Assert.Equal("ck_inventory_reservation_line_source_active",
+                    Assert.IsType<PostgresException>(failure.InnerException).ConstraintName);
+                await transaction.RollbackAsync();
+            }
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task ConcurrentSaleReservations_CannotOverreserveSaleItemOrShopInventory()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
