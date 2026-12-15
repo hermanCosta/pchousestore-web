@@ -55,6 +55,7 @@ public sealed class SaleStockReservationHttpContractTests
 
         context.Response.Clear();
         ((MemoryStream)context.Response.Body).SetLength(0);
+        ((MemoryStream)context.Response.Body).Position = 0;
         var validKey = Assert.IsAssignableFrom<Task<IResult>>(method.Invoke(null,
             [1001L, 2001L, request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
         await (await validKey).ExecuteAsync(context);
