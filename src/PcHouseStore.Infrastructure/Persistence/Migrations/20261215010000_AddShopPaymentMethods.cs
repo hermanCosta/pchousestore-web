@@ -85,6 +85,11 @@ public partial class AddShopPaymentMethods : Migration
             table: "shop_payment_method",
             columns: new[] { "shop_id", "enabled" });
 
+        migrationBuilder.CreateIndex(
+            name: "ix_shop_payment_method_payment_method_id",
+            table: "shop_payment_method",
+            column: "payment_method_id");
+
         migrationBuilder.InsertData(
             table: "payment_method",
             columns: new[] { "id", "code", "family", "display_name", "requires_reference", "affects_drawer", "is_active" },
