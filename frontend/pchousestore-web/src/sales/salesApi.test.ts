@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getShopAccessToken } from "../auth/oidc";
 import {
   createSale,
+  getSaleDetails,
   listSales,
+  releaseSaleStock,
+  reserveSaleStock,
   SalesApiError,
   searchSaleCatalogue,
   searchSaleCustomers,
@@ -101,6 +104,60 @@ describe("Sales API", () => {
       includeInactive: false,
       page: 1,
       pageSize: 50,
+    });
+  });
+
+
+  it("retrieves Sale details scoped by the authenticated Shop session", async () => {
+    const details = {
+      id: "1001",
+      status: "OPEN",
+      lines: [],
+    };
+    fetchMock.mockResolvedValue(jsonResponse(details));
+
+    await expect(getSaleDetails("1001")).resolves.toEqual(details);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.test/api/v1/sales/1001");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+    });
+  });
+
+  it("reserves and releases SaleItem stock with separate idempotent operations", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ reservedQuantity: 2 }))
+      .mockResolvedValueOnce(jsonResponse({ releasedQuantity: 1 }));
+
+    await reserveSaleStock("1001", "3001", 2, credentials, idempotencyKey);
+    await releaseSaleStock("1001", "3001", 1, credentials, idempotencyKey);
+
+    expect(String(fetchMock.mock.calls[0]![0])).toBe(
+      "https://api.test/api/v1/sales/1001/items/3001/reservations",
+    );
+    expect(fetchMock.mock.calls[0]![1]?.headers).toMatchObject({
+      "Idempotency-Key": idempotencyKey,
+      "Content-Type": "application/json",
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body))).toEqual({
+      requestedQuantity: 2,
+      employeeCode: "EMP001",
+      employeePassword: "secret",
+    });
+
+    expect(String(fetchMock.mock.calls[1]![0])).toBe(
+      "https://api.test/api/v1/sales/1001/items/3001/reservation-releases",
+    );
+    expect(fetchMock.mock.calls[1]![1]?.headers).toMatchObject({
+      "Idempotency-Key": idempotencyKey,
+      "Content-Type": "application/json",
+    });
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toEqual({
+      quantity: 1,
+      employeeCode: "EMP001",
+      employeePassword: "secret",
     });
   });
 
