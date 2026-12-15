@@ -49,7 +49,6 @@ vi.mock("../sales/Sales", () => ({
   default: () => <div data-testid="sales-workspace">Sales workspace</div>,
 }));
 
-
 const shopSession = {
   companyId: "1",
   shopId: "10",
