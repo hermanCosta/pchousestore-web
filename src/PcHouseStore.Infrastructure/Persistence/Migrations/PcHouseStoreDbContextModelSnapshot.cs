@@ -352,6 +352,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_inventory_reservation_scope");
                     b.HasIndex("ServiceOrderId", "CompanyId", "ShopId", "CreatedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_inventory_reservation_order_time");
                     b.HasIndex("SaleId", "CompanyId", "ShopId", "CreatedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_inventory_reservation_sale_time");
+                    b.HasIndex("SaleId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_sale_scope");
                     b.HasIndex("ShopId", "CompanyId", "Status", "CreatedAt").IsDescending(false, false, false, true).HasDatabaseName("ix_inventory_reservation_shop_status");
                     b.HasIndex("CreatedByEmployeeId", "CompanyId").HasDatabaseName("ix_inventory_reservation_employee_company");
                     b.ToTable("inventory_reservation", null, t =>
@@ -382,8 +383,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<int>("QuantityReleased").IsRequired().ValueGeneratedOnAdd().HasColumnType("integer").HasDefaultValue(0).HasColumnName("quantity_released");
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasName("ak_inventory_reservation_line_inventory_scope");
-                    b.HasIndex("ReservationId", "ServiceOrderId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_line_header_order_scope");
-                    b.HasIndex("ReservationId", "SaleId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_line_header_sale_scope");
+                    b.HasIndex("ReservationId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_reservation_line_header_scope");
                     b.HasIndex("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasDatabaseName("ix_inventory_reservation_line_source_order_item");
                     b.HasIndex("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasDatabaseName("ix_inventory_reservation_line_source_sale_item");
                     b.HasIndex("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasDatabaseName("ix_inventory_reservation_line_inventory_scope");
