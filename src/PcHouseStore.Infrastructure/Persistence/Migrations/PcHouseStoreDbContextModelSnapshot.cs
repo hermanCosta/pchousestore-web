@@ -1270,8 +1270,8 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd().HasMaxLength(16).HasColumnType("character varying(16)").HasDefaultValue("PENDING").HasColumnName("status");
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "CompanyId").HasName("ak_payment_transaction_id_company");
-                    b.HasAlternateKey("Id", "ServiceOrderId", "ShopId", "CompanyId").HasName("ak_payment_transaction_id_order_shop_company");
-                    b.HasAlternateKey("Id", "ServiceDepositId", "ShopId", "CompanyId").HasName("ak_payment_transaction_id_deposit_shop_company");
+                    b.HasIndex("Id", "ServiceOrderId", "ShopId", "CompanyId").IsUnique().HasDatabaseName("uq_payment_transaction_id_order_shop_company");
+                    b.HasIndex("Id", "ServiceDepositId", "ShopId", "CompanyId").IsUnique().HasDatabaseName("uq_payment_transaction_id_deposit_shop_company");
                     b.HasIndex("ShopId", "CompanyId").HasDatabaseName("ix_payment_transaction_shop_company");
                     b.HasIndex("CompanyId", "ShopId", "CreatedAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_payment_transaction_shop_created");
                     b.HasIndex("SaleId", "CompanyId", "Status").HasFilter("sale_id IS NOT NULL").HasDatabaseName("ix_payment_transaction_sale_status");
