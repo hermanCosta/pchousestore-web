@@ -613,6 +613,102 @@ public sealed class InventoryReservationPersistenceTests
             context.Sales.AddRange(crossShopSale, cancelledSale);
             await context.SaveChangesAsync();
 
+            var foreignCompany = new CompanyRecord
+            {
+                Name = "Foreign Reservation Company",
+                Address = "Test",
+                ContactOne = "Test",
+                IsActive = true
+            };
+            context.Companies.Add(foreignCompany);
+            await context.SaveChangesAsync();
+            var foreignShop = new ShopRecord
+            {
+                CompanyId = foreignCompany.Id,
+                Code = "FOREIGN-RESERVE",
+                Name = "Foreign Shop",
+                IsActive = true
+            };
+            var foreignPerson = new PersonRecord
+            {
+                CompanyId = foreignCompany.Id,
+                FirstName = "Foreign",
+                LastName = "Customer",
+                ContactNo = "+353000000002"
+            };
+            var foreignEmployee = new EmployeeRecord
+            {
+                CompanyId = foreignCompany.Id,
+                EmployeeCode = "foreign-reserve-employee",
+                PasswordHash = "unused",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            context.AddRange(foreignShop, foreignPerson, foreignEmployee);
+            await context.SaveChangesAsync();
+            var foreignCustomer = new CustomerRecord
+            {
+                CompanyId = foreignCompany.Id,
+                PersonId = foreignPerson.Id,
+                PhoneE164 = "+353000000002",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            var foreignCategory = new ProductCategoryRecord
+            {
+                CompanyId = foreignCompany.Id,
+                Name = "Foreign Hardware",
+                Code = "FOREIGN-HARDWARE",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            context.AddRange(foreignCustomer, foreignCategory);
+            await context.SaveChangesAsync();
+            var foreignProduct = new CatalogItemRecord
+            {
+                CompanyId = foreignCompany.Id,
+                Kind = "PRODUCT",
+                Name = "Foreign Memory",
+                ListPrice = 10m,
+                ProductCategoryId = foreignCategory.Id,
+                InventoryTrackingMode = "QUANTITY",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            context.CatalogItems.Add(foreignProduct);
+            await context.SaveChangesAsync();
+            var crossCompanySale = new SaleRecord
+            {
+                CompanyId = foreignCompany.Id,
+                ShopId = foreignShop.Id,
+                CustomerId = foreignCustomer.Id,
+                CreatedByEmployeeId = foreignEmployee.Id,
+                Status = "OPEN",
+                CurrencyCode = "EUR",
+                Total = 10m,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            context.Sales.Add(crossCompanySale);
+            await context.SaveChangesAsync();
+            var foreignSaleItem = new SaleItemRecord
+            {
+                CompanyId = foreignCompany.Id,
+                SaleId = crossCompanySale.Id,
+                CatalogItemId = foreignProduct.Id,
+                ItemKindSnapshot = "PRODUCT",
+                DescriptionSnapshot = "Foreign product",
+                Quantity = 1,
+                UnitPrice = 10m,
+                LineTotal = 10m
+            };
+            context.SaleItems.Add(foreignSaleItem);
+            await context.SaveChangesAsync();
+
             async Task AssertOwnerRejectedAsync(long saleId)
             {
                 await using var transaction = await context.Database.BeginTransactionAsync();
@@ -634,6 +730,7 @@ public sealed class InventoryReservationPersistenceTests
 
             await AssertOwnerRejectedAsync(crossShopSale.Id);
             await AssertOwnerRejectedAsync(cancelledSale.Id);
+            await AssertOwnerRejectedAsync(crossCompanySale.Id);
 
             var activeSale = new SaleRecord
             {
@@ -694,6 +791,76 @@ public sealed class InventoryReservationPersistenceTests
                     Assert.IsType<PostgresException>(failure.InnerException).ConstraintName);
                 await transaction.RollbackAsync();
             }
+
+            context.ChangeTracker.Clear();
+            var productCategoryId = await context.CatalogItems
+                .Where(item => item.Id == seed.ProductCatalogItemId)
+                .Select(item => item.ProductCategoryId)
+                .SingleAsync();
+            var mismatchedProduct = new CatalogItemRecord
+            {
+                CompanyId = seed.CompanyId,
+                Kind = "PRODUCT",
+                Name = "Different Memory",
+                ListPrice = 10m,
+                ProductCategoryId = productCategoryId,
+                InventoryTrackingMode = "QUANTITY",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            context.CatalogItems.Add(mismatchedProduct);
+            await context.SaveChangesAsync();
+            var mismatchedSaleItem = new SaleItemRecord
+            {
+                CompanyId = seed.CompanyId,
+                SaleId = activeSale.Id,
+                CatalogItemId = mismatchedProduct.Id,
+                ItemKindSnapshot = "PRODUCT",
+                DescriptionSnapshot = "Different catalogue product",
+                Quantity = 1,
+                UnitPrice = 10m,
+                LineTotal = 10m
+            };
+            context.SaleItems.Add(mismatchedSaleItem);
+            await context.SaveChangesAsync();
+
+            async Task AssertSourceRejectedAsync(long saleItemId)
+            {
+                await using var transaction = await context.Database.BeginTransactionAsync();
+                var reservation = new InventoryReservationRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = activeSale.Id,
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = DateTime.UtcNow,
+                    Status = "ACTIVE"
+                };
+                context.InventoryReservations.Add(reservation);
+                await context.SaveChangesAsync();
+                context.InventoryReservationLines.Add(new InventoryReservationLineRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = activeSale.Id,
+                    ReservationId = reservation.Id,
+                    SaleItemId = saleItemId,
+                    ProductCatalogItemId = seed.ProductCatalogItemId,
+                    ShopInventoryId = seed.ShopInventoryId,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = 1,
+                    QuantityReserved = 1
+                });
+                var failure = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+                Assert.Equal("ck_inventory_reservation_line_source_active",
+                    Assert.IsType<PostgresException>(failure.InnerException).ConstraintName);
+                await transaction.RollbackAsync();
+                context.ChangeTracker.Clear();
+            }
+
+            await AssertSourceRejectedAsync(foreignSaleItem.Id);
+            await AssertSourceRejectedAsync(mismatchedSaleItem.Id);
         }
         finally
         {
