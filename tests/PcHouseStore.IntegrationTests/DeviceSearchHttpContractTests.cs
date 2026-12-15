@@ -48,6 +48,7 @@ public sealed class DeviceSearchHttpContractTests
     {
         var context = new DefaultHttpContext();
         context.RequestServices = new ServiceCollection()
+            .AddLogging()
             .AddOptions<JsonOptions>()
             .Services
             .BuildServiceProvider();
