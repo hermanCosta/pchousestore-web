@@ -32,10 +32,12 @@ public sealed class PaymentTransactionRecordConfiguration : IEntityTypeConfigura
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.Id, x.CompanyId })
             .HasName("ak_payment_transaction_id_company");
-        builder.HasAlternateKey(x => new { x.Id, x.ServiceOrderId, x.ShopId, x.CompanyId })
-            .HasName("ak_payment_transaction_id_order_shop_company");
-        builder.HasAlternateKey(x => new { x.Id, x.ServiceDepositId, x.ShopId, x.CompanyId })
-            .HasName("ak_payment_transaction_id_deposit_shop_company");
+        builder.HasIndex(x => new { x.Id, x.ServiceOrderId, x.ShopId, x.CompanyId })
+            .IsUnique()
+            .HasDatabaseName("uq_payment_transaction_id_order_shop_company");
+        builder.HasIndex(x => new { x.Id, x.ServiceDepositId, x.ShopId, x.CompanyId })
+            .IsUnique()
+            .HasDatabaseName("uq_payment_transaction_id_deposit_shop_company");
 
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
