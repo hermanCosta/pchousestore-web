@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
@@ -50,4 +51,52 @@ public sealed class SalesPersistenceTests
 
         Assert.True(saleEvent.GetForeignKeys().All(foreignKey => foreignKey.DeleteBehavior == DeleteBehavior.Restrict));
     }
+    [PostgreSqlFact]
+    public async Task Migration_CreatesSaleAggregateItemsAndAppendOnlyEventTables()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_sales_{Guid.NewGuid():N}";
+        await using (var connection = new NpgsqlConnection(baseConnectionString))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+
+            await using var connection = new NpgsqlConnection(connectionString);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT COUNT(*)
+                FROM information_schema.tables
+                WHERE table_schema = current_schema()
+                  AND table_name IN ('sale', 'sale_item', 'sale_event')
+                """;
+
+            Assert.Equal(3L, (long)(await command.ExecuteScalarAsync())!);
+        }
+        finally
+        {
+            await using var connection = new NpgsqlConnection(baseConnectionString);
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await command.ExecuteNonQueryAsync();
+        }
+    }
+
 }
