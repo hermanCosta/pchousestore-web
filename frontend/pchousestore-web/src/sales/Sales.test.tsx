@@ -101,38 +101,41 @@ describe("Sales workspace", () => {
   it(
     "creates a Sale with employee challenge and an idempotency key",
     async () => {
-    const user = userEvent.setup();
-    render(<Sales />);
+      const user = userEvent.setup();
+      render(<Sales />);
 
-    await screen.findByText("#1001");
-    await user.type(
-      screen.getByLabelText("Find customer by name or phone"),
-      "Test",
-    );
-    await user.click(screen.getByRole("button", { name: "Find customer" }));
-    await user.click(
-      await screen.findByRole("button", { name: /Test Customer/ }),
-    );
+      await screen.findByText("#1001");
+      await user.type(
+        screen.getByLabelText("Find customer by name or phone"),
+        "Test",
+      );
+      await user.click(screen.getByRole("button", { name: "Find customer" }));
+      await user.click(
+        await screen.findByRole("button", { name: /Test Customer/ }),
+      );
 
-    await user.type(
-      screen.getByLabelText("Find Product or Service"),
-      "Laptop",
-    );
-    await user.click(screen.getByRole("button", { name: "Find items" }));
-    await user.click(await screen.findByRole("button", { name: /Laptop/ }));
+      await user.type(
+        screen.getByLabelText("Find Product or Service"),
+        "Laptop",
+      );
+      await user.click(screen.getByRole("button", { name: "Find items" }));
+      await user.click(await screen.findByRole("button", { name: /Laptop/ }));
 
-    await user.type(screen.getByLabelText("Your employee code"), "EMP001");
-    await user.type(screen.getByLabelText("Your employee password"), "secret");
-    await user.click(screen.getByRole("button", { name: "Create Sale" }));
+      await user.type(screen.getByLabelText("Your employee code"), "EMP001");
+      await user.type(
+        screen.getByLabelText("Your employee password"),
+        "secret",
+      );
+      await user.click(screen.getByRole("button", { name: "Create Sale" }));
 
-    await waitFor(() =>
-      expect(createSale).toHaveBeenCalledWith(
-        "20",
-        [{ catalogueItemId: "50", quantity: 1 }],
-        { employeeCode: "EMP001", password: "secret" },
-        "idempotency-key",
-      ),
-    );
+      await waitFor(() =>
+        expect(createSale).toHaveBeenCalledWith(
+          "20",
+          [{ catalogueItemId: "50", quantity: 1 }],
+          { employeeCode: "EMP001", password: "secret" },
+          "idempotency-key",
+        ),
+      );
       expect(await screen.findByRole("status")).toHaveTextContent(
         "Sale #1002 created successfully",
       );
