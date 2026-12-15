@@ -259,8 +259,12 @@ export default function CreateServiceOrder({ onCreated }: Props) {
       setError("Select an existing device or register a new device.");
       return false;
     }
-    if (deviceMode === "new" &&
-      (!newDevice.brand.trim() || !newDevice.model.trim() || !newDevice.serialNumber.trim())) {
+    if (
+      deviceMode === "new" &&
+      (!newDevice.brand.trim() ||
+        !newDevice.model.trim() ||
+        !newDevice.serialNumber.trim())
+    ) {
       setError("Device brand, model and serial number are required.");
       return false;
     }
@@ -272,15 +276,21 @@ export default function CreateServiceOrder({ onCreated }: Props) {
       setError("Add at least one Product or Service line.");
       return false;
     }
-    if (requiresBadSector && (badSector.trim() === "" ||
-      !Number.isSafeInteger(Number(badSector)) || Number(badSector) < 0)) {
+    if (
+      requiresBadSector &&
+      (badSector.trim() === "" ||
+        !Number.isSafeInteger(Number(badSector)) ||
+        Number(badSector) < 0)
+    ) {
       setError(
         "Enter a whole-number HDD bad-sector count for the selected Service.",
       );
       return false;
     }
-    if (badSector.trim() !== "" &&
-      (!Number.isSafeInteger(Number(badSector)) || Number(badSector) < 0)) {
+    if (
+      badSector.trim() !== "" &&
+      (!Number.isSafeInteger(Number(badSector)) || Number(badSector) < 0)
+    ) {
       setError("Bad-sector count must be a non-negative whole number.");
       return false;
     }
