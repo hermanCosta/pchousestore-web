@@ -108,9 +108,14 @@ describe("Sales workspace", () => {
       "Test",
     );
     await user.click(screen.getByRole("button", { name: "Find customer" }));
-    await user.click(await screen.findByRole("button", { name: /Test Customer/ }));
+    await user.click(
+      await screen.findByRole("button", { name: /Test Customer/ }),
+    );
 
-    await user.type(screen.getByLabelText("Find Product or Service"), "Laptop");
+    await user.type(
+      screen.getByLabelText("Find Product or Service"),
+      "Laptop",
+    );
     await user.click(screen.getByRole("button", { name: "Find items" }));
     await user.click(await screen.findByRole("button", { name: /Laptop/ }));
 
