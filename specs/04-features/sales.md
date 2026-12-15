@@ -68,8 +68,8 @@ The shared financial ledger owns payment and balance facts. The Stock module own
 ## 7. API contracts
 
 Exact routes and DTOs are to be implemented alongside the owning command slices. Required command semantics:
-- Create Sale: ShopSession, Company-scoped customer/catalogue validation, fresh employee challenge, idempotency key, atomic Sale/SaleItem/event persistence. All three profiles are permitted.
-- Read/list Sale: Shop-scoped; never accept CompanyId/ShopId as authority from the client. All three profiles are permitted.
+- Create Sale: `POST /api/v1/sales`. ShopSession, Company-scoped customer/catalogue validation, fresh employee challenge, `Idempotency-Key`, atomic Sale/SaleItem/event persistence. All three profiles are permitted. Implemented; no stock reservation or movement is created by this command.
+- Read/list Sale: `GET /api/v1/sales`. Shop-scoped; never accept CompanyId/ShopId as authority from the client. Supports search, status, created-date range and bounded page/pageSize. All three profiles are permitted. The financial balance projection remains FIN-01-owned and is not duplicated in this response.
 - Reserve/release: STOCK-owned commands referencing SaleItem; all three profiles are permitted and each command requires a fresh employee challenge.
 - Record payment/settlement: FIN-01-owned command; no Sale-specific payment table.
 - Deliver: fresh employee challenge, idempotency key, zero-balance guard, concurrency-safe atomic event and delivery timestamp. All three profiles are permitted.
@@ -82,9 +82,9 @@ Common Sale workspace: create Sale, select/search Customer and catalogue entries
 
 ## 9. Acceptance criteria
 
-- [ ] AC-01: Sale creation derives Company/Shop from ShopSession and rejects cross-Company customer/catalogue references.
-- [ ] AC-02: Sale creation persists Sale and SaleItems atomically with immutable price/description snapshots.
-- [ ] AC-03: Creating a Sale does not reserve or consume stock.
+- [x] AC-01: Sale creation derives Company/Shop from ShopSession and rejects cross-Company customer/catalogue references.
+- [x] AC-02: Sale creation persists Sale and SaleItems atomically with immutable price/description snapshots.
+- [x] AC-03: Creating a Sale does not reserve or consume stock.
 - [ ] AC-04: Partial payments are recorded through FIN-01 and do not consume stock or permit delivery.
 - [ ] AC-05: Full settlement consumes Product stock exactly once, atomically with settlement; active reservations are consumed first.
 - [ ] AC-06: Delivery is rejected while balance is positive, including concurrent/stale requests.
@@ -95,7 +95,7 @@ Common Sale workspace: create Sale, select/search Customer and catalogue entries
 ## 10. Test scenarios
 
 Unit tests: Sale line and money validation, quantity whole-number validation, settlement/delivery eligibility, snapshot immutability.
-Integration tests: tenant isolation; transactional Sale/SaleItem creation; no implicit reservation; partial/full settlement; atomic stock consumption; negative quantity-stock balance; serialized-unit non-negativity; delivery balance guard under concurrency; idempotent replay; no implicit restock on refund.
+Integration tests: tenant isolation; transactional Sale/SaleItem/event creation; no implicit reservation or stock movement; catalogue/customer snapshots; idempotent replay and request-key conflict; Shop-scoped listing, filters and pagination; partial/full settlement; atomic stock consumption; negative quantity-stock balance; serialized-unit non-negativity; delivery balance guard under concurrency; no implicit restock on refund.
 Frontend tests: Sale creation validation, line editing, payment/balance projection, explicit reservation controls, delivery disabled until server-confirmed settlement, confirmation and error/conflict states.
 
 ## 11. Open questions
