@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PcHouseStore.Api;
 using PcHouseStore.Application.Sales.Stock;
+using PcHouseStore.Application.Security;
 
 namespace PcHouseStore.IntegrationTests;
 
