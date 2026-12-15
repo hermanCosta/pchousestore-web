@@ -109,13 +109,13 @@ public partial class ExtendInventoryReservationsToSales : Migration
             columns: new[] { "sale_id", "company_id", "shop_id", "created_at", "id" },
             descending: new[] { false, false, false, true, true });
         migrationBuilder.CreateIndex(
-            name: "ix_inventory_reservation_line_header_order_scope",
-            table: "inventory_reservation_line",
-            columns: new[] { "reservation_id", "service_order_id", "shop_id", "company_id" });
+            name: "ix_inventory_reservation_sale_scope",
+            table: "inventory_reservation",
+            columns: new[] { "sale_id", "shop_id", "company_id" });
         migrationBuilder.CreateIndex(
-            name: "ix_inventory_reservation_line_header_sale_scope",
+            name: "ix_inventory_reservation_line_header_scope",
             table: "inventory_reservation_line",
-            columns: new[] { "reservation_id", "sale_id", "shop_id", "company_id" });
+            columns: new[] { "reservation_id", "shop_id", "company_id" });
         migrationBuilder.CreateIndex(
             name: "ix_inventory_reservation_line_source_order_item",
             table: "inventory_reservation_line",
@@ -575,8 +575,8 @@ public partial class ExtendInventoryReservationsToSales : Migration
         migrationBuilder.DropUniqueConstraint("ak_sale_item_stock_source", "sale_item");
 
         migrationBuilder.DropIndex("ix_inventory_reservation_sale_time", "inventory_reservation");
-        migrationBuilder.DropIndex("ix_inventory_reservation_line_header_order_scope", "inventory_reservation_line");
-        migrationBuilder.DropIndex("ix_inventory_reservation_line_header_sale_scope", "inventory_reservation_line");
+        migrationBuilder.DropIndex("ix_inventory_reservation_sale_scope", "inventory_reservation");
+        migrationBuilder.DropIndex("ix_inventory_reservation_line_header_scope", "inventory_reservation_line");
         migrationBuilder.DropIndex("ix_inventory_reservation_line_source_order_item", "inventory_reservation_line");
         migrationBuilder.DropIndex("ix_inventory_reservation_line_source_sale_item", "inventory_reservation_line");
 
