@@ -32,6 +32,8 @@ public sealed class InventoryReservationRecordConfiguration : IEntityTypeConfigu
         builder.HasIndex(x => new { x.ServiceOrderId, x.CompanyId, x.ShopId, x.CreatedAt, x.Id })
             .IsDescending(false, false, false, true, true)
             .HasDatabaseName("ix_inventory_reservation_order_time");
+        builder.HasIndex(x => new { x.SaleId, x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_inventory_reservation_sale_scope");
         builder.HasIndex(x => new { x.SaleId, x.CompanyId, x.ShopId, x.CreatedAt, x.Id })
             .IsDescending(false, false, false, true, true)
             .HasDatabaseName("ix_inventory_reservation_sale_time");
@@ -98,10 +100,8 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
         builder.Property(x => x.QuantityReversed).HasColumnName("quantity_reversed").HasColumnType("integer").HasDefaultValue(0).IsRequired();
         builder.Property(x => x.QuantityReleased).HasColumnName("quantity_released").HasColumnType("integer").HasDefaultValue(0).IsRequired();
 
-        builder.HasIndex(x => new { x.ReservationId, x.ServiceOrderId, x.ShopId, x.CompanyId })
-            .HasDatabaseName("ix_inventory_reservation_line_header_order_scope");
-        builder.HasIndex(x => new { x.ReservationId, x.SaleId, x.ShopId, x.CompanyId })
-            .HasDatabaseName("ix_inventory_reservation_line_header_sale_scope");
+        builder.HasIndex(x => new { x.ReservationId, x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_inventory_reservation_line_header_scope");
         builder.HasIndex(x => new { x.ServiceOrderItemId, x.ServiceOrderId, x.CompanyId, x.ProductCatalogItemId, x.SourceItemType })
             .HasDatabaseName("ix_inventory_reservation_line_source_order_item");
         builder.HasIndex(x => new { x.SaleItemId, x.SaleId, x.CompanyId, x.ProductCatalogItemId, x.SourceItemType })
