@@ -29,8 +29,8 @@ public sealed class SaleStockReservationHttpContractTests
         Assert.Equal(key, handler.ReserveCommand!.IdempotencyKey);
         Assert.Equal("EMP001", handler.ReserveCommand.EmployeeCredentials!.EmployeeCode);
         Assert.Equal("secret", handler.ReserveCommand.EmployeeCredentials.Password);
-        Assert.Equal(1001, handler.ReserveCommand.SaleId);
-        Assert.Equal(2001, handler.ReserveCommand.SaleItemId);
+        Assert.Equal(1001L, handler.ReserveCommand.SaleId);
+        Assert.Equal(2001L, handler.ReserveCommand.SaleItemId);
         ((MemoryStream)context.Response.Body).Position = 0;
         using var json = await JsonDocument.ParseAsync(context.Response.Body);
         Assert.Equal(2, json.RootElement.GetProperty("reservedQuantity").GetInt32());
