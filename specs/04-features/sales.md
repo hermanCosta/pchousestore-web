@@ -46,7 +46,7 @@ The inspected legacy form supports a customer, multiple Product/Service lines, w
 | BR-10 | Reservation, delivery, settlement and stock consumption are separate concepts. Full payment enables delivery but does not itself assert that physical handover has occurred. Delivery is a separate explicit, idempotent, employee-authorized command. | Product Owner confirmation 2026-12-14; stock/financial contracts | DECIDED |
 | BR-11 | Payment refunds are separate outgoing transactions under FIN-01, with fresh MANAGER/ADMIN challenge, original-tender constraints and per-allocation refund caps. A refund does not itself assert physical return or restock. | financial-model.md | DECIDED |
 | BR-12 | Physical returns and restocking use STOCK's selected return and inspection/disposition workflow. A Sale refund/cancellation never automatically creates a stock return. | stock-and-refurbishment.md | DECIDED |
-| BR-13 | Every protected operation derives Company, Shop and employee identity on the backend. Employee identity is resolved from a fresh direct code/password challenge and feature-specific permission. | employee-management.md | DECIDED |
+| BR-13 | Every employee-protected operation derives Company, Shop and employee identity on the backend and validates a fresh direct employee code/password challenge. `EMPLOYEE`, `MANAGER` and `ADMIN` may create/edit sales, reserve/release Sale stock, cancel an eligible unpaid Sale, and record delivery. | Product Owner confirmation 2026-12-14; employee-management.md | DECIDED |
 | BR-14 | Every successful Sale command that changes business state commits its structured record, immutable event/history and applicable stock/financial effects atomically. Retries use idempotency keys; failed operations create no partial effects. | architecture conventions; FIN-01/STOCK contracts | DECIDED |
 
 ## 5. Proposed target workflow
@@ -68,12 +68,13 @@ The shared financial ledger owns payment and balance facts. The Stock module own
 ## 7. API contracts
 
 Exact routes and DTOs are to be implemented alongside the owning command slices. Required command semantics:
-- Create Sale: ShopSession, Company-scoped customer/catalogue validation, fresh employee challenge if the final authorization policy for creation requires it, idempotency key, atomic Sale/SaleItem/event persistence.
-- Read/list Sale: Shop-scoped; never accept CompanyId/ShopId as authority from the client.
-- Reserve/release: STOCK-owned commands referencing SaleItem.
+- Create Sale: ShopSession, Company-scoped customer/catalogue validation, fresh employee challenge, idempotency key, atomic Sale/SaleItem/event persistence. All three profiles are permitted.
+- Read/list Sale: Shop-scoped; never accept CompanyId/ShopId as authority from the client. All three profiles are permitted.
+- Reserve/release: STOCK-owned commands referencing SaleItem; all three profiles are permitted and each command requires a fresh employee challenge.
 - Record payment/settlement: FIN-01-owned command; no Sale-specific payment table.
-- Deliver: fresh employee challenge, idempotency key, zero-balance guard, concurrency-safe atomic event and delivery timestamp.
-- Refund/return: FIN-01 and STOCK-owned commands respectively.
+- Deliver: fresh employee challenge, idempotency key, zero-balance guard, concurrency-safe atomic event and delivery timestamp. All three profiles are permitted.
+- Cancel: all three profiles may cancel an unpaid Sale, releasing active reservations atomically. Cancellation after any settled payment remains a separate unresolved business flow and must not be inferred.
+- Refund/return: FIN-01 and STOCK-owned commands respectively. Refund authorization remains governed by FIN-01 (MANAGER/ADMIN); this SALES-01 permission decision does not override it.
 
 ## 8. UI flows and states
 
@@ -99,11 +100,13 @@ Frontend tests: Sale creation validation, line editing, payment/balance projecti
 
 ## 11. Open questions
 
-- [ ] Final authorization matrix for Sale creation, line editing, reservation, cancellation and delivery must be reconciled with the existing Employee Management profile matrix before exposing each protected command.
+- [ ] Cancellation after any settled payment/delivery and the permitted partial-return/refund UI require separate explicit command design; do not infer automatic reversal.
 - [ ] Exact treatment of Service catalogue lines on a Sale (billing-only is assumed; no stock effect) and any service-specific tax snapshot details require final technical reconciliation.
 - [ ] Cancellation after settlement/delivery and the permitted partial-return/refund UI require separate explicit command design; do not infer automatic reversal.
 
 ## 12. Approval
 
 - Product approval for common-sale full-payment-before-delivery: CONFIRMED 2026-12-14.
+- Product approval for equal `EMPLOYEE`, `MANAGER` and `ADMIN` access to Sale creation/editing, stock reservation/release, unpaid cancellation and delivery: CONFIRMED 2026-12-14.
+- Refund authorization remains FIN-01-owned; payment authorization follows its own approved financial feature rules.
 - Technical approval: IN PROGRESS.
