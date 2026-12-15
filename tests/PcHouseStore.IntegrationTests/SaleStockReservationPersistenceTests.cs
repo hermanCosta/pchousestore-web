@@ -43,7 +43,7 @@ public sealed class SaleStockReservationPersistenceTests
                 seed.SaleId, seed.SaleItemId, 4, null, Guid.NewGuid());
             var reserved = await repository.ReserveAsync(reserveCommand, actor);
 
-            Assert.Equal("4", reserved.SaleId);
+            Assert.Equal(seed.SaleId.ToString(), reserved.SaleId);
             Assert.Equal(4, reserved.ReservedQuantity);
             Assert.Equal(4, reserved.ActiveReservedQuantity);
             Assert.Equal(1, reserved.AvailableQuantity);
