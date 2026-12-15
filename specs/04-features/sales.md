@@ -3,7 +3,7 @@
 **Status:** PRODUCT DECISIONS RECORDED — TECHNICAL DESIGN / IMPLEMENTATION IN PROGRESS (2026-12-14). Common-sale delivery rule confirmed by the Product Owner: full payment is required before delivery. This SPEC is subordinate to the approved shared financial and stock contracts; it does not introduce a parallel payment ledger.
 **Type:** Shop-scoped commercial workflow.
 **Depends on:** AUTH-01/AUTH-02, CAT-01, DATA-02, Employee Management, STOCK-01/02, FIN-01.
-**Related work:** [Financial Model](../02-architecture/financial-model.md), [Stock and Refurbishment](../02-architecture/stock-and-refurbishment.md), [Employee Management](employee-management.md), REF-01.
+**Related work:** [Financial Model](../02-architecture/financial-model.md), [Stock and Refurbishment](../02-architecture/stock-and-refurbishment.md), [Employee Management](employee-management.md), [STOCK-02 Sale reservation extension](../06-migration/task-sales-stock-reservation-extension.md), REF-01.
 
 ## 1. Objective and scope
 
