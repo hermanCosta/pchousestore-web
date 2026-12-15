@@ -75,6 +75,7 @@
     <Compile Include="Persistence/Repositories/ServiceOrderCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/SaleCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/SaleListRepository.cs" />
+    <Compile Include="Persistence/Repositories/SaleStockReservationRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderStartWorkRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderDiagnosisRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderMarkNotFixedRepository.cs" />
