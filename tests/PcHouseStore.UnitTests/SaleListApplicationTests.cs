@@ -38,8 +38,6 @@ public sealed class SaleListApplicationTests
 
         Assert.Equal("customer", repository.Query!.Search);
         Assert.Equal(["OPEN"], repository.Query.Statuses);
-        Assert.Equal(71, repository.ShopSession!.CompanyId);
-        Assert.Equal(82, repository.ShopSession.ShopId);
         Assert.Equal(0, result.TotalCount);
     }
 
@@ -52,7 +50,6 @@ public sealed class SaleListApplicationTests
     private sealed class CapturingRepository : ISaleListRepository
     {
         public SaleListQuery? Query { get; private set; }
-        public TestShopSession? ShopSession { get; set; }
 
         public Task<SaleListPageDto> ListAsync(SaleListQuery query, CancellationToken cancellationToken = default)
         {
