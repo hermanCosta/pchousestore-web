@@ -21,6 +21,7 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/pickup", PickUpAsync);
+        serviceOrders.MapGet("/{serviceOrderId:long}/pickup-preview", GetPickupPreviewAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/awaiting-parts", AwaitingPartsAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/resume", ResumeAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/diagnosis", RecordDiagnosisAsync);
@@ -431,6 +432,33 @@ public static class ServiceOrderEndpoints
             loggerFactory.CreateLogger("ServiceOrderStartWork").LogError(exception,
                 "ServiceOrder Start Work failed. TraceId: {TraceId}", context.TraceIdentifier);
             return Results.Json(new { code = "internal_error", message = "The ServiceOrder could not start work.", traceId = context.TraceIdentifier }, statusCode: 500);
+        }
+    }
+
+    private static async Task<IResult> GetPickupPreviewAsync(
+        long serviceOrderId,
+        IServiceOrderPickupPreviewQueryHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Results.Ok(await handler.HandleAsync(serviceOrderId, cancellationToken));
+        }
+        catch (ServiceOrderPickupException exception)
+        {
+            return Results.Json(new { code = exception.Code, message = exception.Message }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderPickupPreview").LogError(exception,
+                "ServiceOrder Pickup preview failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Results.Json(new { code = "internal_error", message = "The ServiceOrder Pickup preview could not be retrieved.", traceId = context.TraceIdentifier }, statusCode: 500);
         }
     }
 
