@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using PcHouseStore.Application.Sales.Creation;
+using PcHouseStore.Application.Sales.Listing;
 using PcHouseStore.Application.Security;
 
 namespace PcHouseStore.Api;
@@ -10,9 +11,115 @@ public static class SaleEndpoints
     public static IEndpointRouteBuilder MapSaleEndpoints(this IEndpointRouteBuilder routes)
     {
         var sales = routes.MapGroup("/api/v1/sales").RequireAuthorization("ShopApi");
+        sales.MapGet("", ListAsync);
         sales.MapPost("", CreateAsync);
         return routes;
     }
+
+    private static async Task<IResult> ListAsync(
+        HttpContext context,
+        ISaleListQueryHandler handler,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        var query = context.Request.Query;
+        var errors = new List<SaleListValidationError>();
+        string? search = null;
+        if (query["search"].Count > 1)
+            errors.Add(new("search", "single_value_required", "search must be supplied once."));
+        else if (query["search"].Count == 1)
+            search = query["search"][0];
+
+        IReadOnlyList<string>? statuses = null;
+        if (query["status"].Count > 1)
+            errors.Add(new("status", "single_value_required", "status must be supplied once as a comma-separated list."));
+        else if (query["status"].Count == 1)
+            statuses = query["status"][0]!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+                .Select(status => status.ToUpperInvariant()).ToArray();
+
+        if (!TryParseOptionalPositiveInt(query["page"], "page", 1, errors, out var page) ||
+            !TryParseOptionalPositiveInt(query["pageSize"], "pageSize", 20, errors, out var pageSize))
+            return Error(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        if (!TryParseOptionalDateTimeOffset(query["createdFrom"], "createdFrom", errors, out var createdFrom) ||
+            !TryParseOptionalDateTimeOffset(query["createdTo"], "createdTo", errors, out var createdTo))
+            return Error(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        var sortDirection = query["sortDirection"].Count == 0 ? "desc" : query["sortDirection"].ToString().ToLowerInvariant();
+        if (query["sortDirection"].Count > 1)
+            errors.Add(new("sortDirection", "single_value_required", "sortDirection must be supplied once."));
+        if (errors.Count > 0)
+            return Error(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        try
+        {
+            var result = await handler.HandleAsync(new SaleListQuery(
+                search, statuses, createdFrom, createdTo, page, pageSize, "createdAt", sortDirection), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (SaleListValidationException exception)
+        {
+            return Error(context, 400, "validation_failed", "One or more query parameters are invalid.", exception.Errors);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Error(context, 401, "shop_session_required", "An authenticated ShopSession is required.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("SaleListQuery").LogError(exception,
+                "Sale list query failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "Sales could not be retrieved.");
+        }
+    }
+
+    private static bool TryParseOptionalPositiveInt(
+        Microsoft.Extensions.Primitives.StringValues value,
+        string field,
+        int defaultValue,
+        ICollection<SaleListValidationError> errors,
+        out int result)
+    {
+        result = defaultValue;
+        if (value.Count == 0) return true;
+        if (value.Count == 1 && int.TryParse(value[0], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed > 0)
+        {
+            result = parsed;
+            return true;
+        }
+        errors.Add(new(field, "invalid_format", $"{field} must be a single positive integer."));
+        return false;
+    }
+
+    private static bool TryParseOptionalDateTimeOffset(
+        Microsoft.Extensions.Primitives.StringValues value,
+        string field,
+        ICollection<SaleListValidationError> errors,
+        out DateTimeOffset? result)
+    {
+        result = null;
+        if (value.Count == 0) return true;
+        if (value.Count == 1 &&
+            HasExplicitOffset(value[0]!) &&
+            DateTimeOffset.TryParse(value[0], CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+        {
+            result = parsed;
+            return true;
+        }
+        errors.Add(new(field, "invalid_format", $"{field} must be an ISO 8601 timestamp with an explicit offset."));
+        return false;
+    }
+
+    private static bool HasExplicitOffset(string value) =>
+        value.EndsWith("Z", StringComparison.OrdinalIgnoreCase) ||
+        (value.Length >= 6 &&
+         (value[^6] == '+' || value[^6] == '-') &&
+         char.IsDigit(value[^5]) && char.IsDigit(value[^4]) &&
+         value[^3] == ':' && char.IsDigit(value[^2]) && char.IsDigit(value[^1]));
 
     private static async Task<IResult> CreateAsync(
         CreateSaleHttpRequest? request,
