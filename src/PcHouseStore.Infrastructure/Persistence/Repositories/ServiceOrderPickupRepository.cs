@@ -62,24 +62,22 @@ public sealed class ServiceOrderPickupRepository(
             throw new ServiceOrderPickupException("service_order_status_conflict",
                 "Pickup is only available for a ServiceOrder with a FIXED or NOT_FIXED technical outcome.", 409);
 
-        var reservations = orderData.Status == "NOT_FIXED"
-            ? await (
-                from line in dbContext.InventoryReservationLines.AsNoTracking()
-                join item in dbContext.ServiceOrderItems.AsNoTracking()
-                    on new { line.ServiceOrderItemId, line.ServiceOrderId, line.CompanyId }
-                    equals new { ServiceOrderItemId = item.Id, item.ServiceOrderId, item.CompanyId }
-                where line.ServiceOrderId == serviceOrderId &&
-                      line.CompanyId == companyId &&
-                      line.ShopId == shopId
-                let activeQuantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased
-                where activeQuantity > 0
-                orderby line.Id
-                select new ServiceOrderPickupReservationPreview(
-                    line.Id.ToString(),
-                    item.NameSnapshot,
-                    activeQuantity))
-                .ToListAsync(cancellationToken)
-            : [];
+        var reservations = await (
+            from line in dbContext.InventoryReservationLines.AsNoTracking()
+            join item in dbContext.ServiceOrderItems.AsNoTracking()
+                on new { line.ServiceOrderItemId, line.ServiceOrderId, line.CompanyId }
+                equals new { ServiceOrderItemId = item.Id, item.ServiceOrderId, item.CompanyId }
+            where line.ServiceOrderId == serviceOrderId &&
+                  line.CompanyId == companyId &&
+                  line.ShopId == shopId
+            let activeQuantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased
+            where activeQuantity > 0
+            orderby line.Id
+            select new ServiceOrderPickupReservationPreview(
+                line.Id.ToString(),
+                item.NameSnapshot,
+                activeQuantity))
+            .ToListAsync(cancellationToken);
 
         return new ServiceOrderPickupPreview(
             orderData.Id.ToString(),
