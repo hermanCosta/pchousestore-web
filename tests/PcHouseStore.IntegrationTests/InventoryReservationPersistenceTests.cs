@@ -21,7 +21,11 @@ public sealed class InventoryReservationPersistenceTests
         Assert.Equal("inventory_reservation", reservation!.GetTableName());
         Assert.Contains(reservation.GetKeys(), key =>
             key.Properties.Select(property => property.Name)
-                .SequenceEqual(new[] { "Id", "ServiceOrderId", "ShopId", "CompanyId" }));
+                .SequenceEqual(new[] { "Id", "ShopId", "CompanyId" }));
+        Assert.Contains(reservation.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(SaleRecord) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "SaleId", "ShopId", "CompanyId" }));
 
         var line = context.Model.FindEntityType(typeof(InventoryReservationLineRecord));
         Assert.NotNull(line);
@@ -371,6 +375,239 @@ public sealed class InventoryReservationPersistenceTests
                 "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
             Assert.Equal(1, await context.InventoryReservations.CountAsync());
             Assert.Equal(1, await context.InventoryReservationLines.CountAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task SaleReservation_UsesSharedLedgerEnforcesSaleItemQuantityAndReleasesWithoutStockMovement()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_sale_reservation_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connectionString).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var customerId = await context.ServiceOrders
+                .Where(order => order.Id == seed.ServiceOrderId)
+                .Select(order => order.CustomerId)
+                .SingleAsync();
+            var now = DateTime.UtcNow;
+            var sale = new SaleRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                CustomerId = customerId,
+                CreatedByEmployeeId = seed.EmployeeId,
+                Status = "OPEN",
+                CurrencyCode = "EUR",
+                Total = 20m,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            context.Sales.Add(sale);
+            await context.SaveChangesAsync();
+            var saleItem = new SaleItemRecord
+            {
+                CompanyId = seed.CompanyId,
+                SaleId = sale.Id,
+                CatalogItemId = seed.ProductCatalogItemId,
+                ItemKindSnapshot = "PRODUCT",
+                DescriptionSnapshot = "Memory",
+                Quantity = 2,
+                UnitPrice = 10m,
+                LineTotal = 20m
+            };
+            context.SaleItems.Add(saleItem);
+            await context.SaveChangesAsync();
+
+            InventoryReservationRecord reservation;
+            InventoryReservationLineRecord line;
+            await using (var transaction = await context.Database.BeginTransactionAsync())
+            {
+                reservation = new InventoryReservationRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = sale.Id,
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = now,
+                    Status = "ACTIVE"
+                };
+                context.InventoryReservations.Add(reservation);
+                await context.SaveChangesAsync();
+                line = new InventoryReservationLineRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = sale.Id,
+                    ReservationId = reservation.Id,
+                    SaleItemId = saleItem.Id,
+                    ProductCatalogItemId = seed.ProductCatalogItemId,
+                    ShopInventoryId = seed.ShopInventoryId,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = 2,
+                    QuantityReserved = 2
+                };
+                context.InventoryReservationLines.Add(line);
+                await context.SaveChangesAsync();
+                await transaction.CommitAsync();
+            }
+
+            Assert.Equal(2, await ScalarIntAsync(context,
+                "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
+            Assert.Equal(5, await ScalarIntAsync(context,
+                "SELECT quantity_on_hand FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
+            Assert.Equal("ACTIVE", await context.InventoryReservations
+                .Where(item => item.Id == reservation.Id).Select(item => item.Status).SingleAsync());
+
+            var sourceMutation = await Assert.ThrowsAsync<PostgresException>(() =>
+                context.Database.ExecuteSqlRawAsync(
+                    "UPDATE sale_item SET quantity = quantity + 1 WHERE id = {0}", saleItem.Id));
+            Assert.Equal("55000", sourceMutation.SqlState);
+
+            await using (var transaction = await context.Database.BeginTransactionAsync())
+            {
+                var duplicate = new InventoryReservationRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = sale.Id,
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = DateTime.UtcNow,
+                    Status = "ACTIVE"
+                };
+                context.InventoryReservations.Add(duplicate);
+                await context.SaveChangesAsync();
+                context.InventoryReservationLines.Add(new InventoryReservationLineRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = sale.Id,
+                    ReservationId = duplicate.Id,
+                    SaleItemId = saleItem.Id,
+                    ProductCatalogItemId = seed.ProductCatalogItemId,
+                    ShopInventoryId = seed.ShopInventoryId,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = 1,
+                    QuantityReserved = 1
+                });
+                var overCommit = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+                Assert.Equal("ck_inventory_reservation_line_source_quantity",
+                    Assert.IsType<PostgresException>(overCommit.InnerException).ConstraintName);
+                await transaction.RollbackAsync();
+            }
+
+            context.ChangeTracker.Clear();
+            line = await context.InventoryReservationLines.SingleAsync(item => item.Id == line.Id);
+            line.QuantityReleased = 2;
+            await context.SaveChangesAsync();
+
+            Assert.Equal(0, await ScalarIntAsync(context,
+                "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
+            Assert.Equal(5, await ScalarIntAsync(context,
+                "SELECT quantity_on_hand FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
+            Assert.Equal("RELEASED", await context.InventoryReservations
+                .Where(item => item.Id == reservation.Id).Select(item => item.Status).SingleAsync());
+            Assert.Empty(await context.InventoryMovements
+                .Where(movement => movement.MovementKind == "SALE_CONSUMPTION").ToListAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task SaleReservationExtension_MigrationPreservesExistingServiceOrderReservations()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_reservation_upgrade_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connectionString).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync("20261215020000_AddSalesPersistence");
+            var seed = await SeedAsync(context);
+            long reservationId;
+            long reservationLineId;
+
+            await using (var transaction = await context.Database.BeginTransactionAsync())
+            {
+                var reservation = new InventoryReservationRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    ServiceOrderId = seed.ServiceOrderId,
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = DateTime.UtcNow,
+                    Status = "ACTIVE"
+                };
+                context.InventoryReservations.Add(reservation);
+                await context.SaveChangesAsync();
+                var line = new InventoryReservationLineRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    ServiceOrderId = seed.ServiceOrderId,
+                    ReservationId = reservation.Id,
+                    ServiceOrderItemId = seed.ServiceOrderItemId,
+                    ProductCatalogItemId = seed.ProductCatalogItemId,
+                    ShopInventoryId = seed.ShopInventoryId,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = 2,
+                    QuantityReserved = 2
+                };
+                context.InventoryReservationLines.Add(line);
+                await context.SaveChangesAsync();
+                await transaction.CommitAsync();
+                reservationId = reservation.Id;
+                reservationLineId = line.Id;
+            }
+
+            await context.Database.MigrateAsync();
+
+            Assert.Equal(seed.ServiceOrderId, await context.InventoryReservations
+                .Where(item => item.Id == reservationId).Select(item => item.ServiceOrderId).SingleAsync());
+            Assert.Null(await context.InventoryReservations
+                .Where(item => item.Id == reservationId).Select(item => item.SaleId).SingleAsync());
+            Assert.Equal(seed.ServiceOrderItemId, await context.InventoryReservationLines
+                .Where(item => item.Id == reservationLineId).Select(item => item.ServiceOrderItemId).SingleAsync());
+            Assert.Null(await context.InventoryReservationLines
+                .Where(item => item.Id == reservationLineId).Select(item => item.SaleItemId).SingleAsync());
+            Assert.Equal(2, await ScalarIntAsync(context,
+                "SELECT quantity_reserved FROM shop_inventory WHERE id = " + seed.ShopInventoryId));
         }
         finally
         {
