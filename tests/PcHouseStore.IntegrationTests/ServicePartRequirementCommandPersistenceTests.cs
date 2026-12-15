@@ -325,6 +325,10 @@ public sealed class ServicePartRequirementCommandPersistenceTests
                 new CancelServicePartRequirementCommand(
                     seed.ServiceOrderId, requirementId, null, Guid.NewGuid()),
                 actor);
+            await context.Entry(inventory).ReloadAsync();
+            Assert.Equal(4, line.QuantityReleased);
+            Assert.Equal(0, inventory.QuantityReserved);
+
             var cancelledRequirementReversal = await Assert.ThrowsAsync<ServicePartRequirementException>(() =>
                 repository.ReverseConsumptionAsync(
                     reversalCommand with { IdempotencyKey = Guid.NewGuid() },

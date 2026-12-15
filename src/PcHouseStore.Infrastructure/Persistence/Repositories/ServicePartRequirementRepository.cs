@@ -136,7 +136,7 @@ public sealed class ServicePartRequirementRepository(
                                    line.ServiceOrderId == order.Id &&
                                    line.CompanyId == companyId &&
                                    line.ShopId == shopId)
-                    .Select(line => line.QuantityConsumed)
+                    .Select(line => line.QuantityConsumed - line.QuantityReversed)
                     .SumAsync(cancellationToken);
                 if (command.RequiredQuantity < consumed)
                     throw new ServicePartRequirementException("required_quantity_below_consumed_quantity",
@@ -211,7 +211,7 @@ public sealed class ServicePartRequirementRepository(
                 var released = 0;
                 foreach (var line in lines)
                 {
-                    var active = line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased;
+                    var active = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased;
                     if (active <= 0) continue;
                     line.QuantityReleased = checked(line.QuantityReleased + active);
                     released = checked(released + active);
@@ -400,7 +400,7 @@ public sealed class ServicePartRequirementRepository(
                                    line.ShopId == shopId)
                     .OrderBy(line => line.Id)
                     .ToListAsync(cancellationToken);
-                var remaining = lines.Sum(line => line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased);
+                var remaining = lines.Sum(line => line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased);
                 if (command.Quantity > remaining)
                     throw new ServicePartRequirementException("release_exceeds_active_reservation",
                         "Release quantity cannot exceed the remaining active reserved quantity.", 422);
@@ -409,7 +409,7 @@ public sealed class ServicePartRequirementRepository(
                 foreach (var line in lines)
                 {
                     if (toRelease == 0) break;
-                    var releasable = line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased;
+                    var releasable = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased;
                     if (releasable <= 0) continue;
                     var release = Math.Min(releasable, toRelease);
                     line.QuantityReleased = checked(line.QuantityReleased + release);
@@ -484,7 +484,7 @@ public sealed class ServicePartRequirementRepository(
                     throw new ServicePartRequirementException("reservation_line_not_found",
                         "The selected reservation line does not belong to this part requirement and active Shop.", 404);
 
-                var activeQuantity = line.QuantityReserved - line.QuantityConsumed - line.QuantityReleased;
+                var activeQuantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased;
                 if (activeQuantity <= 0)
                     throw new ServicePartRequirementException("reservation_line_not_active",
                         "The selected reservation line has no active reserved quantity remaining.", 409);
