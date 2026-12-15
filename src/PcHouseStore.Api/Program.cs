@@ -416,6 +416,7 @@ app.MapEmployeeAdministrationEndpoints();
 app.MapCatalogueEndpoints();
 app.MapDeviceEndpoints();
 app.MapServiceOrderEndpoints();
+app.MapSaleEndpoints();
 app.MapPartsToBuyEndpoints();
 app.MapServicePartRequirementEndpoints();
 
