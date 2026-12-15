@@ -92,6 +92,7 @@ Common Sale workspace: create Sale, select/search Customer and catalogue entries
 - [ ] AC-07: Successful delivery is a separate employee-attributed, idempotent event and cannot be duplicated.
 - [ ] AC-08: Refunds do not automatically restock; physical returns use STOCK's selected inspection workflow.
 - [ ] AC-09: No Sale-specific payment ledger or duplicate balance formula is introduced.
+- [x] AC-10: The authenticated Sales workspace lists Shop-scoped Sales and creates a Sale through the existing HTTP contract; frontend API contract tests cover authentication, payload fields, idempotency and absence of client-supplied Shop/Company scope.
 
 ## 10. Test scenarios
 
