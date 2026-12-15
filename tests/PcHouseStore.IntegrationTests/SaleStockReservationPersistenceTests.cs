@@ -44,17 +44,17 @@ public sealed class SaleStockReservationPersistenceTests
             var reserved = await repository.ReserveAsync(reserveCommand, actor);
 
             Assert.Equal(seed.SaleId.ToString(), reserved.SaleId);
-            Assert.Equal(4, reserved.ReservedQuantity);
-            Assert.Equal(4, reserved.ActiveReservedQuantity);
-            Assert.Equal(1, reserved.AvailableQuantity);
+            Assert.Equal(3, reserved.ReservedQuantity);
+            Assert.Equal(3, reserved.ActiveReservedQuantity);
+            Assert.Equal(0, reserved.AvailableQuantity);
             Assert.NotNull(reserved.ReservationId);
             Assert.NotNull(reserved.ReservationLineId);
             Assert.Equal(reserved, await repository.ReserveAsync(reserveCommand, actor));
             Assert.Equal(1, await context.InventoryReservations.CountAsync());
             Assert.Equal(1, await context.InventoryReservationLines.CountAsync());
-            Assert.Equal(4, await ScalarIntAsync(context,
+            Assert.Equal(3, await ScalarIntAsync(context,
                 $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
-            Assert.Equal(5, await ScalarIntAsync(context,
+            Assert.Equal(3, await ScalarIntAsync(context,
                 $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
             Assert.Equal(1, await context.InventoryMovements.CountAsync());
 
@@ -62,9 +62,9 @@ public sealed class SaleStockReservationPersistenceTests
                 seed.SaleId, seed.SaleItemId, 2, null, Guid.NewGuid());
             var released = await repository.ReleaseAsync(releaseCommand, actor);
             Assert.Equal(2, released.ReleasedQuantity);
-            Assert.Equal(2, released.ActiveReservedQuantity);
+            Assert.Equal(1, released.ActiveReservedQuantity);
             Assert.Equal(released, await repository.ReleaseAsync(releaseCommand, actor));
-            Assert.Equal(2, await ScalarIntAsync(context,
+            Assert.Equal(1, await ScalarIntAsync(context,
                 $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
             Assert.Equal(5, await ScalarIntAsync(context,
                 $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
@@ -211,14 +211,14 @@ public sealed class SaleStockReservationPersistenceTests
 
         await using (var transaction = await context.Database.BeginTransactionAsync())
         {
-            inventory.QuantityOnHand = 5;
+            inventory.QuantityOnHand = 3;
             context.InventoryMovements.Add(new InventoryMovementRecord
             {
                 CompanyId = company.Id,
                 ShopId = shop.Id,
                 ProductCatalogItemId = product.Id,
                 ShopInventoryId = inventory.Id,
-                QuantityDelta = 5,
+                QuantityDelta = 3,
                 MovementKind = "RECEIPT",
                 EmployeeId = employee.Id,
                 OccurredAt = now,
