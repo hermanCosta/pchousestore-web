@@ -194,12 +194,14 @@ public sealed class ServiceOrderPickupRepository(
             var description = $"Service order picked up by {actor.EmployeeNameSnapshot}.";
             if (previousStatus == "NOT_FIXED")
             {
-                if (notePartsUsed.Count > 0)
+                if (partResults.Count > 0 && notePartsUsed.Count == 0)
+                    description += " All reserved parts released.";
+                else if (notePartsUsed.Count > 0)
+                {
                     description += $" Parts used: {string.Join(", ", notePartsUsed)}.";
-                if (notePartsReleased.Count > 0)
-                    description += $" Parts released: {string.Join(", ", notePartsReleased)}.";
-                if (partResults.Count > 0 && notePartsUsed.Count == 0 && notePartsReleased.Count > 0)
-                    description += " All remaining reserved parts released.";
+                    if (notePartsReleased.Count > 0)
+                        description += $" Parts released: {string.Join(", ", notePartsReleased)}.";
+                }
             }
 
             var orderEvent = new ServiceOrderEventRecord
@@ -288,7 +290,7 @@ public sealed class ServiceOrderPickupRepository(
         AddParameter(command, "request_hash", NpgsqlDbType.Char, requestHash);
         AddParameter(command, "created_at", NpgsqlDbType.TimestampTz, timeProvider.GetUtcNow().UtcDateTime);
         if (await command.ExecuteScalarAsync(cancellationToken) is long)
-            return new IdempotencyClaim();
+            return new IdempotencyClaimed();
 
         await using var existingCommand = connection.CreateCommand();
         existingCommand.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
@@ -367,6 +369,6 @@ public sealed class ServiceOrderPickupRepository(
         command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value });
 
     private abstract record IdempotencyClaim;
+    private sealed record IdempotencyClaimed : IdempotencyClaim;
     private sealed record IdempotencyReplay(string ResponseBody) : IdempotencyClaim;
-    private sealed record IdempotencyReplayedUnused : IdempotencyClaim;
 }
