@@ -1301,8 +1301,8 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("CashPaidOut").HasColumnType("numeric(19,2)").HasColumnName("cash_paid_out");
                     b.Property<decimal?>("CardRefundedAmount").HasColumnType("numeric(19,2)").HasColumnName("card_refunded_amount");
                     b.Property<string>("MetadataJson").IsRequired().ValueGeneratedOnAdd().HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb").HasColumnName("metadata_json");
-                    b.Property<decimal?>("OriginalPaymentAllocationId").HasColumnType("bigint").HasColumnName("original_payment_allocation_id");
-                    b.Property<decimal?>("ProviderReference").HasMaxLength(200).HasColumnType("character varying(200)").HasColumnName("provider_reference");
+                    b.Property<long?>("OriginalPaymentAllocationId").HasColumnType("bigint").HasColumnName("original_payment_allocation_id");
+                    b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("character varying(200)").HasColumnName("provider_reference");
                     b.Property<long>("PaymentMethodId").HasColumnType("bigint").HasColumnName("payment_method_id");
                     b.Property<long>("PaymentTransactionId").HasColumnType("bigint").HasColumnName("payment_transaction_id");
                     b.HasKey("Id");
