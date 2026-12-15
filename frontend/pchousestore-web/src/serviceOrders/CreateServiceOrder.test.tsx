@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import CreateServiceOrder from "./CreateServiceOrder";
 import {
@@ -62,7 +62,12 @@ const created = {
   technicalOutcome: null,
   createdAtUtc: "2026-12-15T10:00:00Z",
   customer: { id: "10", name: "John Smith", phone: "+3531234567" },
-  device: { id: "40", brand: "Dell", model: "Latitude", serialNumber: "ABC123" },
+  device: {
+    id: "40",
+    brand: "Dell",
+    model: "Latitude",
+    serialNumber: "ABC123",
+  },
   lines: [],
   faults: [],
   badSector: null,
@@ -157,6 +162,7 @@ describe("CreateServiceOrder", () => {
     const user = userEvent.setup();
     mocks.createCustomer.mockResolvedValue(customer);
     render(<CreateServiceOrder onCreated={vi.fn()} />);
+    await screen.findByRole("option", { name: /John Smith/ });
     await user.click(screen.getByRole("button", { name: "Create customer" }));
 
     await user.type(screen.getByLabelText("First name"), "John");
