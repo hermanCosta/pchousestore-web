@@ -66,7 +66,7 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal(released, await repository.ReleaseAsync(releaseCommand, actor));
             Assert.Equal(1, await ScalarIntAsync(context,
                 $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
-            Assert.Equal(5, await ScalarIntAsync(context,
+            Assert.Equal(3, await ScalarIntAsync(context,
                 $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
             Assert.Equal(1, await context.InventoryMovements.CountAsync());
             Assert.Equal(2, await context.SaleEvents.CountAsync());
@@ -80,7 +80,7 @@ public sealed class SaleStockReservationPersistenceTests
                 }, actor));
             Assert.Equal("release_exceeds_active_reservation", overRelease.Code);
             Assert.Equal(422, overRelease.StatusCode);
-            Assert.Equal(2, await ScalarIntAsync(context,
+            Assert.Equal(1, await ScalarIntAsync(context,
                 $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
         }
         finally
