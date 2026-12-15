@@ -32,7 +32,7 @@
 | STOCK-05 | Sale, return and transfer stock integration | STOCK-02, SALES-01, REF-01, SO-XFER-SPEC | PENDING — settlement consumption, selected return inspection and inter-Shop movements. |
 | STOCK-06 | Stock operational UI and reporting | STOCK-01..05 | PENDING — inventory balances, movement history, reservations and deficits. |
 | PROC-02 | Legacy supplier-purchase queue | — | SUPERSEDED — retained in historical specifications only; do not implement |
-| SALES-01 | Sales and sale payments | CAT-01, DISC-06 | PENDING |
+| SALES-01 | Sales and sale payments | CAT-01, DISC-06 | IN PROGRESS — common-sale lifecycle and full-payment-before-delivery rule recorded in `specs/04-features/sales.md`; Sale/SaleItem persistence and commands remain to implement. Shared payment ledger and stock effects remain owned by FIN-01/STOCK. |
 | REF-01 | Refurbishment inventory and sales | CAT-01 | PENDING |
 | FIN-01 | Payment methods, service deposits, instalment schedules and partial/total refunds | SO-01, SALES-01, DISC-06 | IN PROGRESS — global CASH/CARD PaymentMethod catalogue and Shop-scoped ShopPaymentMethod enablement persistence are implemented in migration `20261215010000_AddShopPaymentMethods`; seed catalogue contains exactly CASH and CARD. Per-Shop enablement is explicit and no default ShopPaymentMethod rows are created. PaymentTransaction/PaymentAllocation ledger, deposits lifecycle commands, settlement orchestration, refunds, instalments and reconciliation remain. Approved role/tender/original-tender rules remain authoritative; processor integration deferred. |
 | CASH-01 | Shop cash movements and daily closing | FIN-01, DISC-06 | SPECIFIED — opening float, cash formula, variance, immutable close/corrections; finance validation pending |
