@@ -565,35 +565,23 @@ public sealed class InventoryReservationPersistenceTests
 
             await using (var transaction = await context.Database.BeginTransactionAsync())
             {
-                var reservation = new InventoryReservationRecord
-                {
-                    CompanyId = seed.CompanyId,
-                    ShopId = seed.ShopId,
-                    ServiceOrderId = seed.ServiceOrderId,
-                    CreatedByEmployeeId = seed.EmployeeId,
-                    CreatedAt = DateTime.UtcNow,
-                    Status = "ACTIVE"
-                };
-                context.InventoryReservations.Add(reservation);
-                await context.SaveChangesAsync();
-                var line = new InventoryReservationLineRecord
-                {
-                    CompanyId = seed.CompanyId,
-                    ShopId = seed.ShopId,
-                    ServiceOrderId = seed.ServiceOrderId,
-                    ReservationId = reservation.Id,
-                    ServiceOrderItemId = seed.ServiceOrderItemId,
-                    ProductCatalogItemId = seed.ProductCatalogItemId,
-                    ShopInventoryId = seed.ShopInventoryId,
-                    SourceItemType = "PRODUCT",
-                    QuantityRequested = 2,
-                    QuantityReserved = 2
-                };
-                context.InventoryReservationLines.Add(line);
-                await context.SaveChangesAsync();
+                reservationId = await context.Database.SqlQuery<long>($"""
+                    INSERT INTO inventory_reservation
+                        (company_id, shop_id, service_order_id, created_by_employee_id, created_at, status)
+                    VALUES ({seed.CompanyId}, {seed.ShopId}, {seed.ServiceOrderId}, {seed.EmployeeId}, {DateTime.UtcNow}, 'ACTIVE')
+                    RETURNING id AS "Value"
+                    """).SingleAsync();
+                reservationLineId = await context.Database.SqlQuery<long>($"""
+                    INSERT INTO inventory_reservation_line
+                        (company_id, shop_id, service_order_id, reservation_id, service_order_item_id,
+                         product_catalog_item_id, shop_inventory_id, source_item_type,
+                         quantity_requested, quantity_reserved)
+                    VALUES ({seed.CompanyId}, {seed.ShopId}, {seed.ServiceOrderId}, {reservationId},
+                            {seed.ServiceOrderItemId}, {seed.ProductCatalogItemId}, {seed.ShopInventoryId},
+                            'PRODUCT', 2, 2)
+                    RETURNING id AS "Value"
+                    """).SingleAsync();
                 await transaction.CommitAsync();
-                reservationId = reservation.Id;
-                reservationLineId = line.Id;
             }
 
             await context.Database.MigrateAsync();
