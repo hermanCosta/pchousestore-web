@@ -1,0 +1,275 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Entities;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class PaymentTransactionPersistenceTests
+{
+    [Fact]
+    public void Model_MapsCompanyAndShopScopedPaymentTransactionsAndTenderAllocations()
+    {
+        var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+            .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test")
+            .Options;
+
+        using var context = new PcHouseStoreDbContext(options);
+        var transaction = context.Model.FindEntityType(typeof(PaymentTransactionRecord));
+        var allocation = context.Model.FindEntityType(typeof(PaymentAllocationRecord));
+
+        Assert.NotNull(transaction);
+        Assert.NotNull(allocation);
+        Assert.Equal("payment_transaction", transaction!.GetTableName());
+        Assert.Equal("payment_allocation", allocation!.GetTableName());
+        Assert.Equal("numeric(19,2)", transaction.FindProperty(nameof(PaymentTransactionRecord.AmountApplied))!.GetColumnType());
+        Assert.Equal("numeric(19,2)", transaction.FindProperty(nameof(PaymentTransactionRecord.CashRoundingAdjustment))!.GetColumnType());
+        Assert.Equal("numeric(19,2)", allocation.FindProperty(nameof(PaymentAllocationRecord.AmountApplied))!.GetColumnType());
+        Assert.Equal("jsonb", allocation.FindProperty(nameof(PaymentAllocationRecord.MetadataJson))!.GetColumnType());
+
+        Assert.Contains(transaction.GetKeys(), key =>
+            key.Properties.Select(property => property.Name).SequenceEqual(
+                [nameof(PaymentTransactionRecord.Id), nameof(PaymentTransactionRecord.CompanyId)]));
+        Assert.Contains(transaction.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(SaleRecord) &&
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(
+                [nameof(PaymentTransactionRecord.SaleId), nameof(PaymentTransactionRecord.CompanyId)]));
+        Assert.Contains(transaction.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(PaymentTransactionRecord) &&
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(
+                [nameof(PaymentTransactionRecord.OriginalTransactionId), nameof(PaymentTransactionRecord.CompanyId)]));
+        Assert.Contains(allocation.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(PaymentAllocationRecord) &&
+            foreignKey.Properties.Select(property => property.Name).SequenceEqual(
+                [nameof(PaymentAllocationRecord.OriginalPaymentAllocationId), nameof(PaymentAllocationRecord.PaymentMethodId)]));
+        Assert.All(transaction.GetForeignKeys(), foreignKey => Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
+        Assert.All(allocation.GetForeignKeys(), foreignKey => Assert.Equal(DeleteBehavior.Restrict, foreignKey.DeleteBehavior));
+    }
+
+    [PostgreSqlFact]
+    public async Task Migration_PersistsPaymentLedgerAndValidatesAllocationTotalsAndTenderRules()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_payment_ledger_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+
+            var transaction = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                SaleId = seed.SaleId,
+                Kind = "PAYMENT",
+                AmountApplied = 100m,
+                CurrencyCode = "EUR",
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
+            };
+            var allocation = new PaymentAllocationRecord
+            {
+                PaymentTransaction = null!,
+                PaymentMethodId = seed.CashMethodId,
+                AmountApplied = 100m,
+                AmountTendered = 100m,
+                ChangeAmount = 0m
+            };
+
+            context.PaymentTransactions.Add(transaction);
+            context.PaymentAllocations.Add(allocation);
+            allocation.PaymentTransactionId = transaction.Id;
+            await context.SaveChangesAsync();
+
+            var persisted = await context.PaymentTransactions.SingleAsync();
+            Assert.Equal("PENDING", persisted.Status);
+            Assert.Null(persisted.SettledAt);
+            Assert.Equal(100m, await context.PaymentAllocations.SumAsync(row => row.AmountApplied));
+
+            persisted.Status = "SETTLED";
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var settled = await context.PaymentTransactions.SingleAsync();
+            Assert.Equal("SETTLED", settled.Status);
+            Assert.NotNull(settled.SettledAt);
+            Assert.Equal(seed.ShopId, settled.ShopId);
+            Assert.Equal(seed.EmployeeId, settled.EmployeeId);
+
+            var invalid = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                SaleId = seed.SaleId,
+                Kind = "PAYMENT",
+                AmountApplied = 50m,
+                CurrencyCode = "EUR",
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
+            };
+            context.PaymentTransactions.Add(invalid);
+            context.PaymentAllocations.Add(new PaymentAllocationRecord
+            {
+                PaymentTransaction = invalid,
+                PaymentMethodId = seed.CashMethodId,
+                AmountApplied = 49m,
+                AmountTendered = 49m,
+                ChangeAmount = 0m
+            });
+
+            var mismatch = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+            Assert.IsType<PostgresException>(mismatch.InnerException);
+            Assert.Contains("payment_allocation_total_mismatch", mismatch.InnerException!.Message);
+            context.ChangeTracker.Clear();
+            Assert.Equal(1, await context.PaymentTransactions.CountAsync());
+
+            var disabledMethod = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                SaleId = seed.SaleId,
+                Kind = "PAYMENT",
+                AmountApplied = 25m,
+                CurrencyCode = "EUR",
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
+            };
+            context.PaymentTransactions.Add(disabledMethod);
+            context.PaymentAllocations.Add(new PaymentAllocationRecord
+            {
+                PaymentTransaction = disabledMethod,
+                PaymentMethodId = seed.CardMethodId,
+                AmountApplied = 25m
+            });
+
+            var disabled = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
+            Assert.IsType<PostgresException>(disabled.InnerException);
+            Assert.Contains("payment_method_not_enabled_for_shop", disabled.InnerException!.Message);
+            context.ChangeTracker.Clear();
+            Assert.Equal(1, await context.PaymentTransactions.CountAsync());
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
+    {
+        var now = DateTime.UtcNow;
+        var company = new CompanyRecord
+        {
+            Name = "Payment Test",
+            Address = "Test",
+            ContactOne = "Test",
+            IsActive = true
+        };
+        context.Companies.Add(company);
+        await context.SaveChangesAsync();
+
+        var shop = new ShopRecord
+        {
+            CompanyId = company.Id,
+            Code = "PAY",
+            Name = "Payment Shop",
+            IsActive = true
+        };
+        var person = new PersonRecord
+        {
+            CompanyId = company.Id,
+            FirstName = "Payment",
+            LastName = "Customer",
+            ContactNo = "+353000000001"
+        };
+        var employee = new EmployeeRecord
+        {
+            CompanyId = company.Id,
+            EmployeeCode = "pay001",
+            PasswordHash = "unused",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.AddRange(shop, person, employee);
+        await context.SaveChangesAsync();
+
+        var customer = new CustomerRecord
+        {
+            CompanyId = company.Id,
+            PersonId = person.Id,
+            PhoneE164 = "+353000000001",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.Customers.Add(customer);
+        await context.SaveChangesAsync();
+
+        var sale = new SaleRecord
+        {
+            CompanyId = company.Id,
+            ShopId = shop.Id,
+            CustomerId = customer.Id,
+            CreatedByEmployeeId = employee.Id,
+            Status = "OPEN",
+            CurrencyCode = "EUR",
+            Total = 100m,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.Sales.Add(sale);
+        await context.SaveChangesAsync();
+
+        var cash = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
+        var card = await context.PaymentMethods.SingleAsync(method => method.Code == "CARD");
+        context.ShopPaymentMethods.Add(new ShopPaymentMethodRecord
+        {
+            ShopId = shop.Id,
+            PaymentMethodId = cash.Id,
+            Enabled = true
+        });
+        await context.SaveChangesAsync();
+
+        return new Seed(company.Id, shop.Id, employee.Id, sale.Id, cash.Id, card.Id);
+    }
+
+    private static async Task CreateSchemaAsync(string connectionString, string schema)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"CREATE SCHEMA \"{schema}\"";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task DropSchemaAsync(string connectionString, string schema)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed record Seed(
+        long CompanyId,
+        long ShopId,
+        long EmployeeId,
+        long SaleId,
+        long CashMethodId,
+        long CardMethodId);
+}
