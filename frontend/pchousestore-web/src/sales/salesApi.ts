@@ -82,9 +82,7 @@ export async function listSales(
   query.set("pageSize", String(options.pageSize ?? 20));
   query.set("sortDirection", "desc");
 
-  const response = await fetch(
-    `${apiBaseUrl}/api/v1/sales?${query.toString()}`,
-    {
+  const response = await fetch(`${apiBaseUrl}/api/v1/sales?${query.toString()}`, {
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
@@ -101,9 +99,7 @@ export async function listSales(
 
 export async function searchSaleCustomers(search: string) {
   const token = await requireToken();
-  const response = await fetch(
-    `${apiBaseUrl}/api/v1/customers/queries`,
-    {
+  const response = await fetch(`${apiBaseUrl}/api/v1/customers/queries`, {
       method: "POST",
       headers: {
         Accept: "application/json",
@@ -137,9 +133,7 @@ export async function searchSaleCustomers(search: string) {
 
 export async function searchSaleCatalogue(search: string) {
   const token = await requireToken();
-  const response = await fetch(
-    `${apiBaseUrl}/api/v1/catalog-items/queries`,
-    {
+  const response = await fetch(`${apiBaseUrl}/api/v1/catalog-items/queries`, {
       method: "POST",
       headers: {
         Accept: "application/json",
