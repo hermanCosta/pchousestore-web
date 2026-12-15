@@ -79,19 +79,21 @@ public sealed class PaymentTransactionPersistenceTests
                 Status = "PENDING",
                 CreatedAt = DateTime.UtcNow
             };
-            var allocation = new PaymentAllocationRecord
+            await using (var unitOfWork = await context.Database.BeginTransactionAsync())
             {
-                PaymentTransaction = null!,
-                PaymentMethodId = seed.CashMethodId,
-                AmountApplied = 100m,
-                AmountTendered = 100m,
-                ChangeAmount = 0m
-            };
-
-            context.PaymentTransactions.Add(transaction);
-            context.PaymentAllocations.Add(allocation);
-            allocation.PaymentTransactionId = transaction.Id;
-            await context.SaveChangesAsync();
+                context.PaymentTransactions.Add(transaction);
+                await context.SaveChangesAsync();
+                context.PaymentAllocations.Add(new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = transaction.Id,
+                    PaymentMethodId = seed.CashMethodId,
+                    AmountApplied = 100m,
+                    AmountTendered = 100m,
+                    ChangeAmount = 0m
+                });
+                await context.SaveChangesAsync();
+                await unitOfWork.CommitAsync();
+            }
 
             var persisted = await context.PaymentTransactions.SingleAsync();
             Assert.Equal("PENDING", persisted.Status);
@@ -120,19 +122,23 @@ public sealed class PaymentTransactionPersistenceTests
                 Status = "PENDING",
                 CreatedAt = DateTime.UtcNow
             };
-            context.PaymentTransactions.Add(invalid);
-            context.PaymentAllocations.Add(new PaymentAllocationRecord
+            await using (var invalidUnitOfWork = await context.Database.BeginTransactionAsync())
             {
-                PaymentTransaction = invalid,
-                PaymentMethodId = seed.CashMethodId,
-                AmountApplied = 49m,
-                AmountTendered = 49m,
-                ChangeAmount = 0m
-            });
-
-            var mismatch = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
-            Assert.IsType<PostgresException>(mismatch.InnerException);
-            Assert.Contains("payment_allocation_total_mismatch", mismatch.InnerException!.Message);
+                context.PaymentTransactions.Add(invalid);
+                await context.SaveChangesAsync();
+                context.PaymentAllocations.Add(new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = invalid.Id,
+                    PaymentMethodId = seed.CashMethodId,
+                    AmountApplied = 49m,
+                    AmountTendered = 49m,
+                    ChangeAmount = 0m
+                });
+                await context.SaveChangesAsync();
+                var mismatch = await Assert.ThrowsAsync<PostgresException>(
+                    () => invalidUnitOfWork.CommitAsync());
+                Assert.Contains("payment_allocation_total_mismatch", mismatch.Message);
+            }
             context.ChangeTracker.Clear();
             Assert.Equal(1, await context.PaymentTransactions.CountAsync());
 
@@ -148,17 +154,21 @@ public sealed class PaymentTransactionPersistenceTests
                 Status = "PENDING",
                 CreatedAt = DateTime.UtcNow
             };
-            context.PaymentTransactions.Add(disabledMethod);
-            context.PaymentAllocations.Add(new PaymentAllocationRecord
+            await using (var disabledUnitOfWork = await context.Database.BeginTransactionAsync())
             {
-                PaymentTransaction = disabledMethod,
-                PaymentMethodId = seed.CardMethodId,
-                AmountApplied = 25m
-            });
-
-            var disabled = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync());
-            Assert.IsType<PostgresException>(disabled.InnerException);
-            Assert.Contains("payment_method_not_enabled_for_shop", disabled.InnerException!.Message);
+                context.PaymentTransactions.Add(disabledMethod);
+                await context.SaveChangesAsync();
+                context.PaymentAllocations.Add(new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = disabledMethod.Id,
+                    PaymentMethodId = seed.CardMethodId,
+                    AmountApplied = 25m
+                });
+                await context.SaveChangesAsync();
+                var disabled = await Assert.ThrowsAsync<PostgresException>(
+                    () => disabledUnitOfWork.CommitAsync());
+                Assert.Contains("payment_method_not_enabled_for_shop", disabled.Message);
+            }
             context.ChangeTracker.Clear();
             Assert.Equal(1, await context.PaymentTransactions.CountAsync());
         }
