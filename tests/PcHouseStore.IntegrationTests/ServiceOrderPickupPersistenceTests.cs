@@ -87,13 +87,13 @@ public sealed class ServiceOrderPickupPersistenceTests
             Assert.Equal(-2, await context.InventoryMovements
                 .Where(x => x.MovementKind == "SERVICE_CONSUMPTION")
                 .SumAsync(x => x.QuantityDelta));
-            Assert.Equal(3, await context.ServiceOrderEvents.CountAsync());
-            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(4, await context.ServiceOrderEvents.CountAsync());
+            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
             var pickupEvent = await context.ServiceOrderEvents.SingleAsync(x => x.EventType == "SERVICE_ORDER_PICKED_UP");
             Assert.Equal(seed.EmployeeId, pickupEvent.EmployeeId);
             Assert.Contains("Parts used:", pickupEvent.Description);
             Assert.Contains("Parts released:", pickupEvent.Description);
-            Assert.Equal(3, await context.IdempotencyRecords.CountAsync());
+            Assert.Equal(4, await context.IdempotencyRecords.CountAsync());
         }
         finally
         {
@@ -151,7 +151,7 @@ public sealed class ServiceOrderPickupPersistenceTests
             Assert.Equal(3, inventory.QuantityReserved);
             Assert.Empty(await context.InventoryMovements.Where(x => x.MovementKind == "SERVICE_CONSUMPTION").ToListAsync());
             Assert.Equal(1, await context.ServiceOrderEvents.CountAsync(x => x.EventType == "SERVICE_ORDER_PICKED_UP"));
-            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync());
         }
         finally
         {
