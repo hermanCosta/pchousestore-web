@@ -98,7 +98,9 @@ describe("Sales workspace", () => {
     });
   });
 
-  it("creates a Sale with employee challenge and an idempotency key", async () => {
+  it(
+    "creates a Sale with employee challenge and an idempotency key",
+    async () => {
     const user = userEvent.setup();
     render(<Sales />);
 
@@ -131,8 +133,9 @@ describe("Sales workspace", () => {
         "idempotency-key",
       ),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      "Sale #1002 created successfully",
-    );
-  });
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Sale #1002 created successfully",
+      );
+    },
+  );
 });
