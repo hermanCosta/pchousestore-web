@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   createSale,
   listSales,
@@ -16,6 +23,7 @@ type Customer = {
   phoneE164: string;
   isActive: boolean;
 };
+
 type CatalogueItem = {
   id: string;
   kind: "PRODUCT" | "SERVICE";
@@ -24,6 +32,7 @@ type CatalogueItem = {
   inventoryTrackingMode: string | null;
   isActive: boolean;
 };
+
 type DraftLine = {
   catalogueItem: CatalogueItem;
   quantity: number;
@@ -50,7 +59,8 @@ export default function Sales() {
 
   const [customerSearch, setCustomerSearch] = useState("");
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [selectedCustomer, setSelectedCustomer] =
+    useState<Customer | null>(null);
   const [catalogueSearch, setCatalogueSearch] = useState("");
   const [catalogueItems, setCatalogueItems] = useState<CatalogueItem[]>([]);
   const [lines, setLines] = useState<DraftLine[]>([]);
@@ -65,6 +75,7 @@ export default function Sales() {
   const loadSales = useCallback(async () => {
     setLoading(true);
     setError(null);
+
     try {
       const result = await listSales({
         search: appliedSearch,
@@ -76,7 +87,11 @@ export default function Sales() {
       setTotalCount(result.totalCount);
       setTotalPages(result.totalPages);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Sales could not be loaded.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Sales could not be loaded.",
+      );
     } finally {
       setLoading(false);
     }
@@ -89,35 +104,51 @@ export default function Sales() {
   async function loadCustomers(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+
     try {
       const result = await searchSaleCustomers(customerSearch.trim());
       setCustomers(result.items.filter((customer) => customer.isActive));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Customers could not be searched.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Customers could not be searched.",
+      );
     }
   }
 
   async function loadCatalogue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+
     try {
       const result = await searchSaleCatalogue(catalogueSearch.trim());
       setCatalogueItems(
         result.items.filter(
           (item) =>
             item.isActive &&
-            !(item.kind === "PRODUCT" && item.inventoryTrackingMode === "SERIALIZED_UNIT"),
+            !(
+              item.kind === "PRODUCT" &&
+              item.inventoryTrackingMode === "SERIALIZED_UNIT"
+            ),
         ),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Catalogue could not be searched.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Catalogue could not be searched.",
+      );
     }
   }
 
   function addLine(item: CatalogueItem) {
     invalidateIdempotency();
     setLines((current) => {
-      const existing = current.find((line) => line.catalogueItem.id === item.id);
+      const existing = current.find(
+        (line) => line.catalogueItem.id === item.id,
+      );
+
       if (existing) {
         return current.map((line) =>
           line.catalogueItem.id === item.id
@@ -125,6 +156,7 @@ export default function Sales() {
             : line,
         );
       }
+
       return [...current, { catalogueItem: item, quantity: 1 }];
     });
   }
@@ -140,27 +172,48 @@ export default function Sales() {
 
   function removeLine(itemId: string) {
     invalidateIdempotency();
-    setLines((current) => current.filter((line) => line.catalogueItem.id !== itemId));
+    setLines((current) =>
+      current.filter((line) => line.catalogueItem.id !== itemId),
+    );
   }
 
   const total = useMemo(
-    () => lines.reduce((sum, line) => sum + line.catalogueItem.listPrice * line.quantity, 0),
+    () =>
+      lines.reduce(
+        (sum, line) =>
+          sum + line.catalogueItem.listPrice * line.quantity,
+        0,
+      ),
     [lines],
   );
 
   async function submitSale(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     if (busy) return;
+
     if (!selectedCustomer) {
       setError("Select a customer before creating the Sale.");
       return;
     }
-    if (lines.length === 0 || lines.some((line) => !Number.isInteger(line.quantity) || line.quantity <= 0)) {
-      setError("Add at least one line with a positive whole-number quantity.");
+
+    if (
+      lines.length === 0 ||
+      lines.some(
+        (line) =>
+          !Number.isInteger(line.quantity) || line.quantity <= 0,
+      )
+    ) {
+      setError(
+        "Add at least one line with a positive whole-number quantity.",
+      );
       return;
     }
+
     if (!employeeCode.trim() || !employeePassword) {
-      setError("Enter your employee code and password to authorize this operation.");
+      setError(
+        "Enter your employee code and password to authorize this operation.",
+      );
       return;
     }
 
@@ -168,6 +221,7 @@ export default function Sales() {
     setBusy(true);
     setError(null);
     setNotice(null);
+
     try {
       const result: SaleCreated = await createSale(
         selectedCustomer.id,
@@ -175,10 +229,16 @@ export default function Sales() {
           catalogueItemId: line.catalogueItem.id,
           quantity: line.quantity,
         })),
-        { employeeCode: employeeCode.trim(), password: employeePassword },
+        {
+          employeeCode: employeeCode.trim(),
+          password: employeePassword,
+        },
         idempotencyKey.current,
       );
-      setNotice(`Sale #${result.id} created successfully. Total: ${currency.format(result.total)}.`);
+
+      setNotice(
+        `Sale #${result.id} created successfully. Total: ${currency.format(result.total)}.`,
+      );
       idempotencyKey.current = null;
       setSelectedCustomer(null);
       setCustomerSearch("");
@@ -193,7 +253,11 @@ export default function Sales() {
       setSearch("");
       setRefreshVersion((value) => value + 1);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The Sale could not be created.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The Sale could not be created.",
+      );
     } finally {
       setEmployeePassword("");
       setBusy(false);
@@ -210,6 +274,7 @@ export default function Sales() {
           </div>
           <span className="sales-count">{totalCount} records</span>
         </div>
+
         <form
           className="sales-toolbar"
           onSubmit={(event) => {
@@ -241,10 +306,15 @@ export default function Sales() {
               <option value="CANCELLED">Cancelled</option>
             </select>
           </label>
-          <button type="submit" disabled={loading}>Search sales</button>
+          <button type="submit" disabled={loading}>
+            Search sales
+          </button>
         </form>
+
         {loading ? (
-          <p className="form-help" role="status">Loading sales…</p>
+          <p className="form-help" role="status">
+            Loading sales…
+          </p>
         ) : sales.length === 0 ? (
           <p className="form-help">No sales found for this Shop.</p>
         ) : (
@@ -268,9 +338,17 @@ export default function Sales() {
                       <strong>{sale.customerName}</strong>
                       <span>{sale.customerPhone}</span>
                     </td>
-                    <td>{new Date(sale.createdAtUtc).toLocaleString("en-IE")}</td>
+                    <td>
+                      {new Date(sale.createdAtUtc).toLocaleString("en-IE")}
+                    </td>
                     <td>{sale.lineCount}</td>
-                    <td><span className={`sales-status sales-status-${sale.status.toLowerCase()}`}>{sale.status}</span></td>
+                    <td>
+                      <span
+                        className={`sales-status sales-status-${sale.status.toLowerCase()}`}
+                      >
+                        {sale.status}
+                      </span>
+                    </td>
                     <td>{currency.format(sale.total)}</td>
                   </tr>
                 ))}
@@ -278,6 +356,7 @@ export default function Sales() {
             </table>
           </div>
         )}
+
         <div className="sales-pagination">
           <button
             type="button"
@@ -306,6 +385,7 @@ export default function Sales() {
             <p>Add a customer and one or more Products or Services.</p>
           </div>
         </div>
+
         <form className="sales-search-form" onSubmit={loadCustomers}>
           <label className="auth-field">
             Find customer by name or phone
@@ -317,6 +397,7 @@ export default function Sales() {
           </label>
           <button type="submit">Find customer</button>
         </form>
+
         {customers.length > 0 && (
           <div className="sales-picker" aria-label="Customer results">
             {customers.map((customer) => (
@@ -330,17 +411,24 @@ export default function Sales() {
                   setCustomers([]);
                 }}
               >
-                <strong>{customer.firstName} {customer.lastName}</strong>
+                <strong>
+                  {customer.firstName} {customer.lastName}
+                </strong>
                 <span>{customer.phone || customer.phoneE164}</span>
               </button>
             ))}
           </div>
         )}
+
         {selectedCustomer && (
           <div className="sales-selected-customer">
             <div>
-              <strong>{selectedCustomer.firstName} {selectedCustomer.lastName}</strong>
-              <span>{selectedCustomer.phone || selectedCustomer.phoneE164}</span>
+              <strong>
+                {selectedCustomer.firstName} {selectedCustomer.lastName}
+              </strong>
+              <span>
+                {selectedCustomer.phone || selectedCustomer.phoneE164}
+              </span>
             </div>
             <button
               type="button"
@@ -366,6 +454,7 @@ export default function Sales() {
           </label>
           <button type="submit">Find items</button>
         </form>
+
         {catalogueItems.length > 0 && (
           <div className="sales-picker" aria-label="Catalogue results">
             {catalogueItems.map((item) => (
@@ -376,7 +465,9 @@ export default function Sales() {
                 onClick={() => addLine(item)}
               >
                 <strong>{item.name}</strong>
-                <span>{item.kind} · {currency.format(item.listPrice)}</span>
+                <span>
+                  {item.kind} · {currency.format(item.listPrice)}
+                </span>
               </button>
             ))}
           </div>
@@ -392,7 +483,9 @@ export default function Sales() {
                 <div className="sales-line" key={line.catalogueItem.id}>
                   <div>
                     <strong>{line.catalogueItem.name}</strong>
-                    <span>{currency.format(line.catalogueItem.listPrice)} each</span>
+                    <span>
+                      {currency.format(line.catalogueItem.listPrice)} each
+                    </span>
                   </div>
                   <label className="sales-quantity">
                     Qty
@@ -401,13 +494,19 @@ export default function Sales() {
                       min="1"
                       step="1"
                       value={line.quantity}
-                      onChange={(event) => updateQuantity(
-                        line.catalogueItem.id,
-                        Number(event.target.value),
-                      )}
+                      onChange={(event) =>
+                        updateQuantity(
+                          line.catalogueItem.id,
+                          Number(event.target.value),
+                        )
+                      }
                     />
                   </label>
-                  <strong>{currency.format(line.catalogueItem.listPrice * line.quantity)}</strong>
+                  <strong>
+                    {currency.format(
+                      line.catalogueItem.listPrice * line.quantity,
+                    )}
+                  </strong>
                   <button
                     type="button"
                     className="secondary"
@@ -419,13 +518,16 @@ export default function Sales() {
               ))}
             </div>
           )}
+
           <div className="sales-total">
             <span>Total</span>
             <strong>{currency.format(total)}</strong>
           </div>
           <p className="form-help">
-            Payment, balance, stock reservation and delivery are separate workflows and are not performed when a Sale is created.
+            Payment, balance, stock reservation and delivery are separate
+            workflows and are not performed when a Sale is created.
           </p>
+
           <div className="sales-employee-challenge">
             <label className="auth-field">
               Your employee code
@@ -447,14 +549,25 @@ export default function Sales() {
               />
             </label>
           </div>
-          <button type="submit" disabled={busy || lines.length === 0 || !selectedCustomer}>
+          <button
+            type="submit"
+            disabled={busy || lines.length === 0 || !selectedCustomer}
+          >
             {busy ? "Creating Sale…" : "Create Sale"}
           </button>
         </form>
       </section>
 
-      {error && <p className="auth-error" role="alert">{error}</p>}
-      {notice && <p className="auth-notice" role="status">{notice}</p>}
+      {error && (
+        <p className="auth-error" role="alert">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p className="auth-notice" role="status">
+          {notice}
+        </p>
+      )}
     </section>
   );
 }
