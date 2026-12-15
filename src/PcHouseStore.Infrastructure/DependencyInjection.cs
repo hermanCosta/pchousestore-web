@@ -43,6 +43,9 @@ public static class DependencyInjection
         services.AddScoped<IServiceOrderMarkNotFixedRepository, ServiceOrderMarkNotFixedRepository>();
         services.AddScoped<IServiceOrderPartsLifecycleRepository, ServiceOrderPartsLifecycleRepository>();
         services.AddScoped<IServiceOrderPickupRepository, ServiceOrderPickupRepository>();
+        services.AddScoped<IServiceOrderPickupPreviewRepository>(provider =>
+            provider.GetRequiredService<IServiceOrderPickupRepository>() as IServiceOrderPickupPreviewRepository
+            ?? throw new InvalidOperationException("The pickup repository does not implement its preview contract."));
         services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
         services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
         services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();
