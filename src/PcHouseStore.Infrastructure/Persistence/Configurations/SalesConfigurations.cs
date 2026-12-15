@@ -55,6 +55,10 @@ public sealed class SaleRecordConfiguration : IEntityTypeConfiguration<SaleRecor
             .IsDescending(false, false, true, true)
             .HasDatabaseName("ix_sale_shop_status_created");
 
+        builder.HasOne<CompanyRecord>().WithMany()
+            .HasForeignKey(x => x.CompanyId)
+            .HasConstraintName("fk_sale_company")
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ShopRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
@@ -114,15 +118,13 @@ public sealed class SaleItemRecordConfiguration : IEntityTypeConfiguration<SaleI
 
         builder.HasOne<SaleRecord>().WithMany()
             .HasForeignKey(x => new { x.SaleId, x.CompanyId })
-            .HasConstraintName("fk_sale_item_sale_company")
-            .HasConstraintName("fk_sale_item_catalog_company")
-            .HasConstraintName("fk_sale_event_shop_company")
-            .HasConstraintName("fk_sale_event_employee_company")
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_sale_item_sale_company")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<CatalogItemRecord>().WithMany()
             .HasForeignKey(x => new { x.CatalogItemId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_sale_item_catalog_company")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -164,10 +166,12 @@ public sealed class SaleEventRecordConfiguration : IEntityTypeConfiguration<Sale
         builder.HasOne<ShopRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_sale_event_shop_company")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.EmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_sale_event_employee_company")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
