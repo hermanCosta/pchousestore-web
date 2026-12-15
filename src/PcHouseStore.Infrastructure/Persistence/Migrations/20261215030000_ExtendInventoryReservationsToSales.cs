@@ -224,22 +224,34 @@ public partial class ExtendInventoryReservationsToSales : Migration
                            AND item_type = NEW.source_item_type
                          FOR UPDATE;
                     ELSE
-                        SELECT si.quantity, si.item_kind_snapshot, s.status
-                          INTO source_item_quantity, source_item_kind, source_sale_status
-                          FROM sale_item si
-                          JOIN sale s ON s.id = si.sale_id AND s.company_id = si.company_id
-                         WHERE si.id = NEW.sale_item_id
-                           AND si.sale_id = NEW.sale_id
-                           AND si.company_id = NEW.company_id
-                           AND si.catalog_item_id = NEW.product_catalog_item_id
-                           AND si.item_kind_snapshot = NEW.source_item_type
-                         FOR UPDATE OF si, s;
+                        SELECT status
+                          INTO source_sale_status
+                          FROM sale
+                         WHERE id = NEW.sale_id
+                           AND shop_id = NEW.shop_id
+                           AND company_id = NEW.company_id
+                         FOR SHARE;
+
+                        IF NOT FOUND OR source_sale_status <> 'OPEN' THEN
+                            RAISE EXCEPTION 'Sale reservations require an active Sale in the current Shop.'
+                                USING ERRCODE = '23514',
+                                      CONSTRAINT = 'ck_inventory_reservation_line_source_active';
+                        END IF;
+
+                        SELECT quantity, item_kind_snapshot
+                          INTO source_item_quantity, source_item_kind
+                          FROM sale_item
+                         WHERE id = NEW.sale_item_id
+                           AND sale_id = NEW.sale_id
+                           AND company_id = NEW.company_id
+                           AND catalog_item_id = NEW.product_catalog_item_id
+                           AND item_kind_snapshot = NEW.source_item_type
+                         FOR UPDATE;
                         source_item_removed_at := NULL;
                     END IF;
 
                     IF NOT FOUND OR source_item_removed_at IS NOT NULL OR
-                       source_item_kind <> 'PRODUCT' OR
-                       (NEW.sale_id IS NOT NULL AND source_sale_status <> 'OPEN') THEN
+                       source_item_kind <> 'PRODUCT' THEN
                         RAISE EXCEPTION 'Reservation source must be an active Product line on an active ServiceOrder or Sale.'
                             USING ERRCODE = '23514',
                                   CONSTRAINT = 'ck_inventory_reservation_line_source_active';
