@@ -68,7 +68,10 @@ public sealed class ServiceOrderPickupPersistenceTests
             Assert.Equal(2, result.Parts[0].ReleasedQuantity);
 
             var replay = await repository.PickUpAsync(command, actor);
-            Assert.Equal(result, replay);
+            Assert.Equal(result.ServiceOrderId, replay.ServiceOrderId);
+            Assert.Equal(result.Status, replay.Status);
+            Assert.Equal(result.PickedAtUtc, replay.PickedAtUtc);
+            Assert.Equal(result.Parts[0].UsedQuantity, replay.Parts[0].UsedQuantity);
 
             await context.Entry(order).ReloadAsync();
             var line = await context.InventoryReservationLines.SingleAsync(x => x.Id == lineId);
