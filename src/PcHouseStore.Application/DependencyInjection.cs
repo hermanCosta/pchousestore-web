@@ -10,6 +10,7 @@ using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
+using PcHouseStore.Application.Sales.Creation;
 
 namespace PcHouseStore.Application;
 
@@ -24,6 +25,8 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderHistoryNoteCommandHandler, ServiceOrderHistoryNoteCommandHandler>();
         services.TryAddSingleton<IServiceOrderCreationValidator, ServiceOrderCreationValidator>();
         services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();
+        services.TryAddSingleton<ISaleCreationValidator, SaleCreationValidator>();
+        services.TryAddScoped<ISaleCreationCommandHandler, SaleCreationCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
