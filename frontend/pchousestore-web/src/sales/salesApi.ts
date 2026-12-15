@@ -44,6 +44,43 @@ export type SaleCreated = {
   }[];
 };
 
+
+export type SaleDetailsLine = {
+  id: string;
+  catalogueItemId: string;
+  itemKind: "PRODUCT" | "SERVICE";
+  description: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  activeReservedQuantity: number;
+  availableStock: number | null;
+  canReserveStock: boolean;
+};
+
+export type SaleDetails = {
+  id: string;
+  status: "OPEN" | "DELIVERED" | "CANCELLED";
+  createdAtUtc: string;
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  currencyCode: string;
+  total: number;
+  lines: SaleDetailsLine[];
+};
+
+export type SaleStockReservationResult = {
+  saleId: string;
+  saleItemId: string;
+  reservedQuantity: number;
+  activeReservedQuantity: number;
+  availableQuantity: number;
+  reservationId?: string | null;
+  reservationLineId?: string | null;
+  releasedQuantity?: number | null;
+};
+
 export type SaleEmployeeCredentials = {
   employeeCode: string;
   password: string;
@@ -193,6 +230,94 @@ export async function createSale(
   }
 
   return (await response.json()) as SaleCreated;
+}
+
+
+export async function getSaleDetails(saleId: string): Promise<SaleDetails> {
+  const token = await requireToken();
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/sales/${encodeURIComponent(saleId)}`,
+    {
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as SaleDetails;
+}
+
+export async function reserveSaleStock(
+  saleId: string,
+  saleItemId: string,
+  requestedQuantity: number,
+  credentials: SaleEmployeeCredentials,
+  idempotencyKey: string,
+): Promise<SaleStockReservationResult> {
+  return changeSaleStockReservation(
+    saleId,
+    saleItemId,
+    "reservations",
+    { requestedQuantity },
+    credentials,
+    idempotencyKey,
+  );
+}
+
+export async function releaseSaleStock(
+  saleId: string,
+  saleItemId: string,
+  quantity: number,
+  credentials: SaleEmployeeCredentials,
+  idempotencyKey: string,
+): Promise<SaleStockReservationResult> {
+  return changeSaleStockReservation(
+    saleId,
+    saleItemId,
+    "reservation-releases",
+    { quantity },
+    credentials,
+    idempotencyKey,
+  );
+}
+
+async function changeSaleStockReservation(
+  saleId: string,
+  saleItemId: string,
+  action: "reservations" | "reservation-releases",
+  quantity: { requestedQuantity: number } | { quantity: number },
+  credentials: SaleEmployeeCredentials,
+  idempotencyKey: string,
+): Promise<SaleStockReservationResult> {
+  const token = await requireToken();
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/sales/${encodeURIComponent(saleId)}/items/${encodeURIComponent(saleItemId)}/${action}`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({
+        ...quantity,
+        employeeCode: credentials.employeeCode,
+        employeePassword: credentials.password,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as SaleStockReservationResult;
 }
 
 async function requireToken(): Promise<string> {
