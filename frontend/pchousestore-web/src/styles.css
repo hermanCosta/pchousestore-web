@@ -1936,6 +1936,7 @@ button:disabled {
   padding-top: 0.85rem;
   border-top: 1px solid var(--app-border);
 }
+
 @media (max-width: 720px) {
   .sales-toolbar,
   .sales-search-form,
