@@ -118,6 +118,8 @@ public partial class AddPaymentTransactionLedger : Migration
                     REFERENCES payment_allocation(id, payment_method_id) ON DELETE RESTRICT
             );
 
+            CREATE INDEX ix_payment_transaction_shop_company
+                ON payment_transaction(shop_id, company_id);
             CREATE INDEX ix_payment_transaction_shop_created
                 ON payment_transaction(company_id, shop_id, created_at DESC, id DESC);
             CREATE INDEX ix_payment_transaction_sale_status
