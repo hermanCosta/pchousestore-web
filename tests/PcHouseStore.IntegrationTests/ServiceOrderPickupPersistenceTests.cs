@@ -133,7 +133,8 @@ public sealed class ServiceOrderPickupPersistenceTests
 
             var repository = new ServiceOrderPickupRepository(context, history, shopSession, TimeProvider.System);
             var preview = await repository.GetPreviewAsync(seed.ServiceOrderId, seed.CompanyId, seed.ShopId);
-            Assert.Empty(preview.ActiveReservations);
+            Assert.Single(preview.ActiveReservations);
+            Assert.Equal(3, preview.ActiveReservations[0].RemainingActiveReservedQuantity);
 
             var result = await repository.PickUpAsync(
                 new PickUpServiceOrderCommand(seed.ServiceOrderId, [], null, Guid.NewGuid()), actor);
