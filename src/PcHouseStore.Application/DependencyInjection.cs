@@ -10,7 +10,6 @@ using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
-        services.TryAddScoped<IServiceOrderPickupCommandHandler, ServiceOrderPickupCommandHandler>();
 
 namespace PcHouseStore.Application;
 
@@ -29,6 +28,7 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
         services.TryAddScoped<IServiceOrderPartsLifecycleCommandHandler, ServiceOrderPartsLifecycleCommandHandler>();
+        services.TryAddScoped<IServiceOrderPickupCommandHandler, ServiceOrderPickupCommandHandler>();
         services.TryAddSingleton<IServiceOrderListQueryValidator, ServiceOrderListQueryValidator>();
         services.TryAddScoped<IPartsToBuyQueryHandler, PartsToBuyQueryHandler>();
         services.TryAddScoped<IManualPartsToBuyEntryCommandHandler, ManualPartsToBuyEntryCommandHandler>();
