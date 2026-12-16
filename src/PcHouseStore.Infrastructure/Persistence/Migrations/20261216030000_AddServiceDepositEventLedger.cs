@@ -111,6 +111,10 @@ public sealed class AddServiceDepositEventLedger : Migration
                 BEFORE UPDATE OR DELETE ON service_deposit_event
                 FOR EACH ROW EXECUTE FUNCTION guard_service_deposit_event_append_only();
 
+            CREATE TRIGGER trg_service_deposit_event_no_truncate
+                BEFORE TRUNCATE ON service_deposit_event
+                FOR EACH STATEMENT EXECUTE FUNCTION guard_service_deposit_event_append_only();
+
             CREATE OR REPLACE FUNCTION validate_service_deposit_event_source()
             RETURNS trigger LANGUAGE plpgsql AS $deposit$
             DECLARE
@@ -330,6 +334,7 @@ public sealed class AddServiceDepositEventLedger : Migration
             DROP TRIGGER IF EXISTS trg_deposit_application_requires_event ON deposit_application;
             DROP TRIGGER IF EXISTS trg_payment_transaction_requires_deposit_event ON payment_transaction;
             DROP TRIGGER IF EXISTS trg_service_deposit_event_source_integrity ON service_deposit_event;
+            DROP TRIGGER IF EXISTS trg_service_deposit_event_no_truncate ON service_deposit_event;
             DROP TRIGGER IF EXISTS trg_service_deposit_event_append_only ON service_deposit_event;
             DROP FUNCTION IF EXISTS ensure_service_deposit_source_event();
             DROP FUNCTION IF EXISTS validate_service_deposit_event_source();
