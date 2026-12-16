@@ -423,6 +423,141 @@ public sealed class PaymentTransactionPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task RefundRepository_SettlesMixedCashAndCardAllocationsToTheirOriginalTenders()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_mixed_tender_refund_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            context.ShopPaymentMethods.Add(new ShopPaymentMethodRecord
+            {
+                ShopId = seed.ShopId,
+                PaymentMethodId = seed.CardMethodId,
+                Enabled = true
+            });
+            await context.SaveChangesAsync();
+
+            var original = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                SaleId = seed.SaleId,
+                Kind = "PAYMENT",
+                AmountApplied = 100m,
+                CurrencyCode = "EUR",
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
+            };
+            context.PaymentTransactions.Add(original);
+            await context.SaveChangesAsync();
+
+            var originalCash = new PaymentAllocationRecord
+            {
+                PaymentTransactionId = original.Id,
+                PaymentMethodId = seed.CashMethodId,
+                AmountApplied = 40m,
+                AmountTendered = 40m,
+                ChangeAmount = 0m
+            };
+            var originalCard = new PaymentAllocationRecord
+            {
+                PaymentTransactionId = original.Id,
+                PaymentMethodId = seed.CardMethodId,
+                AmountApplied = 60m,
+                ProviderReference = "terminal-sale-200"
+            };
+            context.PaymentAllocations.AddRange(originalCash, originalCard);
+            await context.SaveChangesAsync();
+            original.Status = "SETTLED";
+            original.SettledAt = DateTime.UtcNow;
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var originalAllocations = await context.PaymentAllocations
+                .Where(item => item.PaymentTransactionId == original.Id)
+                .OrderBy(item => item.Id)
+                .ToArrayAsync();
+            var repository = new PaymentRefundRepository(
+                context,
+                new TestShopSession(seed.CompanyId, seed.ShopId),
+                new NoOpServiceOrderHistoryRepository(),
+                TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Refund Manager", "MANAGER");
+            var createCommand = new CreatePaymentRefundCommand(
+                "SALE",
+                seed.SaleId,
+                original.Id,
+                [
+                    new PaymentRefundAllocationRequest(originalAllocations[0].Id, 10m),
+                    new PaymentRefundAllocationRequest(originalAllocations[1].Id, 20m)
+                ],
+                "Customer returned items paid with cash and card.",
+                null,
+                Guid.NewGuid());
+
+            var pending = await repository.CreatePendingAsync(createCommand, actor);
+            Assert.Equal("PENDING", pending.Status);
+            Assert.Equal(30m, pending.AmountApplied);
+            Assert.Equal(new[] { "CASH", "CARD" }, pending.Allocations.Select(item => item.PaymentMethodCode));
+
+            var refundAllocationIds = pending.Allocations
+                .ToDictionary(item => item.PaymentMethodCode, item => long.Parse(
+                    item.Id, System.Globalization.CultureInfo.InvariantCulture));
+            var settleCommand = new SettlePaymentRefundCommand(
+                long.Parse(pending.TransactionId, System.Globalization.CultureInfo.InvariantCulture),
+                [
+                    new SettlePaymentRefundAllocationRequest(refundAllocationIds["CASH"], 10m, null, null),
+                    new SettlePaymentRefundAllocationRequest(refundAllocationIds["CARD"], null, 20m, " terminal-refund-200 ")
+                ],
+                null,
+                Guid.NewGuid());
+
+            var settled = await repository.SettleAsync(settleCommand, actor);
+            var replay = await repository.SettleAsync(settleCommand, actor);
+
+            Assert.Equal("SETTLED", settled.Status);
+            Assert.Equal(settled.TransactionId, replay.TransactionId);
+            var cashRefund = Assert.Single(settled.Allocations.Where(item => item.PaymentMethodCode == "CASH"));
+            Assert.Equal(10m, cashRefund.CashPaidOut);
+            Assert.Null(cashRefund.CardRefundedAmount);
+            Assert.Null(cashRefund.ProviderReference);
+
+            var cardRefund = Assert.Single(settled.Allocations.Where(item => item.PaymentMethodCode == "CARD"));
+            Assert.Null(cardRefund.CashPaidOut);
+            Assert.Equal(20m, cardRefund.CardRefundedAmount);
+            Assert.Equal("terminal-refund-200", cardRefund.ProviderReference);
+
+            var persistedRefund = await context.PaymentTransactions.SingleAsync(item =>
+                item.Id == long.Parse(pending.TransactionId, System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal("SETTLED", persistedRefund.Status);
+            Assert.Equal(30m, persistedRefund.AmountApplied);
+            Assert.Equal(2, await context.PaymentAllocations.CountAsync(item =>
+                item.PaymentTransactionId == persistedRefund.Id));
+            Assert.Equal(2, await context.SaleEvents.CountAsync(item =>
+                item.SaleId == seed.SaleId &&
+                (item.EventType == "PAYMENT_REFUND_PENDING" || item.EventType == "PAYMENT_REFUNDED")));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
     private static async Task<PaymentTransactionRecord> CreatePendingRefundAsync(
         PcHouseStoreDbContext context,
         Seed seed,
