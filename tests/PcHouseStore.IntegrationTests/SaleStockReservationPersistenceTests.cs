@@ -3,6 +3,7 @@ using Npgsql;
 using PcHouseStore.Application.Sales.Stock;
 using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Stock.Settlement;
+using PcHouseStore.Application.Sales.Delivery;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -80,7 +81,7 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal(3, await ScalarIntAsync(context,
                 $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
             Assert.Equal(1, await context.InventoryMovements.CountAsync());
-            Assert.Equal(2, await context.SaleEvents.CountAsync());
+            Assert.Equal(3, await context.SaleEvents.CountAsync());
             Assert.Equal(2, await context.IdempotencyRecords.CountAsync());
 
             var detailsAfterRelease = await detailsRepository.GetDetailsAsync(seed.SaleId);
@@ -158,6 +159,13 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Empty(await context.InventoryMovements
                 .Where(movement => movement.MovementKind == "SALE_CONSUMPTION").ToListAsync());
 
+            var deliveryRepository = new SaleDeliveryRepository(context, session, TimeProvider.System);
+            var partialDelivery = await Assert.ThrowsAsync<SaleDeliveryException>(() =>
+                deliveryRepository.DeliverAsync(
+                    new RecordSaleDeliveryCommand(seed.SaleId, null, Guid.NewGuid()), actor));
+            Assert.Equal("sale_balance_due", partialDelivery.Code);
+            Assert.Equal(409, partialDelivery.StatusCode);
+
             var finalCommand = new RecordSalePaymentCommand(
                 seed.SaleId,
                 [new PaymentReceiptAllocation("CASH", 30m, 30m, 0m)],
@@ -193,6 +201,22 @@ public sealed class SaleStockReservationPersistenceTests
                     new ReserveSaleStockCommand(seed.SaleId, seed.SaleItemId, 1, null, Guid.NewGuid()), actor));
             Assert.Equal("sale_already_settled", reserveAfterSettlement.Code);
             Assert.Equal(409, reserveAfterSettlement.StatusCode);
+
+            var deliveryCommand = new RecordSaleDeliveryCommand(
+                seed.SaleId,
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid());
+            var delivered = await deliveryRepository.DeliverAsync(deliveryCommand, actor);
+            Assert.Equal(seed.SaleId.ToString(), delivered.SaleId);
+            Assert.Equal("DELIVERED", delivered.Status);
+            Assert.Equal(actor.EmployeeId, delivered.DeliveredByEmployeeId);
+            Assert.Equal("DELIVERED", await context.Sales
+                .Where(sale => sale.Id == seed.SaleId).Select(sale => sale.Status).SingleAsync());
+            Assert.Equal(3, await context.SaleEvents.CountAsync());
+
+            var deliveryReplay = await deliveryRepository.DeliverAsync(deliveryCommand, actor);
+            Assert.Equal(delivered, deliveryReplay);
+            Assert.Equal(3, await context.SaleEvents.CountAsync());
 
             var replay = await repository.RecordSalePaymentAsync(finalCommand, actor);
             Assert.Equal(settled.Id, replay.Id);
