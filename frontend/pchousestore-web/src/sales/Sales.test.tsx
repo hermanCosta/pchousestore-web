@@ -449,8 +449,11 @@ describe("Sales workspace", () => {
       screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
     ).not.toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getAllByText("CANCELLED")).toHaveLength(2),
+      expect(screen.getByText("CANCELLED")).toBeInTheDocument(),
     );
+    expect(
+      screen.getByText(/Test Customer · CANCELLED · €100.00/),
+    ).toBeInTheDocument();
   });
 
   it("requires explicit final confirmation and employee credentials to deliver a Sale", async () => {
@@ -512,8 +515,11 @@ describe("Sales workspace", () => {
       await screen.findByText(/Sale #1001 delivered by Delivery Employee at/),
     ).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getAllByText("DELIVERED")).toHaveLength(2),
+      expect(screen.getByText("DELIVERED")).toBeInTheDocument(),
     );
+    expect(
+      screen.getByText(/Test Customer · DELIVERED · €100.00/),
+    ).toBeInTheDocument();
   });
 
   it("hides payment and stock reservation actions after full settlement", async () => {
