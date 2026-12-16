@@ -30,7 +30,7 @@ public sealed class CashClosingValidator
             errors.Add(new("Amount", "invalid_amount", "Cash movement amount must be positive and have at most two decimal places."));
         if (string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Trim().Length > 2000)
             errors.Add(new("Reason", "invalid_reason", "A reason of at most 2,000 characters is required."));
-        ValidateManagerCredentials(command.EmployeeCredentials, errors);
+        ValidateEmployeeCredentials(command.EmployeeCredentials, errors);
         ValidateIdempotency(command.IdempotencyKey, errors);
         return errors;
     }
@@ -64,6 +64,16 @@ public sealed class CashClosingValidator
 
     private static bool IsMoney(decimal amount) =>
         amount >= 0m && amount < 100000000000000000m && decimal.Round(amount, 2) == amount;
+
+    private static void ValidateEmployeeCredentials(
+        EmployeeCredentialChallenge? credentials,
+        ICollection<CashClosingValidationError> errors)
+    {
+        if (credentials is null ||
+            string.IsNullOrWhiteSpace(credentials.EmployeeCode) ||
+            string.IsNullOrWhiteSpace(credentials.Password))
+            errors.Add(new("EmployeeCredentials", "required", "Fresh employee credentials are required."));
+    }
 
     private static void ValidateManagerCredentials(
         EmployeeCredentialChallenge? credentials,
