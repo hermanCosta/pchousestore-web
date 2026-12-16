@@ -1,4 +1,5 @@
 import { apiBaseUrl, getShopAccessToken } from "../auth/oidc";
+import type { PaymentRefund } from "./paymentRefundsApi";
 
 export type SaleListItem = {
   id: string;
@@ -92,6 +93,7 @@ export type SaleDetails = {
   releasedReservationQuantity: number | null;
   lines: SaleDetailsLine[];
   payments: SalePaymentRecord[];
+  refunds: PaymentRefund[];
 };
 
 export type SaleStockReservationResult = {

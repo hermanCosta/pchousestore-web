@@ -36,7 +36,7 @@ export type PaymentRefund = {
   targetId: string;
   originalTransactionId: string;
   kind: "REFUND" | "DEPOSIT_REFUND";
-  status: "PENDING" | "SETTLED" | "VOIDED";
+  status: "PENDING" | "SETTLED" | "VOIDED" | "REVERSED";
   amountApplied: number;
   currencyCode: "EUR";
   reason: string;

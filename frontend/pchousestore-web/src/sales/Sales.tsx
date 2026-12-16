@@ -216,6 +216,9 @@ export default function Sales() {
     try {
       const result = await getSaleDetails(saleId);
       setSaleDetails(result);
+      setCreatedRefund(
+        result.refunds.find((refund) => refund.status === "PENDING") ?? null,
+      );
       setStockQuantities((current) => ({
         ...Object.fromEntries(
           result.lines.map((line) => [line.id, current[line.id] ?? 1]),
@@ -389,6 +392,9 @@ export default function Sales() {
       );
       const refreshed = await getSaleDetails(saleDetails.id);
       setSaleDetails(refreshed);
+      setCreatedRefund(
+        refreshed.refunds.find((refund) => refund.status === "PENDING") ?? null,
+      );
       paymentIdempotencyKey.current = null;
       setPaymentAmountApplied("");
       setCashTendered("");
@@ -494,6 +500,11 @@ export default function Sales() {
       try {
         const refreshed = await getSaleDetails(saleDetails.id);
         setSaleDetails(refreshed);
+        setCreatedRefund(
+          refreshed.refunds.find(
+            (item) => item.transactionId === refund.transactionId,
+          ) ?? refund,
+        );
       } catch {
         setError(
           "The refund request was created, but Sale details could not be refreshed.",
@@ -513,9 +524,14 @@ export default function Sales() {
 
   async function submitSaleRefundSettlement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (settlementBusy || !createdRefund || createdRefund.status !== "PENDING")
+    const refundBeingSettled = createdRefund;
+    if (
+      settlementBusy ||
+      !refundBeingSettled ||
+      refundBeingSettled.status !== "PENDING"
+    )
       return;
-    if (!createdRefund.allocations.length) {
+    if (!refundBeingSettled.allocations.length) {
       setError(
         "Refund settlement allocations are unavailable. Refresh the Sale details before retrying.",
       );
@@ -527,7 +543,7 @@ export default function Sales() {
       );
       return;
     }
-    const hasCardAllocation = createdRefund.allocations.some(
+    const hasCardAllocation = refundBeingSettled.allocations.some(
       (allocation) => allocation.paymentMethodCode === "CARD",
     );
     const providerReference = settlementProviderReference.trim();
@@ -541,7 +557,7 @@ export default function Sales() {
       );
       return;
     }
-    const allocations = createdRefund.allocations.map((allocation) => ({
+    const allocations = refundBeingSettled.allocations.map((allocation) => ({
       refundAllocationId: allocation.id,
       cashPaidOut:
         allocation.paymentMethodCode === "CASH"
@@ -554,7 +570,7 @@ export default function Sales() {
       providerReference:
         allocation.paymentMethodCode === "CARD" ? providerReference : null,
     }));
-    const identity = JSON.stringify([createdRefund.transactionId, allocations]);
+    const identity = JSON.stringify([refundBeingSettled.transactionId, allocations]);
     if (settlementIdempotencyKey.current?.identity !== identity) {
       settlementIdempotencyKey.current = { identity, key: crypto.randomUUID() };
     }
@@ -563,7 +579,7 @@ export default function Sales() {
     setNotice(null);
     try {
       const settled = await settlePaymentRefund(
-        createdRefund.transactionId,
+        refundBeingSettled.transactionId,
         allocations,
         {
           employeeCode: settlementEmployeeCode.trim(),
@@ -571,13 +587,14 @@ export default function Sales() {
         },
         settlementIdempotencyKey.current.key,
       );
-      setCreatedRefund(settled);
       settlementIdempotencyKey.current = null;
       setSettlementConfirmed(false);
       setSettlementProviderReference("");
       setNotice(`Refund #${settled.transactionId} settled successfully.`);
       try {
-        setSaleDetails(await getSaleDetails(createdRefund.targetId));
+        const refreshed = await getSaleDetails(refundBeingSettled.targetId);
+        setSaleDetails(refreshed);
+        setCreatedRefund(settled);
       } catch {
         setError(
           "The refund was settled, but Sale details could not be refreshed.",
@@ -1081,6 +1098,60 @@ export default function Sales() {
                             </li>
                           ))}
                         </ul>
+                      </article>
+                    ))}
+                  </section>
+                )}
+
+                {saleDetails.refunds.length > 0 && (
+                  <section
+                    className="sales-payment-history"
+                    aria-label="Refund history"
+                  >
+                    <h4>Refund history</h4>
+                    {saleDetails.refunds.map((refund) => (
+                      <article className="sales-payment-record" key={refund.transactionId}>
+                        <div>
+                          <strong>Refund #{refund.transactionId}</strong>
+                          <span>
+                            {refund.status} ·{" "}
+                            {new Date(refund.createdAtUtc).toLocaleString("en-IE")}
+                          </span>
+                        </div>
+                        <strong>{currency.format(refund.amountApplied)}</strong>
+                        <p>{refund.reason}</p>
+                        <ul>
+                          {refund.allocations.map((allocation) => (
+                            <li key={allocation.id}>
+                              {allocation.paymentMethodCode} ·{" "}
+                              {currency.format(allocation.amountApplied)}
+                              {allocation.cashPaidOut !== null
+                                ? ` · Paid out: ${currency.format(allocation.cashPaidOut)}`
+                                : ""}
+                              {allocation.cardRefundedAmount !== null
+                                ? ` · Card refunded: ${currency.format(allocation.cardRefundedAmount)}`
+                                : ""}
+                              {allocation.providerReference
+                                ? ` · Ref: ${allocation.providerReference}`
+                                : ""}
+                            </li>
+                          ))}
+                        </ul>
+                        {refund.status === "PENDING" && (
+                          <button
+                            type="button"
+                            className="secondary"
+                            onClick={() => {
+                              setCreatedRefund(refund);
+                              setSettlementConfirmed(false);
+                              setSettlementProviderReference("");
+                              setSettlementEmployeePassword("");
+                              settlementIdempotencyKey.current = null;
+                            }}
+                          >
+                            Settle refund #{refund.transactionId}
+                          </button>
+                        )}
                       </article>
                     ))}
                   </section>

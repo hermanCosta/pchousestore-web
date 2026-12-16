@@ -52,6 +52,7 @@ const saleDetails = {
   cancellationReason: null,
   releasedReservationQuantity: null,
   payments: [],
+  refunds: [],
   lines: [
     {
       id: "3001",
@@ -407,6 +408,88 @@ describe("Sales workspace", () => {
     expect(
       screen.queryByRole("region", { name: "Settle pending refund" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("recovers and settles a pending refund after closing and reopening Sale details", async () => {
+    const user = userEvent.setup();
+    const pendingRefund = {
+      transactionId: "9001",
+      targetKind: "SALE" as const,
+      targetId: "1001",
+      originalTransactionId: "7001",
+      kind: "REFUND" as const,
+      status: "PENDING" as const,
+      amountApplied: 15,
+      currencyCode: "EUR" as const,
+      reason: "Customer returned item",
+      createdAtUtc: "2026-12-16T12:00:00Z",
+      settledAtUtc: null,
+      allocations: [
+        {
+          id: "9101",
+          originalPaymentAllocationId: "7101",
+          paymentMethodCode: "CARD" as const,
+          amountApplied: 15,
+          cashPaidOut: null,
+          cardRefundedAmount: null,
+          providerReference: null,
+        },
+      ],
+    };
+    vi.mocked(getSaleDetails).mockResolvedValue({
+      ...saleDetails,
+      refunds: [pendingRefund],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    expect(await screen.findByRole("region", { name: "Refund history" })).toBeInTheDocument();
+    expect(screen.getByText("Refund #9001")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Hide details" }));
+    await user.click(screen.getByRole("button", { name: "View details" }));
+
+    expect(await screen.findByRole("region", { name: "Settle pending refund" })).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText("Card terminal refund approval reference"),
+      "terminal-refund-123",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator code for settlement"),
+      "MGR001",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator password for settlement"),
+      "secret",
+    );
+    await user.click(
+      screen.getByLabelText(
+        "I confirm the card terminal refund has been approved and completed.",
+      ),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirm refund settlement" }),
+    );
+
+    await waitFor(() =>
+      expect(settlePaymentRefund).toHaveBeenCalledWith(
+        "9001",
+        [
+          {
+            refundAllocationId: "9101",
+            cashPaidOut: null,
+            cardRefundedAmount: 15,
+            providerReference: "terminal-refund-123",
+          },
+        ],
+        { employeeCode: "MGR001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(
+      await screen.findByText("Refund #9001 settled successfully."),
+    ).toBeInTheDocument();
   });
 
   it("loads SaleItem details and reserves stock with a fresh employee challenge", async () => {
