@@ -316,6 +316,9 @@ describe("Sales workspace", () => {
     expect(
       screen.queryByRole("button", { name: "Mark as delivered" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
+    ).not.toBeInTheDocument();
   });
 
   it("records a card payment only with an external terminal approval reference", async () => {
@@ -551,6 +554,9 @@ describe("Sales workspace", () => {
     expect(
       screen.getByRole("button", { name: "Mark as delivered" }),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
+    ).not.toBeInTheDocument();
   });
 
   it("creates a Sale with employee challenge and an idempotency key", async () => {
