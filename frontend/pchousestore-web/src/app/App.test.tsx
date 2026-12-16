@@ -205,9 +205,7 @@ describe("Application shell navigation", () => {
     expect(
       screen.getByRole("button", { name: "Cash closing" }),
     ).toHaveAttribute("aria-current", "page");
-    expect(
-      screen.getByTestId("cash-closing-workspace"),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("cash-closing-workspace")).toBeInTheDocument();
   });
 
   it("navigates to the Parts to Buy workspace", async () => {
