@@ -9,6 +9,12 @@ public sealed record PaymentReceiptAllocation(
     decimal? ChangeAmount = null,
     string? ProviderReference = null);
 
+public sealed record RecordSalePaymentCommand(
+    long SaleId,
+    IReadOnlyList<PaymentReceiptAllocation>? Allocations,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
 public sealed record RecordServiceOrderPaymentCommand(
     long ServiceOrderId,
     IReadOnlyList<PaymentReceiptAllocation>? Allocations,
@@ -51,6 +57,10 @@ public sealed class PaymentReceiptException(
 
 public interface IPaymentReceiptRepository
 {
+    Task<PaymentReceiptDto> RecordSalePaymentAsync(
+        RecordSalePaymentCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default);
     Task<PaymentReceiptDto> RecordServiceOrderPaymentAsync(
         RecordServiceOrderPaymentCommand command,
         ValidatedEmployee actor,
@@ -59,6 +69,9 @@ public interface IPaymentReceiptRepository
 
 public interface IPaymentReceiptCommandHandler
 {
+    Task<PaymentReceiptDto> HandleSaleAsync(
+        RecordSalePaymentCommand command,
+        CancellationToken cancellationToken = default);
     Task<PaymentReceiptDto> HandleAsync(
         RecordServiceOrderPaymentCommand command,
         CancellationToken cancellationToken = default);
