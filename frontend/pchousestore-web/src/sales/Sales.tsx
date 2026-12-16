@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   createSale,
+  deliverSale,
   getSaleDetails,
   listSales,
   recordSalePayment,
@@ -83,6 +84,14 @@ export default function Sales() {
     identity: string;
     key: string;
   } | null>(null);
+  const [deliveryConfirmationOpen, setDeliveryConfirmationOpen] =
+    useState(false);
+  const [deliveryEmployeeCode, setDeliveryEmployeeCode] = useState("");
+  const [deliveryEmployeePassword, setDeliveryEmployeePassword] = useState("");
+  const [deliveryBusy, setDeliveryBusy] = useState(false);
+  const deliveryIdempotencyKey = useRef<{ saleId: string; key: string } | null>(
+    null,
+  );
   const stockIdempotencyKey = useRef<{ identity: string; key: string } | null>(
     null,
   );
@@ -337,6 +346,60 @@ export default function Sales() {
     } finally {
       setPaymentEmployeePassword("");
       setPaymentBusy(false);
+    }
+  }
+
+  async function submitSaleDelivery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (deliveryBusy || !saleDetails) return;
+
+    if (saleDetails.status !== "OPEN" || saleDetails.balanceDue !== 0) {
+      setError("Only a fully settled OPEN Sale can be delivered.");
+      return;
+    }
+    if (!deliveryEmployeeCode.trim() || !deliveryEmployeePassword) {
+      setError("Enter your employee code and password to confirm delivery.");
+      return;
+    }
+
+    if (deliveryIdempotencyKey.current?.saleId !== saleDetails.id) {
+      deliveryIdempotencyKey.current = {
+        saleId: saleDetails.id,
+        key: crypto.randomUUID(),
+      };
+    }
+
+    setDeliveryBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const receipt = await deliverSale(
+        saleDetails.id,
+        {
+          employeeCode: deliveryEmployeeCode.trim(),
+          password: deliveryEmployeePassword,
+        },
+        deliveryIdempotencyKey.current.key,
+      );
+      const refreshed = await getSaleDetails(saleDetails.id);
+      setSaleDetails(refreshed);
+      deliveryIdempotencyKey.current = null;
+      setDeliveryConfirmationOpen(false);
+      setNotice(
+        `Sale #${receipt.saleId} delivered by ${receipt.employeeNameSnapshot} at ${new Intl.DateTimeFormat(
+          "en-IE",
+          { dateStyle: "medium", timeStyle: "short" },
+        ).format(new Date(receipt.deliveredAtUtc))}.`,
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The Sale could not be marked as delivered.",
+      );
+    } finally {
+      setDeliveryEmployeePassword("");
+      setDeliveryBusy(false);
     }
   }
 
@@ -746,6 +809,77 @@ export default function Sales() {
                     );
                   })}
                 </div>
+
+                {saleDetails.status === "OPEN" && saleDetails.balanceDue === 0 ? (
+                  deliveryConfirmationOpen ? (
+                    <form
+                      className="sales-delivery-panel"
+                      onSubmit={submitSaleDelivery}
+                    >
+                      <h4>Confirm delivery</h4>
+                      <p className="form-help">
+                        Confirm that all Sale items have been handed to the
+                        customer. This action cannot be undone.
+                      </p>
+                      <div className="sales-employee-challenge">
+                        <label className="auth-field">
+                          Employee code for delivery
+                          <input
+                            autoComplete="username"
+                            value={deliveryEmployeeCode}
+                            onChange={(event) =>
+                              setDeliveryEmployeeCode(event.target.value)
+                            }
+                            required
+                          />
+                        </label>
+                        <label className="auth-field">
+                          Employee password for delivery
+                          <input
+                            type="password"
+                            autoComplete="current-password"
+                            value={deliveryEmployeePassword}
+                            onChange={(event) =>
+                              setDeliveryEmployeePassword(event.target.value)
+                            }
+                            required
+                          />
+                        </label>
+                      </div>
+                      <div className="sales-delivery-actions">
+                        <button type="submit" disabled={deliveryBusy}>
+                          {deliveryBusy ? "Confirming delivery…" : "Confirm delivery"}
+                        </button>
+                        <button
+                          type="button"
+                          className="button-secondary"
+                          disabled={deliveryBusy}
+                          onClick={() => {
+                            setDeliveryConfirmationOpen(false);
+                            setDeliveryEmployeePassword("");
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <section className="sales-delivery-panel">
+                      <h4>Ready for delivery</h4>
+                      <p className="form-help">
+                        The Sale is fully settled and stock consumption has
+                        been reconciled. Confirm only after handing over all
+                        items to the customer.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setDeliveryConfirmationOpen(true)}
+                      >
+                        Mark as delivered
+                      </button>
+                    </section>
+                  )
+                ) : null}
 
                 {saleDetails.status === "OPEN" && saleDetails.balanceDue > 0 ? (
                   <form
