@@ -18,7 +18,10 @@ public sealed class ServiceDepositRecordConfiguration : IEntityTypeConfiguration
                 "status IN ('OPEN', 'PARTIALLY_FUNDED', 'HELD', 'PARTIALLY_DISPOSED', 'CLOSED')");
             table.HasCheckConstraint(
                 "ck_service_deposit_target_amount",
-                "target_amount >= 0");
+                "target_amount > 0");
+            table.HasCheckConstraint(
+                "ck_service_deposit_terms_snapshot",
+                "length(btrim(terms_snapshot)) > 0");
             table.HasCheckConstraint(
                 "ck_service_deposit_available_held",
                 "available_held >= 0");
@@ -44,7 +47,7 @@ public sealed class ServiceDepositRecordConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.ValidUntil).HasColumnName("valid_until").HasColumnType("timestamp with time zone");
         builder.Property(x => x.Status).HasColumnName("status").HasMaxLength(24).HasDefaultValue("OPEN").IsRequired();
         builder.Property(x => x.ReviewRequired).HasColumnName("review_required").HasDefaultValue(false).IsRequired();
-        builder.Property(x => x.TermsSnapshot).HasColumnName("terms_snapshot").HasColumnType("text");
+        builder.Property(x => x.TermsSnapshot).HasColumnName("terms_snapshot").HasColumnType("text").IsRequired();
         builder.Property(x => x.Notes).HasColumnName("notes").HasColumnType("text");
         builder.Property(x => x.CreatedByEmployeeId).HasColumnName("created_by_employee_id").IsRequired();
 
