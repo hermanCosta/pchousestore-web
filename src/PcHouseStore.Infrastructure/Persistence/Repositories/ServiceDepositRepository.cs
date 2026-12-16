@@ -475,6 +475,357 @@ public sealed class ServiceDepositRepository(
     }
 
 
+
+    public async Task<DepositForfeitureDto> ForfeitAsync(
+        ForfeitServiceDepositCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default)
+    {
+        var reason = command.Reason.Trim();
+        var termsSnapshot = command.TermsSnapshot.Trim();
+        var evidenceReference = command.EvidenceReference.Trim();
+        var requestHash = CalculateRequestHash(new
+        {
+            command.ServiceOrderId,
+            command.ServiceDepositId,
+            command.Amount,
+            reason,
+            termsSnapshot,
+            evidenceReference
+        });
+
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(
+                IsolationLevel.ReadCommitted, cancellationToken);
+            await db.Database.ExecuteSqlRawAsync(
+                "SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '15s';",
+                cancellationToken);
+
+            var companyId = shopSession.CompanyId;
+            var shopId = shopSession.ShopId;
+            if (!await db.Companies.AsNoTracking().AnyAsync(
+                    company => company.Id == companyId && company.IsActive, cancellationToken) ||
+                !await db.Shops.AsNoTracking().AnyAsync(
+                    shop => shop.Id == shopId && shop.CompanyId == companyId && shop.IsActive, cancellationToken))
+                throw new ServiceDepositException(
+                    "shop_session_required", "The active ShopSession is no longer valid.", 401);
+
+            var serviceOrder = await db.ServiceOrders
+                .FromSqlInterpolated($"""
+                    SELECT * FROM service_order
+                    WHERE id = {command.ServiceOrderId}
+                      AND company_id = {companyId}
+                      AND shop_id = {shopId}
+                    FOR UPDATE
+                    """)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (serviceOrder is null)
+                throw new ServiceDepositException(
+                    "service_order_not_found", "The ServiceOrder was not found in the active Shop.", 404);
+
+            var deposit = await db.ServiceDeposits
+                .FromSqlInterpolated($"""
+                    SELECT * FROM service_deposit
+                    WHERE id = {command.ServiceDepositId}
+                      AND service_order_id = {serviceOrder.Id}
+                      AND company_id = {companyId}
+                      AND shop_id = {shopId}
+                    FOR UPDATE
+                    """)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (deposit is null)
+                throw new ServiceDepositException(
+                    "service_deposit_not_found",
+                    "The ServiceDeposit was not found in the active Shop and ServiceOrder.",
+                    404);
+
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var claim = await ClaimForfeitureIdempotencyAsync(
+                shopId, deposit.Id, command.IdempotencyKey, requestHash, now, cancellationToken);
+            if (claim is IdempotencyReplay replay)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return JsonSerializer.Deserialize<DepositForfeitureDto>(replay.ResponseBody, JsonOptions)
+                    ?? throw new InvalidOperationException("The stored DepositForfeiture response is invalid.");
+            }
+
+            var receivedTotal = await db.PaymentTransactions.AsNoTracking()
+                .Where(payment => payment.CompanyId == companyId &&
+                                  payment.ServiceDepositId == deposit.Id &&
+                                  payment.Kind == "DEPOSIT_RECEIPT" &&
+                                  payment.Status == "SETTLED")
+                .SumAsync(payment => (decimal?)payment.AmountApplied, cancellationToken) ?? 0m;
+            var refundedTotal = await db.PaymentTransactions.AsNoTracking()
+                .Where(payment => payment.CompanyId == companyId &&
+                                  payment.ServiceDepositId == deposit.Id &&
+                                  payment.Kind == "DEPOSIT_REFUND" &&
+                                  payment.Status == "SETTLED")
+                .SumAsync(payment => (decimal?)payment.AmountApplied, cancellationToken) ?? 0m;
+            var appliedTotal = await db.DepositApplications.AsNoTracking()
+                .Where(application => application.CompanyId == companyId &&
+                                      application.ServiceDepositId == deposit.Id)
+                .SumAsync(application => (decimal?)application.AmountApplied, cancellationToken) ?? 0m;
+            var forfeitedTotal = await db.ServiceDepositEvents.AsNoTracking()
+                .Where(item => item.CompanyId == companyId &&
+                               item.ServiceDepositId == deposit.Id &&
+                               item.EventType == "FORFEITED")
+                .SumAsync(item => (decimal?)item.Amount, cancellationToken) ?? 0m;
+            var computedHeld = receivedTotal - refundedTotal - appliedTotal - forfeitedTotal;
+            var disposedTotal = refundedTotal + appliedTotal + forfeitedTotal;
+            if (computedHeld < 0m || computedHeld != deposit.AvailableHeld ||
+                deposit.Status != DeriveDepositStatus(receivedTotal, deposit.TargetAmount, computedHeld, disposedTotal))
+                throw new ServiceDepositException(
+                    "deposit_projection_mismatch",
+                    "The stored deposit status or held balance does not match settled receipts, applications, refunds and forfeitures. Reconciliation is required before forfeiting a deposit.",
+                    409);
+            if (deposit.Status == "CLOSED")
+                throw new ServiceDepositException(
+                    "service_deposit_closed", "A closed ServiceDeposit cannot be forfeited.", 409);
+
+            var pendingRefunds = await db.PaymentTransactions.AsNoTracking()
+                .Where(payment => payment.CompanyId == companyId &&
+                                  payment.ServiceDepositId == deposit.Id &&
+                                  payment.Kind == "DEPOSIT_REFUND" &&
+                                  payment.Status == "PENDING")
+                .SumAsync(payment => (decimal?)payment.AmountApplied, cancellationToken) ?? 0m;
+            var availableForForfeiture = computedHeld - pendingRefunds;
+            if (availableForForfeiture < 0m)
+                throw new ServiceDepositException(
+                    "deposit_refund_reservation_mismatch",
+                    "Pending deposit refunds exceed the held balance. Reconciliation is required.",
+                    409);
+            if (command.Amount > availableForForfeiture)
+                throw new ServiceDepositException(
+                    "forfeiture_exceeds_available_held",
+                    "A forfeiture cannot exceed the available held balance after pending refund reservations.",
+                    422,
+                    [new("Amount", "insufficient_held_balance",
+                        $"Available held balance is {availableForForfeiture.ToString("0.00", CultureInfo.InvariantCulture)} EUR.")]);
+
+            deposit.AvailableHeld = computedHeld - command.Amount;
+            deposit.Status = DeriveDepositStatus(
+                receivedTotal,
+                deposit.TargetAmount,
+                deposit.AvailableHeld,
+                disposedTotal + command.Amount);
+
+            var forfeitureEvent = new ServiceDepositEventRecord
+            {
+                CompanyId = companyId,
+                ServiceDepositId = deposit.Id,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = shopId,
+                EmployeeId = actor.EmployeeId,
+                EventType = "FORFEITED",
+                Amount = command.Amount,
+                Reason = reason,
+                TermsSnapshot = termsSnapshot,
+                EvidenceReference = evidenceReference,
+                OccurredAt = now
+            };
+            db.ServiceDepositEvents.Add(forfeitureEvent);
+            await db.SaveChangesAsync(cancellationToken);
+
+            var description = string.Format(
+                CultureInfo.InvariantCulture,
+                "Service deposit #{0}: {1:0.00} EUR explicitly forfeited by manager. Reason: {2}",
+                deposit.Id,
+                command.Amount,
+                reason);
+            var serviceOrderEvent = new ServiceOrderEventRecord
+            {
+                CompanyId = companyId,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = shopId,
+                EmployeeId = actor.EmployeeId,
+                EventType = "DEPOSIT_FORFEITED",
+                Description = description,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    serviceDepositId = deposit.Id,
+                    serviceDepositEventId = forfeitureEvent.Id,
+                    amount = command.Amount,
+                    currencyCode = deposit.CurrencyCode,
+                    reason,
+                    termsSnapshot,
+                    evidenceReference,
+                    availableHeld = deposit.AvailableHeld,
+                    status = deposit.Status
+                }, JsonOptions),
+                OccurredAt = now
+            };
+            db.ServiceOrderEvents.Add(serviceOrderEvent);
+            await db.SaveChangesAsync(cancellationToken);
+
+            historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
+                companyId,
+                serviceOrder.Id,
+                shopId,
+                actor.EmployeeId,
+                actor.EmployeeNameSnapshot,
+                "DEPOSIT_FORFEITED",
+                description,
+                now,
+                new ServiceOrderHistorySourceReference(
+                    ServiceOrderHistorySourceType.ServiceOrderEvent,
+                    serviceOrderEvent.Id)));
+            await db.SaveChangesAsync(cancellationToken);
+
+            var response = new DepositForfeitureDto(
+                forfeitureEvent.Id.ToString(CultureInfo.InvariantCulture),
+                deposit.Id.ToString(CultureInfo.InvariantCulture),
+                command.Amount,
+                deposit.AvailableHeld,
+                deposit.Status,
+                reason,
+                termsSnapshot,
+                evidenceReference,
+                now,
+                actor.EmployeeId,
+                actor.EmployeeNameSnapshot);
+            await CompleteForfeitureIdempotencyAsync(
+                shopId,
+                deposit.Id,
+                command.IdempotencyKey,
+                JsonSerializer.Serialize(response, JsonOptions),
+                now,
+                cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return response;
+        }
+        catch (ServiceDepositException)
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+        catch (PostgresException exception) when (exception.SqlState is "55P03" or "57014")
+        {
+            db.ChangeTracker.Clear();
+            throw new ServiceDepositException(
+                "service_deposit_conflict",
+                "The ServiceOrder or ServiceDeposit is being changed by another request. Refresh and retry with the same Idempotency-Key.",
+                409,
+                innerException: exception);
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private async Task<IdempotencyClaim> ClaimForfeitureIdempotencyAsync(
+        long shopId,
+        long serviceDepositId,
+        Guid key,
+        string hash,
+        DateTime now,
+        CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        await using var command = connection.CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+        command.CommandText = """
+            INSERT INTO idempotency_record
+                (shop_id, operation_code, resource_type, resource_id, idempotency_key, request_hash, created_at)
+            VALUES
+                (@shop_id, 'SERVICE_DEPOSIT_FORFEITURE', 'ServiceDeposit', @resource_id, @idempotency_key, @request_hash, @created_at)
+            ON CONFLICT (shop_id, operation_code, resource_type, resource_id, idempotency_key) DO NOTHING
+            RETURNING id
+            """;
+        AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
+        AddParameter(command, "resource_id", NpgsqlDbType.Bigint, serviceDepositId);
+        AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
+        AddParameter(command, "request_hash", NpgsqlDbType.Char, hash);
+        AddParameter(command, "created_at", NpgsqlDbType.TimestampTz, now);
+        if (await command.ExecuteScalarAsync(cancellationToken) is long)
+            return new IdempotencyClaimed();
+
+        await using var existing = connection.CreateCommand();
+        existing.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+        existing.CommandText = """
+            SELECT id, request_hash, response_status, response_body::text, expires_at
+            FROM idempotency_record
+            WHERE shop_id = @shop_id
+              AND operation_code = 'SERVICE_DEPOSIT_FORFEITURE'
+              AND resource_type = 'ServiceDeposit'
+              AND resource_id = @resource_id
+              AND idempotency_key = @idempotency_key
+            FOR UPDATE
+            """;
+        AddParameter(existing, "shop_id", NpgsqlDbType.Bigint, shopId);
+        AddParameter(existing, "resource_id", NpgsqlDbType.Bigint, serviceDepositId);
+        AddParameter(existing, "idempotency_key", NpgsqlDbType.Uuid, key);
+        await using var reader = await existing.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            throw new InvalidOperationException("The DepositForfeiture idempotency claim could not be acquired or loaded.");
+        var id = reader.GetInt64(0);
+        var existingHash = reader.GetString(1).Trim();
+        var status = reader.IsDBNull(2) ? (int?)null : reader.GetInt32(2);
+        var body = reader.IsDBNull(3) ? null : reader.GetString(3);
+        var expires = reader.IsDBNull(4)
+            ? (DateTime?)null
+            : DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc);
+        await reader.DisposeAsync();
+
+        if (expires is DateTime expiry && expiry <= now)
+        {
+            await using var delete = connection.CreateCommand();
+            delete.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+            delete.CommandText = "DELETE FROM idempotency_record WHERE id = @id";
+            AddParameter(delete, "id", NpgsqlDbType.Bigint, id);
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+            return await ClaimForfeitureIdempotencyAsync(
+                shopId, serviceDepositId, key, hash, now, cancellationToken);
+        }
+
+        if (!string.Equals(existingHash, hash, StringComparison.Ordinal))
+            throw new ServiceDepositException(
+                "idempotency_key_reused",
+                "This Idempotency-Key was already used for a different DepositForfeiture request.",
+                409);
+        if (status is null || body is null)
+            throw new ServiceDepositException(
+                "idempotency_request_in_progress",
+                "The DepositForfeiture request is still being processed. Retry with the same Idempotency-Key.",
+                409);
+        return new IdempotencyReplay(body);
+    }
+
+    private async Task CompleteForfeitureIdempotencyAsync(
+        long shopId,
+        long serviceDepositId,
+        Guid key,
+        string responseBody,
+        DateTime completedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = db.Database.GetDbConnection().CreateCommand();
+        command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+        command.CommandText = """
+            UPDATE idempotency_record
+            SET response_status = 201,
+                response_body = @response_body,
+                completed_at = @completed_at,
+                expires_at = @expires_at
+            WHERE shop_id = @shop_id
+              AND operation_code = 'SERVICE_DEPOSIT_FORFEITURE'
+              AND resource_type = 'ServiceDeposit'
+              AND resource_id = @resource_id
+              AND idempotency_key = @idempotency_key
+              AND completed_at IS NULL
+            """;
+        AddParameter(command, "response_body", NpgsqlDbType.Jsonb, responseBody);
+        AddParameter(command, "completed_at", NpgsqlDbType.TimestampTz, completedAt);
+        AddParameter(command, "expires_at", NpgsqlDbType.TimestampTz, completedAt.AddHours(24));
+        AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
+        AddParameter(command, "resource_id", NpgsqlDbType.Bigint, serviceDepositId);
+        AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException("The DepositForfeiture idempotency claim could not be completed.");
+    }
+
     public async Task<DepositApplicationDto> ApplyAsync(
         ApplyServiceDepositCommand command,
         ValidatedEmployee actor,
