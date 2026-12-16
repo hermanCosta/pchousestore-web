@@ -143,11 +143,15 @@ export default function Sales() {
     if (selectedSaleId === saleId) {
       setSelectedSaleId(null);
       setSaleDetails(null);
+      setDeliveryConfirmationOpen(false);
+      setDeliveryEmployeePassword("");
       return;
     }
 
     setSelectedSaleId(saleId);
     setSaleDetails(null);
+    setDeliveryConfirmationOpen(false);
+    setDeliveryEmployeePassword("");
     setDetailsLoading(true);
     setError(null);
 
