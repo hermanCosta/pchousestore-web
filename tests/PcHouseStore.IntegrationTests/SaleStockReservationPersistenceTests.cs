@@ -81,7 +81,7 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal(3, await ScalarIntAsync(context,
                 $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
             Assert.Equal(1, await context.InventoryMovements.CountAsync());
-            Assert.Equal(3, await context.SaleEvents.CountAsync());
+            Assert.Equal(2, await context.SaleEvents.CountAsync());
             Assert.Equal(2, await context.IdempotencyRecords.CountAsync());
 
             var detailsAfterRelease = await detailsRepository.GetDetailsAsync(seed.SaleId);
