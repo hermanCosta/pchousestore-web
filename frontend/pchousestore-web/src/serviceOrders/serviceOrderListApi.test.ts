@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getShopAccessToken } from "../auth/oidc";
 import {
+  getServiceOrderFinancialDetails,
   getServiceOrdersPage,
   ServiceOrderListApiError,
   startServiceOrderWork,
