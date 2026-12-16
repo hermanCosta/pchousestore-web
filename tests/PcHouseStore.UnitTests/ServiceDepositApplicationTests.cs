@@ -28,6 +28,58 @@ public sealed class ServiceDepositApplicationTests
         Assert.Equal(expected, ServiceDepositApplyPermission.IsAllowedProfile(profile));
     }
 
+    [Theory]
+    [InlineData("MANAGER", true)]
+    [InlineData("EMPLOYEE", false)]
+    [InlineData("ADMIN", false)]
+    [InlineData("TECHNICIAN", false)]
+    [InlineData(null, false)]
+    public void ForfeiturePermission_IsManagerOnly(string? profile, bool expected)
+    {
+        Assert.Equal(expected, ServiceDepositForfeitPermission.IsAllowedProfile(profile));
+    }
+
+    [Fact]
+    public void ForfeitureValidator_RequiresAmountReasonTermsEvidenceAndFreshCredentials()
+    {
+        var command = ValidForfeitureCommand() with
+        {
+            Amount = 0m,
+            Reason = " ",
+            TermsSnapshot = "",
+            EvidenceReference = "",
+            IdempotencyKey = Guid.Empty
+        };
+
+        var errors = new ServiceDepositValidator(TimeProvider.System).Validate(command);
+
+        Assert.Contains(errors, error => error.Field == "Amount");
+        Assert.Contains(errors, error => error.Field == "Reason");
+        Assert.Contains(errors, error => error.Field == "TermsSnapshot");
+        Assert.Contains(errors, error => error.Field == "EvidenceReference");
+        Assert.Contains(errors, error => error.Field == "Idempotency-Key");
+    }
+
+    [Fact]
+    public async Task Handler_ValidatesManagerForDepositForfeitureBeforeRepository()
+    {
+        var employeeValidator = new CapturingEmployeeValidator();
+        var repository = new CapturingRepository();
+        var handler = new ServiceDepositCommandHandler(
+            new ServiceDepositValidator(TimeProvider.System),
+            employeeValidator,
+            repository,
+            new TestShopSession(71, 82));
+
+        var result = await handler.ForfeitAsync(ValidForfeitureCommand());
+
+        Assert.Equal(EmployeeProtectedOperation.ServiceDepositForfeit, employeeValidator.Operation);
+        Assert.Equal(71, employeeValidator.CompanyId);
+        Assert.Equal(91, repository.ForfeitureActor!.EmployeeId);
+        Assert.Equal("901", result.EventId);
+        Assert.Equal(15m, result.Amount);
+    }
+
     [Fact]
     public void ApplicationValidator_AcceptsValidAmountAndOptionalServiceOrderItem()
     {
@@ -149,6 +201,16 @@ public sealed class ServiceDepositApplicationTests
         Assert.Null(repository.ReceiptCommand);
     }
 
+    private static ForfeitServiceDepositCommand ValidForfeitureCommand() => new(
+        1201,
+        350,
+        15m,
+        "Customer accepted disclosed supplier cost.",
+        "Accepted terms snapshot",
+        "supplier-invoice:INV-100",
+        new EmployeeCredentialChallenge("manager", "secret"),
+        Guid.NewGuid());
+
     private static ApplyServiceDepositCommand ValidApplicationCommand() => new(
         1201,
         350,
@@ -197,12 +259,25 @@ public sealed class ServiceDepositApplicationTests
         public RecordServiceDepositReceiptCommand? ReceiptCommand { get; private set; }
         public ValidatedEmployee? ReceiptActor { get; private set; }
         public ValidatedEmployee? ApplicationActor { get; private set; }
+        public ValidatedEmployee? ForfeitureActor { get; private set; }
 
         public Task<ServiceDepositDto> CreateAsync(
             CreateServiceDepositCommand command,
             ValidatedEmployee actor,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<DepositForfeitureDto> ForfeitAsync(
+            ForfeitServiceDepositCommand command,
+            ValidatedEmployee actor,
+            CancellationToken cancellationToken = default)
+        {
+            ForfeitureActor = actor;
+            return Task.FromResult(new DepositForfeitureDto(
+                "901", "350", command.Amount, 10m, "PARTIALLY_DISPOSED",
+                command.Reason, command.TermsSnapshot, command.EvidenceReference,
+                DateTime.UtcNow, actor.EmployeeId, actor.EmployeeNameSnapshot));
+        }
 
         public Task<DepositApplicationDto> ApplyAsync(
             ApplyServiceDepositCommand command,
