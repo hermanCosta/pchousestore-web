@@ -107,6 +107,34 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(2, await context.ServiceDepositEvents.CountAsync());
             Assert.Equal(2, await context.ServiceOrderHistory.CountAsync());
 
+            var applicationKey = Guid.NewGuid();
+            var applicationCommand = new ApplyServiceDepositCommand(
+                seed.ServiceOrderId,
+                seed.ServiceDepositId,
+                null,
+                30m,
+                new EmployeeCredentialChallenge("employee", "secret"),
+                applicationKey);
+            var application = await repository.ApplyAsync(applicationCommand, actor);
+            var applicationReplay = await repository.ApplyAsync(applicationCommand, actor);
+
+            Assert.Equal(application.Id, applicationReplay.Id);
+            Assert.Equal(30m, application.AmountApplied);
+            Assert.Equal(20m, application.AvailableHeld);
+            Assert.Equal("PARTIALLY_DISPOSED", application.DepositStatus);
+            Assert.Equal(70m, application.BalanceDue);
+            Assert.Equal(1, await context.DepositApplications.CountAsync());
+            Assert.Equal(3, await context.ServiceDepositEvents.CountAsync());
+            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(20m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
+            Assert.Equal(70m, await context.ServiceOrders.Select(order => order.BalanceDue).SingleAsync());
+            var appliedEvent = await context.ServiceDepositEvents.SingleAsync(item => item.EventType == "APPLIED");
+            Assert.Equal(30m, appliedEvent.Amount);
+            Assert.Equal(await context.DepositApplications.Select(item => item.Id).SingleAsync(),
+                appliedEvent.DepositApplicationId);
+            var applicationHistory = await context.ServiceOrderHistory.SingleAsync(item => item.EntryType == "DEPOSIT_APPLIED");
+            Assert.Equal(appliedEvent.DepositApplicationId, applicationHistory.DepositApplicationId);
+
             var overTarget = await Assert.ThrowsAsync<ServiceDepositException>(() =>
                 repository.RecordReceiptAsync(
                     command with
