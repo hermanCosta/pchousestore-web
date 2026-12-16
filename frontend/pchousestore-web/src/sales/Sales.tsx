@@ -6,6 +6,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { createPaymentRefund, type PaymentRefund } from "./paymentRefundsApi";
 import {
   cancelSale,
   createSale,
@@ -81,6 +82,16 @@ export default function Sales() {
   const [paymentEmployeeCode, setPaymentEmployeeCode] = useState("");
   const [paymentEmployeePassword, setPaymentEmployeePassword] = useState("");
   const [paymentBusy, setPaymentBusy] = useState(false);
+  const [refundAllocationId, setRefundAllocationId] = useState("");
+  const [refundAmountApplied, setRefundAmountApplied] = useState("");
+  const [refundReason, setRefundReason] = useState("");
+  const [refundEmployeeCode, setRefundEmployeeCode] = useState("");
+  const [refundEmployeePassword, setRefundEmployeePassword] = useState("");
+  const [refundBusy, setRefundBusy] = useState(false);
+  const [createdRefund, setCreatedRefund] = useState<PaymentRefund | null>(null);
+  const refundIdempotencyKey = useRef<{ identity: string; key: string } | null>(
+    null,
+  );
   const paymentIdempotencyKey = useRef<{
     identity: string;
     key: string;
@@ -155,6 +166,8 @@ export default function Sales() {
     if (selectedSaleId === saleId) {
       setSelectedSaleId(null);
       setSaleDetails(null);
+      setCreatedRefund(null);
+      setRefundAllocationId("");
       setDeliveryConfirmationOpen(false);
       setDeliveryEmployeePassword("");
       setCancellationConfirmationOpen(false);
@@ -165,6 +178,8 @@ export default function Sales() {
 
     setSelectedSaleId(saleId);
     setSaleDetails(null);
+    setCreatedRefund(null);
+    setRefundAllocationId("");
     setDeliveryConfirmationOpen(false);
     setDeliveryEmployeePassword("");
     setCancellationConfirmationOpen(false);
@@ -368,6 +383,99 @@ export default function Sales() {
     } finally {
       setPaymentEmployeePassword("");
       setPaymentBusy(false);
+    }
+  }
+
+  async function submitSaleRefund(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (refundBusy || !saleDetails) return;
+
+    const selected = refundableAllocations.find(
+      (item) => item.allocation.id === refundAllocationId,
+    ) ?? refundableAllocations[0];
+    if (!selected) {
+      setError("There are no refundable payment allocations for this Sale.");
+      return;
+    }
+
+    const amountApplied = Number(refundAmountApplied);
+    if (
+      !Number.isFinite(amountApplied) ||
+      amountApplied <= 0 ||
+      Number(amountApplied.toFixed(2)) !== amountApplied ||
+      amountApplied > selected.allocation.refundableAmountRemaining
+    ) {
+      setError(
+        "Enter a positive refund amount with at most two decimals, not exceeding the refundable allocation balance.",
+      );
+      return;
+    }
+
+    const reason = refundReason.trim();
+    if (reason.length < 3 || reason.length > 2000) {
+      setError("Enter a refund reason between 3 and 2,000 characters.");
+      return;
+    }
+    if (!refundEmployeeCode.trim() || !refundEmployeePassword) {
+      setError(
+        "Enter fresh manager or administrator credentials to authorize this refund.",
+      );
+      return;
+    }
+
+    const identity = JSON.stringify([
+      saleDetails.id,
+      selected.paymentId,
+      selected.allocation.id,
+      amountApplied,
+      reason,
+    ]);
+    if (refundIdempotencyKey.current?.identity !== identity) {
+      refundIdempotencyKey.current = {
+        identity,
+        key: crypto.randomUUID(),
+      };
+    }
+
+    setRefundBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const refund = await createPaymentRefund(
+        "SALE",
+        saleDetails.id,
+        selected.paymentId,
+        [
+          {
+            originalPaymentAllocationId: selected.allocation.id,
+            amountApplied,
+          },
+        ],
+        reason,
+        {
+          employeeCode: refundEmployeeCode.trim(),
+          password: refundEmployeePassword,
+        },
+        refundIdempotencyKey.current.key,
+      );
+      setCreatedRefund(refund);
+      refundIdempotencyKey.current = null;
+      setRefundAmountApplied("");
+      setRefundReason("");
+      setNotice(
+        `Refund request #${refund.transactionId} created and awaiting settlement.`,
+      );
+      const refreshed = await getSaleDetails(saleDetails.id);
+      setSaleDetails(refreshed);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The Sale refund request could not be created.",
+      );
+    } finally {
+      setRefundEmployeePassword("");
+      setRefundBusy(false);
     }
   }
 
@@ -582,6 +690,16 @@ export default function Sales() {
         0,
       ),
     [lines],
+  );
+
+  const refundableAllocations = useMemo(
+    () =>
+      saleDetails?.payments.flatMap((payment) =>
+        payment.allocations
+          .filter((allocation) => allocation.refundableAmountRemaining > 0)
+          .map((allocation) => ({ paymentId: payment.id, allocation })),
+      ) ?? [],
+    [saleDetails],
   );
 
   async function submitSale(event: FormEvent<HTMLFormElement>) {
@@ -849,6 +967,126 @@ export default function Sales() {
                         </ul>
                       </article>
                     ))}
+                  </section>
+                )}
+
+                {createdRefund?.status === "PENDING" && (
+                  <p className="auth-notice" role="status">
+                    Refund request #{createdRefund.transactionId} is pending
+                    settlement.
+                  </p>
+                )}
+
+                {refundableAllocations.length > 0 && (
+                  <section
+                    className="sales-payment-history"
+                    aria-label="Request a refund"
+                  >
+                    <h4>Request a refund</h4>
+                    <form onSubmit={submitSaleRefund}>
+                      <div className="sales-form-grid">
+                        <label className="auth-field">
+                          Original payment allocation
+                          <select
+                            value={
+                              refundableAllocations.some(
+                                (item) => item.allocation.id === refundAllocationId,
+                              )
+                                ? refundAllocationId
+                                : refundableAllocations[0]!.allocation.id
+                            }
+                            onChange={(event) => {
+                              refundIdempotencyKey.current = null;
+                              setRefundAllocationId(event.target.value);
+                            }}
+                            required
+                          >
+                            {refundableAllocations.map((item) => (
+                              <option
+                                key={item.allocation.id}
+                                value={item.allocation.id}
+                              >
+                                Payment #{item.paymentId} ·{" "}
+                                {item.allocation.paymentMethodCode} · Refundable{" "}
+                                {currency.format(
+                                  item.allocation.refundableAmountRemaining,
+                                )}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="auth-field">
+                          Refund amount (€)
+                          <input
+                            type="number"
+                            min="0.01"
+                            step="0.01"
+                            max={
+                              (
+                                refundableAllocations.find(
+                                  (item) =>
+                                    item.allocation.id === refundAllocationId,
+                                ) ?? refundableAllocations[0]
+                              )?.allocation.refundableAmountRemaining
+                            }
+                            value={refundAmountApplied}
+                            onChange={(event) => {
+                              refundIdempotencyKey.current = null;
+                              setRefundAmountApplied(event.target.value);
+                            }}
+                            required
+                          />
+                        </label>
+                        <label className="auth-field">
+                          Refund reason
+                          <input
+                            value={refundReason}
+                            onChange={(event) => {
+                              refundIdempotencyKey.current = null;
+                              setRefundReason(event.target.value);
+                            }}
+                            minLength={3}
+                            maxLength={2000}
+                            required
+                          />
+                        </label>
+                      </div>
+                      <p className="form-help">
+                        This creates a pending refund request. The cash payout
+                        or card-terminal refund must be confirmed separately.
+                        Fresh MANAGER or ADMIN credentials are required.
+                      </p>
+                      <div className="sales-employee-challenge">
+                        <label className="auth-field">
+                          Manager or administrator code
+                          <input
+                            autoComplete="username"
+                            value={refundEmployeeCode}
+                            onChange={(event) =>
+                              setRefundEmployeeCode(event.target.value)
+                            }
+                            required
+                          />
+                        </label>
+                        <label className="auth-field">
+                          Manager or administrator password
+                          <input
+                            type="password"
+                            autoComplete="current-password"
+                            value={refundEmployeePassword}
+                            onChange={(event) =>
+                              setRefundEmployeePassword(event.target.value)
+                            }
+                            required
+                          />
+                        </label>
+                      </div>
+                      <button type="submit" disabled={refundBusy}>
+                        {refundBusy
+                          ? "Creating refund request…"
+                          : "Create refund request"}
+                      </button>
+                    </form>
                   </section>
                 )}
 

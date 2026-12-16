@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Sales from "./Sales";
+import { createPaymentRefund } from "./paymentRefundsApi";
 import {
   cancelSale,
   createSale,
@@ -14,6 +15,10 @@ import {
   searchSaleCatalogue,
   searchSaleCustomers,
 } from "./salesApi";
+
+vi.mock("./paymentRefundsApi", () => ({
+  createPaymentRefund: vi.fn(),
+}));
 
 vi.mock("./salesApi", () => ({
   cancelSale: vi.fn(),
@@ -101,6 +106,20 @@ describe("Sales workspace", () => {
       deliveredAtUtc: "2026-12-16T11:00:00Z",
       deliveredByEmployeeId: 91,
       employeeNameSnapshot: "Delivery Employee",
+    });
+    vi.mocked(createPaymentRefund).mockReset().mockResolvedValue({
+      transactionId: "9001",
+      targetKind: "SALE",
+      targetId: "1001",
+      originalTransactionId: "7001",
+      kind: "REFUND",
+      status: "PENDING",
+      amountApplied: 15,
+      currencyCode: "EUR",
+      reason: "Customer returned item",
+      createdAtUtc: "2026-12-16T12:00:00Z",
+      settledAtUtc: null,
+      allocations: [],
     });
     vi.mocked(recordSalePayment)
       .mockReset()
@@ -239,6 +258,75 @@ describe("Sales workspace", () => {
       screen.getByText(/CARD · €60.00 · Refundable: €45.00/),
     ).toBeInTheDocument();
     expect(screen.getByText(/terminal-approval-1/)).toBeInTheDocument();
+  });
+
+  it("creates a pending refund against a refundable Sale payment allocation", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails).mockResolvedValue({
+      ...saleDetails,
+      amountPaid: 60,
+      balanceDue: 40,
+      payments: [
+        {
+          id: "7001",
+          amountApplied: 60,
+          createdAtUtc: "2026-12-16T10:00:00Z",
+          settledAtUtc: "2026-12-16T10:00:00Z",
+          allocations: [
+            {
+              id: "7101",
+              paymentMethodCode: "CARD",
+              amountApplied: 60,
+              refundableAmountRemaining: 45,
+              providerReference: "terminal-approval-1",
+            },
+          ],
+        },
+      ],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByRole("region", { name: "Request a refund" });
+
+    await user.type(screen.getByLabelText("Refund amount (€)"), "15");
+    await user.type(
+      screen.getByLabelText("Refund reason"),
+      "Customer returned item",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator code"),
+      "MGR001",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator password"),
+      "secret",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Create refund request" }),
+    );
+
+    await waitFor(() =>
+      expect(createPaymentRefund).toHaveBeenCalledWith(
+        "SALE",
+        "1001",
+        "7001",
+        [{ originalPaymentAllocationId: "7101", amountApplied: 15 }],
+        "Customer returned item",
+        { employeeCode: "MGR001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Refund request #9001 created and awaiting settlement.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Refund request #9001 is pending settlement."),
+    ).toBeInTheDocument();
+    expect(getSaleDetails).toHaveBeenCalledTimes(2);
   });
 
   it("loads SaleItem details and reserves stock with a fresh employee challenge", async () => {
