@@ -570,7 +570,10 @@ export default function Sales() {
       providerReference:
         allocation.paymentMethodCode === "CARD" ? providerReference : null,
     }));
-    const identity = JSON.stringify([refundBeingSettled.transactionId, allocations]);
+    const identity = JSON.stringify([
+      refundBeingSettled.transactionId,
+      allocations,
+    ]);
     if (settlementIdempotencyKey.current?.identity !== identity) {
       settlementIdempotencyKey.current = { identity, key: crypto.randomUUID() };
     }
@@ -1110,12 +1113,17 @@ export default function Sales() {
                   >
                     <h4>Refund history</h4>
                     {saleDetails.refunds.map((refund) => (
-                      <article className="sales-payment-record" key={refund.transactionId}>
+                      <article
+                        className="sales-payment-record"
+                        key={refund.transactionId}
+                      >
                         <div>
                           <strong>Refund #{refund.transactionId}</strong>
                           <span>
                             {refund.status} ·{" "}
-                            {new Date(refund.createdAtUtc).toLocaleString("en-IE")}
+                            {new Date(refund.createdAtUtc).toLocaleString(
+                              "en-IE",
+                            )}
                           </span>
                         </div>
                         <strong>{currency.format(refund.amountApplied)}</strong>

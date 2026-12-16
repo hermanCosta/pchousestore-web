@@ -444,13 +444,17 @@ describe("Sales workspace", () => {
 
     await screen.findByText("#1001");
     await user.click(screen.getByRole("button", { name: "View details" }));
-    expect(await screen.findByRole("region", { name: "Refund history" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: "Refund history" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Refund #9001")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Hide details" }));
     await user.click(screen.getByRole("button", { name: "View details" }));
 
-    expect(await screen.findByRole("region", { name: "Settle pending refund" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: "Settle pending refund" }),
+    ).toBeInTheDocument();
     await user.type(
       screen.getByLabelText("Card terminal refund approval reference"),
       "terminal-refund-123",
