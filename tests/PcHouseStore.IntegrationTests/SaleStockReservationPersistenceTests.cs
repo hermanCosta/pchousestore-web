@@ -159,6 +159,12 @@ public sealed class SaleStockReservationPersistenceTests
 
             var partial = await repository.RecordSalePaymentAsync(partialCommand, actor);
             Assert.Equal(30m, partial.BalanceDue);
+            var paidSaleCancellation = new SaleCancellationRepository(
+                context, session, new SaleCancellationStockConsumer(context), TimeProvider.System);
+            var cancellationBlocked = await Assert.ThrowsAsync<SaleCancellationException>(() =>
+                paidSaleCancellation.CancelAsync(
+                    new CancelSaleCommand(seed.SaleId, "Customer changed mind", null, Guid.NewGuid()), actor));
+            Assert.Equal("sale_refund_required", cancellationBlocked.Code);
             Assert.Empty(await context.InventoryMovements
                 .Where(movement => movement.MovementKind == "SALE_CONSUMPTION").ToListAsync());
 
