@@ -298,6 +298,9 @@ describe("Sales workspace", () => {
     expect(
       await screen.findByText("Payment recorded. Remaining balance: €70.00."),
     ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Mark as delivered" }),
+    ).not.toBeInTheDocument();
   });
 
   it("records a card payment only with an external terminal approval reference", async () => {
