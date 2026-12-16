@@ -136,7 +136,6 @@ public sealed class DepositApplicationRecordConfiguration : IEntityTypeConfigura
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.EmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
-            .HasConstraintName("fk_service_deposit_event_employee_company")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
