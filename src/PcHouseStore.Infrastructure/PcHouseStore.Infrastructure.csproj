@@ -38,6 +38,7 @@
     <Compile Include="Persistence/Migrations/20261215020000_AddSalesPersistence.cs" />
     <Compile Include="Persistence/Migrations/20261215030000_ExtendInventoryReservationsToSales.cs" />
     <Compile Include="Persistence/Migrations/20261215040000_AddPaymentTransactionLedger.cs" />
+    <Compile Include="Persistence/Migrations/20261216010000_AddSaleSettlementConsumptionMovement.cs" />
     <Compile Include="Persistence/Migrations/20261214010000_AddServicePartConsumptionReversals.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.Designer.cs" />
