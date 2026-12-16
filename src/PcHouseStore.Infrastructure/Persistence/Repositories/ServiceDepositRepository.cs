@@ -12,6 +12,7 @@ using PcHouseStore.Application.Finance.ServiceDeposits;
 using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.Stock.Settlement;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
@@ -21,6 +22,7 @@ public sealed class ServiceDepositRepository(
     PcHouseStoreDbContext db,
     IShopSessionContext shopSession,
     IServiceOrderHistoryRepository historyRepository,
+    IServiceOrderSettlementStockConsumer stockConsumer,
     TimeProvider timeProvider) : IServiceDepositRepository
 {
     private const string OperationCode = "SERVICE_DEPOSIT_CREATE";
@@ -1023,6 +1025,29 @@ public sealed class ServiceDepositRepository(
                 OccurredAt = now
             });
             await db.SaveChangesAsync(cancellationToken);
+
+            if (serviceOrder.BalanceDue == 0m && serviceOrder.Status == "FIXED")
+            {
+                try
+                {
+                    await stockConsumer.ConsumeFixedServiceOrderReservationsAsync(
+                        serviceOrder.Id,
+                        companyId,
+                        shopId,
+                        actor.EmployeeId,
+                        serviceOrder.DisplayNumber,
+                        now,
+                        cancellationToken);
+                }
+                catch (StockSettlementException exception)
+                {
+                    throw new ServiceDepositException(
+                        exception.Code,
+                        exception.Message,
+                        exception.StatusCode,
+                        innerException: exception);
+                }
+            }
 
             var description = string.Format(
                 CultureInfo.InvariantCulture,
