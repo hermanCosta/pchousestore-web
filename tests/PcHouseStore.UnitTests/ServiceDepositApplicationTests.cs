@@ -6,6 +6,17 @@ namespace PcHouseStore.UnitTests;
 
 public sealed class ServiceDepositApplicationTests
 {
+    [Theory]
+    [InlineData("EMPLOYEE", true)]
+    [InlineData("MANAGER", true)]
+    [InlineData("ADMIN", true)]
+    [InlineData("TECHNICIAN", false)]
+    [InlineData(null, false)]
+    public void ReceiptPermission_AllowsOnlySupportedEmployeeProfiles(string? profile, bool expected)
+    {
+        Assert.Equal(expected, ServiceDepositReceiptPermission.IsAllowedProfile(profile));
+    }
+
     [Fact]
     public void ReceiptValidator_AcceptsCashAndCardAllocations()
     {
