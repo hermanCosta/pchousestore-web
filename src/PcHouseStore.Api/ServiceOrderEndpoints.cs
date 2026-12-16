@@ -25,6 +25,7 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("/{serviceOrderId:long}/deposits", CreateDepositAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/receipts", RecordDepositReceiptAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/applications", ApplyDepositAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/forfeitures", ForfeitDepositAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/pickup", PickUpAsync);
@@ -224,6 +225,65 @@ public static class ServiceOrderEndpoints
             loggerFactory.CreateLogger("ServiceDeposit").LogError(exception,
                 "ServiceDeposit application failed. TraceId: {TraceId}", context.TraceIdentifier);
             return Error(context, 500, "internal_error", "The ServiceDeposit could not be applied.");
+        }
+    }
+
+    private static async Task<IResult> ForfeitDepositAsync(
+        long serviceOrderId,
+        long serviceDepositId,
+        ForfeitServiceDepositHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceDepositCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.ForfeitAsync(
+                new ForfeitServiceDepositCommand(
+                    serviceOrderId,
+                    serviceDepositId,
+                    request.Amount,
+                    request.Reason ?? string.Empty,
+                    request.TermsSnapshot ?? string.Empty,
+                    request.EvidenceReference ?? string.Empty,
+                    credentials,
+                    key),
+                cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (ServiceDepositException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceDeposit").LogError(exception,
+                "ServiceDeposit forfeiture failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The ServiceDeposit could not be forfeited.");
         }
     }
 
@@ -1015,5 +1075,13 @@ public sealed record CreateServiceDepositHttpRequest(
 public sealed record ApplyServiceDepositHttpRequest(
     string? ServiceOrderItemId,
     decimal AmountApplied,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ForfeitServiceDepositHttpRequest(
+    decimal Amount,
+    string? Reason,
+    string? TermsSnapshot,
+    string? EvidenceReference,
     string? EmployeeCode,
     string? EmployeePassword);
