@@ -141,7 +141,6 @@ public sealed class ServiceDepositReceiptPersistenceTests
                 seed.ServiceDepositId,
                 10m,
                 "Customer accepted the disclosed non-recoverable supplier cost.",
-                "Accepted deposit terms snapshot",
                 "supplier-invoice:INV-100",
                 new EmployeeCredentialChallenge("manager", "secret"),
                 Guid.NewGuid());
@@ -159,7 +158,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
             var forfeitedEvent = await context.ServiceDepositEvents.SingleAsync(item => item.EventType == "FORFEITED");
             Assert.Equal(10m, forfeitedEvent.Amount);
             Assert.Equal("supplier-invoice:INV-100", forfeitedEvent.EvidenceReference);
-            Assert.Equal("Accepted deposit terms snapshot", forfeitedEvent.TermsSnapshot);
+            Assert.Equal("Customer accepted the booking advance terms.", forfeitedEvent.TermsSnapshot);
             Assert.Equal("Customer accepted the disclosed non-recoverable supplier cost.", forfeitedEvent.Reason);
             var forfeitureHistory = await context.ServiceOrderHistory.SingleAsync(item => item.EntryType == "DEPOSIT_FORFEITED");
             Assert.NotNull(forfeitureHistory.ServiceOrderEventId);
