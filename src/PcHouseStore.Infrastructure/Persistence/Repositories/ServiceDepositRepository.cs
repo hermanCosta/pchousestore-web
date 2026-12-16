@@ -117,6 +117,37 @@ public sealed class ServiceDepositRepository(
             db.ServiceDeposits.Add(deposit);
             await db.SaveChangesAsync(cancellationToken);
 
+            var description = string.Format(
+                System.Globalization.CultureInfo.InvariantCulture,
+                "Service deposit #{0} created ({1}) for {2} {3:0.00}. Terms snapshot recorded.",
+                deposit.Id,
+                purpose,
+                deposit.CurrencyCode,
+                deposit.TargetAmount);
+            var serviceOrderEvent = new ServiceOrderEventRecord
+            {
+                CompanyId = companyId,
+                ServiceOrderId = serviceOrder.Id,
+                ShopId = shopId,
+                EmployeeId = actor.EmployeeId,
+                EventType = "DEPOSIT_CREATED",
+                Description = description,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    serviceDepositId = deposit.Id,
+                    purpose,
+                    targetAmount = deposit.TargetAmount,
+                    currencyCode = deposit.CurrencyCode,
+                    termsSnapshot,
+                    notes,
+                    validUntil = deposit.ValidUntil,
+                    originShopId = deposit.OriginShopId
+                }, JsonOptions),
+                OccurredAt = now
+            };
+            db.ServiceOrderEvents.Add(serviceOrderEvent);
+            await db.SaveChangesAsync(cancellationToken);
+
             historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
                 companyId,
                 serviceOrder.Id,
@@ -124,14 +155,11 @@ public sealed class ServiceDepositRepository(
                 actor.EmployeeId,
                 actor.EmployeeNameSnapshot,
                 "DEPOSIT_CREATED",
-                string.Format(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    "Service deposit #{0} created ({1}) for {2} {3:0.00}. Terms snapshot recorded.",
-                    deposit.Id,
-                    purpose,
-                    deposit.CurrencyCode,
-                    deposit.TargetAmount),
-                now));
+                description,
+                now,
+                new ServiceOrderHistorySourceReference(
+                    ServiceOrderHistorySourceType.ServiceOrderEvent,
+                    serviceOrderEvent.Id)));
             await db.SaveChangesAsync(cancellationToken);
 
             var response = new ServiceDepositDto(
