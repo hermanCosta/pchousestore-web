@@ -116,6 +116,8 @@ describe("Sales API", () => {
       total: 100,
       amountPaid: 25,
       balanceDue: 75,
+      deliveredAtUtc: null,
+      deliveredByEmployeeNameSnapshot: null,
       lines: [],
     };
     fetchMock.mockResolvedValue(jsonResponse(details));
