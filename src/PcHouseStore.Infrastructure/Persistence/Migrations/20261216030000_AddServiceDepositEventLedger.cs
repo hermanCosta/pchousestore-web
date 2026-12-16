@@ -78,6 +78,14 @@ public sealed class AddServiceDepositEventLedger : Migration
                     ON DELETE RESTRICT
             );
 
+            CREATE INDEX ix_service_deposit_event_application_scope
+                ON service_deposit_event(deposit_application_id, service_deposit_id, service_order_id, company_id, shop_id);
+            CREATE INDEX ix_service_deposit_event_employee_company
+                ON service_deposit_event(employee_id, company_id);
+            CREATE INDEX ix_service_deposit_event_payment_company
+                ON service_deposit_event(payment_transaction_id, company_id);
+            CREATE INDEX ix_service_deposit_event_deposit_scope
+                ON service_deposit_event(service_deposit_id, service_order_id, company_id);
             CREATE INDEX ix_service_deposit_event_deposit_occurred
                 ON service_deposit_event(service_deposit_id, occurred_at, id);
             CREATE INDEX ix_service_deposit_event_order_occurred
