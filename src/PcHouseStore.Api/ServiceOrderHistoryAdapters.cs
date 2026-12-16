@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.Sales.Delivery;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.Pickup;
@@ -47,7 +48,8 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or
             EmployeeProtectedOperation.ServiceOrderPickup or EmployeeProtectedOperation.ServiceOrderPartStock or
             EmployeeProtectedOperation.PartsToBuyManualEntry or EmployeeProtectedOperation.SaleCreate or
-            EmployeeProtectedOperation.SaleStock or EmployeeProtectedOperation.SalePayment))
+            EmployeeProtectedOperation.SaleStock or EmployeeProtectedOperation.SalePayment or
+            EmployeeProtectedOperation.SaleDelivery))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -96,6 +98,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.SaleStock => SaleStockPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderPayment => ServiceOrderPaymentPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.SalePayment => SalePaymentPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.SaleDelivery => SaleDeliveryPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)
