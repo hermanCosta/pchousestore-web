@@ -36,6 +36,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
             await using var context = new PcHouseStoreDbContext(options);
             await context.Database.MigrateAsync();
             var seed = await SeedAsync(context);
+            var balanceProjection = new PaymentBalanceProjection(context);
             var session = new TestShopSession(seed.CompanyId, seed.ShopId);
             var history = new ServiceOrderHistoryRepository(
                 context,
@@ -109,6 +110,8 @@ public sealed class ServiceDepositReceiptPersistenceTests
                 .Select(item => item.ProviderReference)
                 .SingleAsync());
             Assert.Equal(100m, await context.ServiceOrders.Select(order => order.BalanceDue).SingleAsync());
+            Assert.Equal(100m, (await balanceProjection.GetServiceOrderBalancesAsync(
+                seed.CompanyId, [seed.ServiceOrderId]))[seed.ServiceOrderId]);
             Assert.Equal(2, await context.ServiceDepositEvents.CountAsync());
             Assert.Equal(2, await context.ServiceOrderHistory.CountAsync());
 
@@ -133,6 +136,8 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(3, await context.ServiceOrderHistory.CountAsync());
             Assert.Equal(20m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
             Assert.Equal(70m, await context.ServiceOrders.Select(order => order.BalanceDue).SingleAsync());
+            Assert.Equal(70m, (await balanceProjection.GetServiceOrderBalancesAsync(
+                seed.CompanyId, [seed.ServiceOrderId]))[seed.ServiceOrderId]);
             var appliedEvent = await context.ServiceDepositEvents.SingleAsync(item => item.EventType == "APPLIED");
             Assert.Equal(30m, appliedEvent.Amount);
             Assert.Equal(await context.DepositApplications.Select(item => item.Id).SingleAsync(),
@@ -335,6 +340,8 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(1, await context.PaymentTransactions.CountAsync());
             Assert.Equal(1, await context.PaymentAllocations.CountAsync());
             Assert.Equal(1, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(60m, (await balanceProjection.GetServiceOrderBalancesAsync(
+                seed.CompanyId, [seed.ServiceOrderId]))[seed.ServiceOrderId]);
 
             var cardCommand = new RecordServiceOrderPaymentCommand(
                 seed.ServiceOrderId,
@@ -351,6 +358,8 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(2, await context.PaymentAllocations.CountAsync());
             Assert.Equal(2, await context.ServiceOrderHistory.CountAsync());
             Assert.Equal(0m, await context.ServiceOrders.Select(order => order.BalanceDue).SingleAsync());
+            Assert.Equal(0m, (await balanceProjection.GetServiceOrderBalancesAsync(
+                seed.CompanyId, [seed.ServiceOrderId]))[seed.ServiceOrderId]);
 
             var persistedPayments = await context.PaymentTransactions.OrderBy(payment => payment.Id).ToListAsync();
             Assert.All(persistedPayments, payment =>
