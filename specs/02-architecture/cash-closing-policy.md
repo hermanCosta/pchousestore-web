@@ -32,7 +32,7 @@ expected_cash = opening_float
 
 Where:
 
-- `settled_cash_receipts` is the sum of settled cash allocations for `PAYMENT` and `DEPOSIT_RECEIPT` transactions, using the amount physically retained: `amount_tendered - change_amount`.
+- `settled_cash_receipts` is the sum of settled cash allocations for `PAYMENT` and `DEPOSIT_RECEIPT` transactions whose `settled_at` falls inside the Shop's UTC business-date window, using the amount physically retained: `amount_tendered - change_amount`. Use `settled_at`, not `created_at`, so a pending transaction settled after midnight belongs to the day the cash was actually received.
 - `posted_cash_in` is manual cash added to the drawer and recorded as a `CashMovement` of type `CASH_IN`.
 - `posted_cash_out` is a documented cash expense/payout recorded as `CASH_OUT`.
 - `settled_cash_refunds` is the sum of cash tender allocations on settled `REFUND` transactions.
