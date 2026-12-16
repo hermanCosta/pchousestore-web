@@ -149,3 +149,9 @@ public static class DailyCashPermission
     public static bool IsAllowedProfile(string? profile) =>
         profile?.Trim().ToUpperInvariant() is "MANAGER" or "ADMIN";
 }
+
+public static class CashMovementPermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
