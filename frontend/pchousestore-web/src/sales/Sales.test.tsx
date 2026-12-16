@@ -89,25 +89,25 @@ describe("Sales workspace", () => {
     vi.mocked(recordSalePayment)
       .mockReset()
       .mockResolvedValue({
-      id: "7001",
-      targetType: "SALE",
-      targetId: "1001",
-      kind: "PAYMENT",
-      status: "SETTLED",
-      amountApplied: 30,
-      currencyCode: "EUR",
-      createdAtUtc: "2026-12-16T10:00:00Z",
-      settledAtUtc: "2026-12-16T10:00:00Z",
-      balanceDue: 70,
-      allocations: [
-        {
-          paymentMethodCode: "CASH",
-          amountApplied: 30,
-          amountTendered: 30,
-          changeAmount: 0,
-        },
-      ],
-    });
+        id: "7001",
+        targetType: "SALE",
+        targetId: "1001",
+        kind: "PAYMENT",
+        status: "SETTLED",
+        amountApplied: 30,
+        currencyCode: "EUR",
+        createdAtUtc: "2026-12-16T10:00:00Z",
+        settledAtUtc: "2026-12-16T10:00:00Z",
+        balanceDue: 70,
+        allocations: [
+          {
+            paymentMethodCode: "CASH",
+            amountApplied: 30,
+            amountTendered: 30,
+            changeAmount: 0,
+          },
+        ],
+      });
     vi.mocked(reserveSaleStock).mockReset().mockResolvedValue({
       saleId: "1001",
       saleItemId: "3001",
