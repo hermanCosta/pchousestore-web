@@ -25,7 +25,8 @@ public enum EmployeeProtectedOperation
     PartsToBuyManualEntry,
     SaleCreate,
     SaleStock,
-    ServiceOrderPayment
+    ServiceOrderPayment,
+    SalePayment
 }
 
 public static class ServiceOrderHistoryNotePermission
