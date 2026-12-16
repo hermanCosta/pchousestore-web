@@ -107,7 +107,9 @@ public sealed class SaleSettlementStockConsumer(PcHouseStoreDbContext db) : ISal
                     EmployeeId = employeeId,
                     OccurredAt = occurredAtUtc,
                     Reason = $"Sale {saleId} full settlement; reserved SaleItem {item.Id}.",
-                    InventoryReservationLineId = reservation.Line.Id
+                    InventoryReservationLineId = reservation.Line.Id,
+                    SaleId = saleId,
+                    SaleItemId = item.Id
                 });
             }
 
@@ -125,7 +127,9 @@ public sealed class SaleSettlementStockConsumer(PcHouseStoreDbContext db) : ISal
                     MovementKind = "SALE_CONSUMPTION",
                     EmployeeId = employeeId,
                     OccurredAt = occurredAtUtc,
-                    Reason = $"Sale {saleId} full settlement; unreserved SaleItem {item.Id}."
+                    Reason = $"Sale {saleId} full settlement; unreserved SaleItem {item.Id}.",
+                    SaleId = saleId,
+                    SaleItemId = item.Id
                 });
             }
         }
