@@ -852,7 +852,7 @@ export default function Sales() {
                         </button>
                         <button
                           type="button"
-                          className="button-secondary"
+                          className="sales-delivery-cancel"
                           disabled={deliveryBusy}
                           onClick={() => {
                             setDeliveryConfirmationOpen(false);
