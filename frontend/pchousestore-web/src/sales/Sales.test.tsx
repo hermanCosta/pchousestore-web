@@ -75,7 +75,9 @@ describe("Sales workspace", () => {
   beforeEach(() => {
     vi.mocked(listSales).mockReset().mockResolvedValue(salePage);
     vi.mocked(getSaleDetails).mockReset().mockResolvedValue(saleDetails);
-    vi.mocked(recordSalePayment).mockReset().mockResolvedValue({
+    vi.mocked(recordSalePayment)
+      .mockReset()
+      .mockResolvedValue({
       id: "7001",
       targetType: "SALE",
       targetId: "1001",
@@ -256,7 +258,10 @@ describe("Sales workspace", () => {
 
     await user.type(screen.getByLabelText("Amount applied (€)"), "30");
     await user.type(screen.getByLabelText("Cash received (€)"), "30");
-    await user.type(screen.getByLabelText("Employee code for payment"), "EMP001");
+    await user.type(
+      screen.getByLabelText("Employee code for payment"),
+      "EMP001",
+    );
     await user.type(
       screen.getByLabelText("Employee password for payment"),
       "secret",
@@ -293,7 +298,9 @@ describe("Sales workspace", () => {
     await screen.findByText("Sale #1001");
 
     await user.selectOptions(screen.getByLabelText("Payment method"), "CARD");
-    expect(screen.queryByLabelText("Cash received (€)")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Cash received (€)"),
+    ).not.toBeInTheDocument();
     expect(
       screen.getByText(
         "Take payment on the external card terminal first. Record it here only after approval.",
