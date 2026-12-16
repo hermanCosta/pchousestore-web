@@ -845,7 +845,9 @@ export default function Sales() {
                         <input
                           autoComplete="username"
                           value={paymentEmployeeCode}
-                          onChange={(event) => setPaymentEmployeeCode(event.target.value)}
+                          onChange={(event) =>
+                            setPaymentEmployeeCode(event.target.value)
+                          }
                           required
                         />
                       </label>
@@ -855,7 +857,9 @@ export default function Sales() {
                           type="password"
                           autoComplete="current-password"
                           value={paymentEmployeePassword}
-                          onChange={(event) => setPaymentEmployeePassword(event.target.value)}
+                          onChange={(event) =>
+                            setPaymentEmployeePassword(event.target.value)
+                          }
                           required
                         />
                       </label>
