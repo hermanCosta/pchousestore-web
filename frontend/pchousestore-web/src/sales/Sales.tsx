@@ -88,7 +88,9 @@ export default function Sales() {
   const [refundEmployeeCode, setRefundEmployeeCode] = useState("");
   const [refundEmployeePassword, setRefundEmployeePassword] = useState("");
   const [refundBusy, setRefundBusy] = useState(false);
-  const [createdRefund, setCreatedRefund] = useState<PaymentRefund | null>(null);
+  const [createdRefund, setCreatedRefund] = useState<PaymentRefund | null>(
+    null,
+  );
   const refundIdempotencyKey = useRef<{ identity: string; key: string } | null>(
     null,
   );
@@ -390,9 +392,10 @@ export default function Sales() {
     event.preventDefault();
     if (refundBusy || !saleDetails) return;
 
-    const selected = refundableAllocations.find(
-      (item) => item.allocation.id === refundAllocationId,
-    ) ?? refundableAllocations[0];
+    const selected =
+      refundableAllocations.find(
+        (item) => item.allocation.id === refundAllocationId,
+      ) ?? refundableAllocations[0];
     if (!selected) {
       setError("There are no refundable payment allocations for this Sale.");
       return;
@@ -996,7 +999,8 @@ export default function Sales() {
                           <select
                             value={
                               refundableAllocations.some(
-                                (item) => item.allocation.id === refundAllocationId,
+                                (item) =>
+                                  item.allocation.id === refundAllocationId,
                               )
                                 ? refundAllocationId
                                 : refundableAllocations[0]!.allocation.id
