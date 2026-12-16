@@ -4,6 +4,7 @@ using PcHouseStore.Application.Finance.Refunds;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
+using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
@@ -100,6 +101,9 @@ public sealed class PaymentTransactionPersistenceTests
             }
 
             var persisted = await context.PaymentTransactions.SingleAsync();
+            var balanceProjection = new PaymentBalanceProjection(context);
+            Assert.Equal(100m, await balanceProjection.GetSaleBalanceAsync(
+                seed.CompanyId, seed.SaleId, 100m));
             Assert.Equal("PENDING", persisted.Status);
             Assert.Null(persisted.SettledAt);
             Assert.Equal(100m, await context.PaymentAllocations.SumAsync(row => row.AmountApplied));
@@ -113,6 +117,8 @@ public sealed class PaymentTransactionPersistenceTests
             Assert.NotNull(settled.SettledAt);
             Assert.Equal(seed.ShopId, settled.ShopId);
             Assert.Equal(seed.EmployeeId, settled.EmployeeId);
+            Assert.Equal(0m, await balanceProjection.GetSaleBalanceAsync(
+                seed.CompanyId, seed.SaleId, 100m));
 
             var invalid = new PaymentTransactionRecord
             {

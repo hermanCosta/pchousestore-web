@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Queries;
 
 namespace PcHouseStore.Infrastructure.Persistence.Repositories;
 

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using PcHouseStore.Application.Sales.Listing;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Queries;
 
 namespace PcHouseStore.Infrastructure.Persistence.Repositories;
 

@@ -45,6 +45,7 @@ public static class DependencyInjection
             provider.GetRequiredService<IDataProtectionProvider>()));
         services.AddScoped<ServiceOrderHistoryRepository>();
         services.AddScoped<IServiceOrderHistoryCommitter, ServiceOrderHistoryCommitter>();
+        services.AddScoped<PaymentBalanceProjection>();
         services.AddScoped<IServiceOrderHistoryRepository>(provider =>
             provider.GetRequiredService<ServiceOrderHistoryRepository>());
         services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
