@@ -49,11 +49,11 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
             table.HasCheckConstraint("ck_inventory_movement_quantity_delta", "quantity_delta <> 0");
             table.HasCheckConstraint("ck_inventory_movement_kind_delta",
                 "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN', 'SERVICE_CONSUMPTION_REVERSAL') AND quantity_delta > 0) OR " +
-                "(movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION') AND quantity_delta < 0)");
+                "(movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION', 'SALE_CONSUMPTION') AND quantity_delta < 0)");
             table.HasCheckConstraint(
                 "ck_inventory_movement_reservation_line",
                 "(movement_kind IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL') AND inventory_reservation_line_id IS NOT NULL) OR " +
-                "(movement_kind NOT IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL') AND inventory_reservation_line_id IS NULL)");
+                "(movement_kind = 'SALE_CONSUMPTION') OR (movement_kind NOT IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL', 'SALE_CONSUMPTION') AND inventory_reservation_line_id IS NULL)");
             table.HasCheckConstraint("ck_inventory_movement_reason", "length(btrim(reason)) > 0");
             table.HasCheckConstraint(
                 "ck_inventory_movement_reversal_reference",
