@@ -1,4 +1,5 @@
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.Finance.PaymentReceipts;
 
 namespace PcHouseStore.Application.Finance.ServiceDeposits;
 
@@ -29,6 +30,26 @@ public sealed record ServiceDepositDto(
     long CreatedByEmployeeId,
     string CreatedByEmployeeNameSnapshot);
 
+public sealed record RecordServiceDepositReceiptCommand(
+    long ServiceOrderId,
+    long ServiceDepositId,
+    IReadOnlyList<PaymentReceiptAllocation>? Allocations,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
+public sealed record ServiceDepositReceiptDto(
+    string PaymentTransactionId,
+    string ServiceDepositId,
+    string Kind,
+    string Status,
+    decimal AmountApplied,
+    string CurrencyCode,
+    DateTime CreatedAtUtc,
+    DateTime SettledAtUtc,
+    decimal AvailableHeld,
+    string DepositStatus,
+    IReadOnlyList<PaymentReceiptAllocationDto> Allocations);
+
 public sealed record ServiceDepositValidationError(string Field, string Code, string Message);
 
 public sealed class ServiceDepositException(
@@ -50,11 +71,18 @@ public interface IServiceDepositRepository
         CreateServiceDepositCommand command,
         ValidatedEmployee actor,
         CancellationToken cancellationToken = default);
+    Task<ServiceDepositReceiptDto> RecordReceiptAsync(
+        RecordServiceDepositReceiptCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IServiceDepositCommandHandler
 {
     Task<ServiceDepositDto> CreateAsync(
         CreateServiceDepositCommand command,
+        CancellationToken cancellationToken = default);
+    Task<ServiceDepositReceiptDto> RecordReceiptAsync(
+        RecordServiceDepositReceiptCommand command,
         CancellationToken cancellationToken = default);
 }
