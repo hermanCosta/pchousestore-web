@@ -637,7 +637,7 @@ public sealed class SaleStockReservationPersistenceTests
         await using var connection = new NpgsqlConnection(baseConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = $\"CREATE SCHEMA \\\"{schema}\\\"\";
+        command.CommandText = $"CREATE SCHEMA {schema}";
         await command.ExecuteNonQueryAsync();
     }
 
@@ -646,7 +646,7 @@ public sealed class SaleStockReservationPersistenceTests
         await using var connection = new NpgsqlConnection(baseConnectionString);
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
-        command.CommandText = $\"DROP SCHEMA IF EXISTS \\\"{schema}\\\" CASCADE\";
+        command.CommandText = $"DROP SCHEMA IF EXISTS {schema} CASCADE";
         await command.ExecuteNonQueryAsync();
     }
 
