@@ -2047,3 +2047,98 @@ button:disabled {
     grid-row: 2;
   }
 }
+
+
+/* Service Order FIN-01 read-only financial detail panel */
+.service-order-financial {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border-color, #d8dee8);
+  border-radius: 0.75rem;
+  background: var(--surface-subtle, #f8fafc);
+}
+
+.service-order-financial h4 {
+  margin: 0 0 0.65rem;
+  color: var(--text-primary, #172033);
+}
+
+.service-order-financial-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.75rem;
+}
+
+.service-order-financial-totals > div,
+.service-order-financial-deposit-values > div {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.service-order-financial-totals span,
+.service-order-financial-deposit-values dt,
+.service-order-financial-list p,
+.service-order-financial-source {
+  color: var(--text-muted, #667085);
+  font-size: 0.82rem;
+}
+
+.service-order-financial-totals strong,
+.service-order-financial-deposit-values dd {
+  color: var(--text-primary, #172033);
+  font-weight: 650;
+  margin: 0;
+}
+
+.service-order-financial-list,
+.service-order-financial-allocation-list {
+  display: grid;
+  gap: 0.7rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.service-order-financial-list > li {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border-color, #d8dee8);
+  border-radius: 0.55rem;
+  background: var(--surface, #fff);
+}
+
+.service-order-financial-entry-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.service-order-financial-list p {
+  margin: 0;
+}
+
+.service-order-financial-allocation-list {
+  padding-left: 0.75rem;
+  border-left: 2px solid var(--border-color, #d8dee8);
+}
+
+.service-order-financial-allocation-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  font-size: 0.82rem;
+}
+
+.service-order-financial-deposit-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 0.65rem;
+  margin: 0;
+}
+
+.service-order-financial-source {
+  margin: 0;
+}
