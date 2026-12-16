@@ -436,8 +436,15 @@ export default function Sales() {
     event.preventDefault();
     if (deliveryBusy || !saleDetails) return;
 
-    if (saleDetails.status !== "OPEN" || saleDetails.balanceDue !== 0) {
-      setError("Only a fully settled OPEN Sale can be delivered.");
+    const hasProductItems = saleDetails.lines.some(
+      line => line.itemKind === "PRODUCT",
+    );
+    if (
+      saleDetails.status !== "OPEN" ||
+      saleDetails.balanceDue !== 0 ||
+      (saleDetails.amountPaid === 0 && hasProductItems)
+    ) {
+      setError("Only a fully settled OPEN Sale with consumed Product stock can be delivered.");
       return;
     }
     if (!deliveryEmployeeCode.trim() || !deliveryEmployeePassword) {
@@ -1020,7 +1027,9 @@ export default function Sales() {
                   )}
 
                 {saleDetails.status === "OPEN" &&
-                saleDetails.balanceDue === 0 ? (
+                saleDetails.balanceDue === 0 &&
+                (saleDetails.amountPaid > 0 ||
+                  !saleDetails.lines.some(line => line.itemKind === "PRODUCT")) ? (
                   deliveryConfirmationOpen ? (
                     <form
                       className="sales-delivery-panel"
