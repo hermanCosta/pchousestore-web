@@ -51,10 +51,6 @@ jobs:
         run: |
           npx prettier --write src/app/App.test.tsx
           git diff -- src/app/App.test.tsx
-      - name: Temporary cash workspace Prettier diff
-        run: |
-          npx prettier --write src/app/App.test.tsx src/cashClosing/CashClosing.test.tsx src/cashClosing/CashClosing.tsx
-          git diff -- src/app/App.test.tsx src/cashClosing/CashClosing.test.tsx src/cashClosing/CashClosing.tsx
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
