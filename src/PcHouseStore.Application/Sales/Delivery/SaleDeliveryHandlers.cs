@@ -1,4 +1,5 @@
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.Creation;
 
 namespace PcHouseStore.Application.Sales.Delivery;
 
@@ -39,11 +40,20 @@ public sealed class SaleDeliveryCommandHandler(
             throw new SaleDeliveryException("invalid_request",
                 "The Sale delivery request is invalid.", 400, errors);
 
-        var employee = await employeeValidator.ValidateAsync(
-            command.EmployeeCredentials!,
-            shopSession.CompanyId,
-            EmployeeProtectedOperation.SaleDelivery,
-            cancellationToken);
+        ValidatedEmployee employee;
+        try
+        {
+            employee = await employeeValidator.ValidateAsync(
+                command.EmployeeCredentials!,
+                shopSession.CompanyId,
+                EmployeeProtectedOperation.SaleDelivery,
+                cancellationToken);
+        }
+        catch (EmployeeCredentialChallengeException exception)
+        {
+            throw new SaleDeliveryException(
+                exception.Code, exception.Message, exception.StatusCode, innerException: exception);
+        }
 
         return await repository.DeliverAsync(command, employee, cancellationToken);
     }
