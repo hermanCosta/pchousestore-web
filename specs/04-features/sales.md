@@ -1,6 +1,6 @@
 # SALES-01 — Sales and Sale Payments
 
-**Status:** IMPLEMENTATION IN PROGRESS — common-sale creation, Sale stock reservations, shared-ledger payment receipts, full-settlement stock consumption and employee-confirmed delivery are implemented and CI-validated on `phase4/fin-01-payment-receipts`. Remaining: cancellation, refunds and physical return workflows. This SPEC is subordinate to the approved shared financial and stock contracts; it does not introduce a parallel payment ledger.
+**Status:** IMPLEMENTATION IN PROGRESS — common-sale creation, Sale stock reservations, shared-ledger payment receipts, full-settlement stock consumption and employee-confirmed delivery are implemented and CI-validated on `phase4/fin-01-payment-receipts`. Remaining: cancellation after settled payments or delivery, refunds and physical return workflows. This SPEC is subordinate to the approved shared financial and stock contracts; it does not introduce a parallel payment ledger.
 **Type:** Shop-scoped commercial workflow.
 **Depends on:** AUTH-01/AUTH-02, CAT-01, DATA-02, Employee Management, STOCK-01/02, FIN-01.
 **Related work:** [Financial Model](../02-architecture/financial-model.md), [Stock and Refurbishment](../02-architecture/stock-and-refurbishment.md), [Employee Management](employee-management.md), [STOCK-02 Sale reservation extension](../06-migration/task-sales-stock-reservation-extension.md), REF-01.
@@ -70,16 +70,17 @@ The shared financial ledger owns payment and balance facts. The Stock module own
 Exact routes and DTOs are to be implemented alongside the owning command slices. Required command semantics:
 - Create Sale: `POST /api/v1/sales`. ShopSession, Company-scoped customer/catalogue validation, fresh employee challenge, `Idempotency-Key`, atomic Sale/SaleItem/event persistence. All three profiles are permitted. Implemented; no stock reservation or movement is created by this command.
 - Read/list Sale: `GET /api/v1/sales`. Shop-scoped; never accept CompanyId/ShopId as authority from the client. Supports search, status, created-date range and bounded page/pageSize. All three profiles are permitted. The financial balance projection remains FIN-01-owned and is not duplicated in this response.
-- Initial UI: the authenticated Sales workspace exposes Shop-scoped listing, Sale creation and expandable Sale details. Quantity-tracked Product lines expose explicit reserve/release controls with fresh employee challenge and idempotency; other line types do not. The details panel shows settled amount and balance due, accepts CASH/CARD receipts through FIN-01, and exposes a two-stage employee-confirmed delivery action only after full settlement. Cancellation remains hidden pending its owning workflow.
+- Initial UI: the authenticated Sales workspace exposes Shop-scoped listing, Sale creation and expandable Sale details. Quantity-tracked Product lines expose explicit reserve/release controls with fresh employee challenge and idempotency; other line types do not. The details panel shows settled amount and balance due, accepts CASH/CARD receipts through FIN-01, and exposes a two-stage employee-confirmed delivery action only after full settlement. Unpaid cancellation requires a reason, fresh employee challenge and explicit confirmation; settled or delivered Sales cannot be cancelled through this flow.
 - Reserve/release: STOCK-owned commands reference the exact SaleItem through `POST /api/v1/sales/{saleId}/items/{saleItemId}/reservations` and `POST /api/v1/sales/{saleId}/items/{saleItemId}/reservation-releases`. Both require a fresh employee challenge and `Idempotency-Key`; Company/Shop and employee identity are backend-derived. All three profiles are permitted. Reservation is partial up to currently available stock and the uncommitted SaleItem quantity; release cannot exceed remaining active reservation. Both operations use the shared reservation ledger/counter and append a SaleEvent. They do not change on-hand quantity or create inventory movements.
 - Record payment/settlement: `POST /api/v1/sales/{saleId}/payments`; FIN-01-owned command, shared CASH/CARD allocations, fresh employee challenge, Shop-enabled tender validation and `Idempotency-Key`. The canonical balance is calculated from settled shared-ledger PAYMENT transactions. Full settlement consumes all quantity-tracked Product stock atomically through the Stock-owned consumer, consuming active reservations first and recording permitted negative quantity-stock balances. The Sales details UI exposes this receipt workflow. No Sale-specific payment table.
+- Cancel unpaid Sale: `POST /api/v1/sales/{saleId}/cancellations`; mandatory reason, fresh employee challenge and idempotency. Only OPEN Sales with no settled/pending payments or consumed stock can be cancelled. Active reservations are released atomically without changing on-hand quantity; a `SALE_CANCELLED` event stores reason, employee snapshot, timestamp and released quantity. Sales with settled payments require a separately authorized refund; consumed/delivered stock requires a separate return workflow.
 - Deliver: `POST /api/v1/sales/{saleId}/deliveries`; fresh employee challenge, idempotency key, zero-balance guard, verified Product stock-consumption ledger, concurrency-safe atomic `SALE_DELIVERED` event and delivery timestamp. All three profiles are permitted. The UI requires an explicit final confirmation and displays the employee/time returned by the command.
 - Cancel: all three profiles may cancel an unpaid Sale, releasing active reservations atomically. Cancellation after any settled payment remains a separate unresolved business flow and must not be inferred.
 - Refund/return: FIN-01 and STOCK-owned commands respectively. Refund authorization remains governed by FIN-01 (MANAGER/ADMIN); this SALES-01 permission decision does not override it.
 
 ## 8. UI flows and states
 
-Common Sale workspace: create Sale, select/search Customer and catalogue entries, edit line quantities before settlement, view immutable price snapshots and totals, show settled amount and outstanding balance from the shared financial ledger, and expose explicit stock reservation actions. The details panel accepts CASH/CARD receipts with cash tender/change or external card-terminal approval reference and a fresh employee challenge. Delivery is available only at zero balance; the UI first asks the employee to begin delivery, then requires a final confirmation and fresh credentials. Successful delivery records and displays employee/time. Loading, empty, validation, conflict and retry states must be explicit.
+Common Sale workspace: create Sale, select/search Customer and catalogue entries, edit line quantities before settlement, view immutable price snapshots and totals, show settled amount and outstanding balance from the shared financial ledger, and expose explicit stock reservation actions. The details panel accepts CASH/CARD receipts with cash tender/change or external card-terminal approval reference and a fresh employee challenge. Unpaid Sales expose a reasoned, employee-confirmed cancellation action that releases active reservations without changing on-hand stock; cancellation is blocked after any settled payment or stock consumption. Delivery is available only at zero balance; the UI first asks the employee to begin delivery, then requires a final confirmation and fresh credentials. Successful delivery records and displays employee/time. Loading, empty, validation, conflict and retry states must be explicit.
 
 ## 9. Acceptance criteria
 
@@ -95,6 +96,7 @@ Common Sale workspace: create Sale, select/search Customer and catalogue entries
 - [ ] AC-08: Refunds do not automatically restock; physical returns use STOCK's selected inspection workflow.
 - [x] AC-09: No Sale-specific payment ledger or duplicate balance formula is introduced; paid amount and balance are projected from settled FIN-01 PaymentTransactions.
 - [x] AC-10: The authenticated Sales workspace lists Shop-scoped Sales and creates a Sale through the existing HTTP contract; frontend API contract tests cover authentication, payload fields, idempotency and absence of client-supplied Shop/Company scope.
+- [x] AC-13: Unpaid cancellation requires a reason, fresh employee challenge and idempotency; active reservations are released exactly once without on-hand movement. Cancellation is blocked after settled payment or stock consumption; the event and persistent Sale details retain reason, employee and timestamp.
 
 ## 10. Test scenarios
 
@@ -104,9 +106,9 @@ Frontend tests: Sale creation validation, line editing, payment/balance projecti
 
 ## 11. Open questions
 
-- [ ] Cancellation after any settled payment/delivery and the permitted partial-return/refund UI require separate explicit command design; do not infer automatic reversal.
+- [ ] Cancellation after any settled payment or delivery remains blocked until separately approved refund/return commands exist; do not infer automatic reversal.
 - [ ] Exact treatment of Service catalogue lines on a Sale (billing-only is assumed; no stock effect) and any service-specific tax snapshot details require final technical reconciliation.
-- [ ] Cancellation after settlement/delivery and the permitted partial-return/refund UI require separate explicit command design; do not infer automatic reversal.
+- [ ] Cancellation after any settled payment or delivery remains blocked until separately approved refund/return commands exist; do not infer automatic reversal.
 
 ## 12. Approval
 
