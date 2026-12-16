@@ -47,7 +47,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(34, appendOnlyTriggers.Length);
+            Assert.Equal(38, appendOnlyTriggers.Length);
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_service_order_history_no_new_corrections|service_order_history", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
@@ -64,6 +64,14 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 value.Contains("trg_payment_transaction_integrity|payment_transaction", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_payment_allocation_integrity|payment_allocation", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_service_deposit_event_append_only|service_deposit_event", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_service_deposit_event_source_integrity|service_deposit_event", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_payment_transaction_requires_deposit_event|payment_transaction", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_deposit_application_requires_event|deposit_application", StringComparison.Ordinal));
 
             var appendOnlyFunction = await ReadCatalogAsync(
                 context,
