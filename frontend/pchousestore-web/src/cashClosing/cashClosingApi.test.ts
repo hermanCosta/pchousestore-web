@@ -56,7 +56,6 @@ describe("cashClosingApi", () => {
           employeeCode: "manager-1",
           employeePassword: "secret",
         }),
-        }),
       }),
     );
   });

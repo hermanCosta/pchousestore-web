@@ -490,8 +490,8 @@ export default function CashClosing() {
                     required
                     value={correctionAmount}
                     onChange={(event) =>
-                        setCorrectionAmount(event.target.value)
-                      }
+                      setCorrectionAmount(event.target.value)
+                    }
                   />
                 </label>
                 <label className="auth-field">
@@ -501,8 +501,8 @@ export default function CashClosing() {
                     maxLength={2000}
                     value={correctionReason}
                     onChange={(event) =>
-                        setCorrectionReason(event.target.value)
-                      }
+                      setCorrectionReason(event.target.value)
+                    }
                   />
                 </label>
                 <div className="sales-total">

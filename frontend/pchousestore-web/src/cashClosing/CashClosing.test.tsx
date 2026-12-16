@@ -144,17 +144,17 @@ describe("Cash closing workspace", () => {
   it("records employee-attributed cash movements and refreshes the drawer", async () => {
       const user = userEvent.setup();
       vi.mocked(getCurrentDailyClosing)
-        .mockResolvedValueOnce(openClosing)
-        .mockResolvedValueOnce(openClosing);
+    .mockResolvedValueOnce(openClosing)
+    .mockResolvedValueOnce(openClosing);
       vi.mocked(recordCashMovement).mockResolvedValue({
-        id: "90",
-        dailyClosingId: "51",
-        movementType: "CASH_IN",
-        amount: 20,
-        reason: "Float top-up",
-        occurredAtUtc: "2026-12-16T09:00:00Z",
-        employeeId: 9,
-        employeeNameSnapshot: "Shop Employee",
+    id: "90",
+    dailyClosingId: "51",
+    movementType: "CASH_IN",
+    amount: 20,
+    reason: "Float top-up",
+    occurredAtUtc: "2026-12-16T09:00:00Z",
+    employeeId: 9,
+    employeeNameSnapshot: "Shop Employee",
       });
 
       render(<CashClosing />);
@@ -166,19 +166,19 @@ describe("Cash closing workspace", () => {
 
       expect(screen.getByRole("dialog")).toHaveTextContent("Employee");
       await user.click(
-        screen.getByRole("button", { name: "Confirm credentials" }),
+    screen.getByRole("button", { name: "Confirm credentials" }),
       );
 
       await waitFor(() =>
-        expect(recordCashMovement).toHaveBeenCalledWith(
-          "CASH_IN",
-          20,
-          "Float top-up",
-          { employeeCode: "manager-1", password: "secret" },
-        ),
+    expect(recordCashMovement).toHaveBeenCalledWith(
+      "CASH_IN",
+      20,
+      "Float top-up",
+      { employeeCode: "manager-1", password: "secret" },
+    ),
       );
       expect(await screen.findByRole("status")).toHaveTextContent(
-        "CASH IN of €20.00 recorded.",
+    "CASH IN of €20.00 recorded.",
       );
   });
 
@@ -197,7 +197,7 @@ describe("Cash closing workspace", () => {
       const user = userEvent.setup();
       vi.mocked(getCurrentDailyClosing).mockResolvedValue(closedClosing);
       vi.mocked(createDailyClosingCorrection).mockResolvedValue(
-        closedClosing.corrections[0]!,
+    closedClosing.corrections[0]!,
       );
 
       render(<CashClosing />);
@@ -210,16 +210,16 @@ describe("Cash closing workspace", () => {
       await user.type(screen.getByLabelText("Reason"), "Additional correction");
       await user.click(screen.getByRole("button", { name: "Add correction" }));
       await user.click(
-        screen.getByRole("button", { name: "Confirm credentials" }),
+    screen.getByRole("button", { name: "Confirm credentials" }),
       );
 
       await waitFor(() =>
-        expect(createDailyClosingCorrection).toHaveBeenCalledWith(
-          "51",
-          -1,
-          "Additional correction",
-          { employeeCode: "manager-1", password: "secret" },
-        ),
+    expect(createDailyClosingCorrection).toHaveBeenCalledWith(
+      "51",
+      -1,
+      "Additional correction",
+      { employeeCode: "manager-1", password: "secret" },
+    ),
       );
   });
 });
