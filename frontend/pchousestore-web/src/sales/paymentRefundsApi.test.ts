@@ -78,9 +78,7 @@ describe("Payment refunds API", () => {
       targetKind: "SALE",
       targetId: "1001",
       originalPaymentTransactionId: "8001",
-      allocations: [
-        { originalPaymentAllocationId: "8101", amountApplied: 30 },
-      ],
+      allocations: [{ originalPaymentAllocationId: "8101", amountApplied: 30 }],
       reason: "Customer returned items",
       employeeCode: "MGR001",
       employeePassword: "secret",

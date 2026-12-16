@@ -1,9 +1,7 @@
 import { apiBaseUrl, getShopAccessToken } from "../auth/oidc";
 
 export type PaymentRefundTargetKind =
-  | "SALE"
-  | "SERVICE_ORDER"
-  | "SERVICE_DEPOSIT";
+  "SALE" | "SERVICE_ORDER" | "SERVICE_DEPOSIT";
 
 export type PaymentRefundEmployeeCredentials = {
   employeeCode: string;
