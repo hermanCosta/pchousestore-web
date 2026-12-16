@@ -68,7 +68,7 @@ public sealed class CashClosingValidator
         var errors = new List<CashClosingValidationError>();
         if (command.DailyClosingId <= 0)
             errors.Add(new("DailyClosingId", "must_be_positive", "DailyClosingId must be positive."));
-        if (!IsMoney(Math.Abs(command.SignedAmount)) || command.SignedAmount == 0m)
+        if (!IsSignedMoney(command.SignedAmount) || command.SignedAmount == 0m)
             errors.Add(new("SignedAmount", "invalid_signed_amount", "Correction amount must be non-zero and have at most two decimal places."));
         if (string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Trim().Length > 2000)
             errors.Add(new("Reason", "invalid_reason", "A reason of at most 2,000 characters is required."));
@@ -76,6 +76,11 @@ public sealed class CashClosingValidator
         ValidateIdempotency(command.IdempotencyKey, errors);
         return errors;
     }
+
+    private static bool IsSignedMoney(decimal amount) =>
+        amount > -100000000000000000m &&
+        amount < 100000000000000000m &&
+        decimal.Round(amount, 2) == amount;
 
     private static bool IsMoney(decimal amount) =>
         amount >= 0m && amount < 100000000000000000m && decimal.Round(amount, 2) == amount;
