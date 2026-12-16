@@ -112,6 +112,9 @@ describe("Sales API", () => {
     const details = {
       id: "1001",
       status: "OPEN",
+      total: 100,
+      amountPaid: 25,
+      balanceDue: 75,
       lines: [],
     };
     fetchMock.mockResolvedValue(jsonResponse(details));
