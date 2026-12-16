@@ -1912,6 +1912,13 @@ button:disabled {
 .sales-delivery-panel h4 {
   margin: 0;
 }
+.sales-delivery-receipt {
+  margin: 1rem 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.5rem;
+  color: var(--app-text);
+}
 .sales-delivery-actions {
   display: flex;
   flex-wrap: wrap;
