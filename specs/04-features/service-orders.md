@@ -1223,3 +1223,17 @@ The booking UI may select an existing active Device from the active Company's sh
 - The endpoint is read-only. It does not create, update, merge or reactivate Device records.
 - The selected Device identifier is submitted as `deviceId` to the ServiceOrder creation endpoint. When registering a new Device, the booking UI submits `newDevice` instead. Exactly one of those references is used for a creation request.
 - Device serial numbers are not unique. Search results must not be treated as a uniqueness check or used to silently merge new Device records.
+
+## FIN-01 ServiceOrder financial detail read integration
+
+The authoritative financial projection is exposed independently of the aggregate detail endpoint:
+
+`GET /api/v1/service-orders/{serviceOrderId}/financial-details`
+
+- Requires the authenticated ShopSession. Company and Shop scope are derived server-side; the client must not send either identifier.
+- Returns HTTP 404 for an order that does not exist in the active Shop, without disclosing cross-Shop existence.
+- The response is a read-only `ServiceOrderFinancialDetailsDto` containing `serviceOrderId`, `currencyCode`, authoritative `total` and `balanceDue`, settled payment total, applied deposit total, settled refund total, payment transactions with their tender allocations, and deposit projections.
+- Transaction and deposit monetary amounts are denominated in their returned `currencyCode`. The client must format values using that currency and must not recalculate the order balance from transaction rows.
+- Deposit `availableHeld`, `receiptsSettled`, `applicationsTotal`, `refundsSettled` and `forfeituresTotal` are distinct projections. Do not treat a held deposit as an applied payment or combine these values into a second balance.
+- The frontend client uses the authenticated Shop access token, supports request cancellation, and exposes API status/code/message errors. It does not implement financial writes; receipts, deposit applications, refunds and forfeitures remain the responsibility of their existing FIN-01 commands.
+- This endpoint is not a substitute for the complete ServiceOrder detail projection in section 7.1 and does not authorize access to any other Shop's financial data.
