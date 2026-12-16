@@ -66,6 +66,8 @@ export type SaleDetails = {
   customerPhone: string;
   currencyCode: string;
   total: number;
+  amountPaid: number;
+  balanceDue: number;
   lines: SaleDetailsLine[];
 };
 
@@ -83,6 +85,28 @@ export type SaleStockReservationResult = {
 export type SaleEmployeeCredentials = {
   employeeCode: string;
   password: string;
+};
+
+export type SalePaymentAllocation = {
+  paymentMethodCode: "CASH" | "CARD";
+  amountApplied: number;
+  amountTendered?: number | null;
+  changeAmount?: number | null;
+  providerReference?: string | null;
+};
+
+export type SalePaymentReceipt = {
+  id: string;
+  targetType: "SALE";
+  targetId: string;
+  kind: "PAYMENT";
+  status: "SETTLED";
+  amountApplied: number;
+  currencyCode: "EUR";
+  createdAtUtc: string;
+  settledAtUtc: string;
+  balanceDue: number;
+  allocations: SalePaymentAllocation[];
 };
 
 export class SalesApiError extends Error {
@@ -229,6 +253,38 @@ export async function createSale(
   }
 
   return (await response.json()) as SaleCreated;
+}
+
+export async function recordSalePayment(
+  saleId: string,
+  allocations: SalePaymentAllocation[],
+  credentials: SaleEmployeeCredentials,
+  idempotencyKey: string,
+): Promise<SalePaymentReceipt> {
+  const token = await requireToken();
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/sales/${encodeURIComponent(saleId)}/payments`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({
+        allocations,
+        employeeCode: credentials.employeeCode,
+        employeePassword: credentials.password,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as SalePaymentReceipt;
 }
 
 export async function getSaleDetails(saleId: string): Promise<SaleDetails> {
