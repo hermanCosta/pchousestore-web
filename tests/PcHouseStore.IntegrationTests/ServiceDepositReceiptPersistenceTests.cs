@@ -222,7 +222,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
             var cash = await repository.RecordServiceOrderPaymentAsync(cashCommand, actor);
             var cashReplay = await repository.RecordServiceOrderPaymentAsync(cashCommand, actor);
 
-            Assert.Equal(cash.PaymentTransactionId, cashReplay.PaymentTransactionId);
+            Assert.Equal(cash.Id, cashReplay.Id);
             Assert.Equal(40m, cash.AmountApplied);
             Assert.Equal(60m, cash.BalanceDue);
             Assert.Equal(1, await context.PaymentTransactions.CountAsync());
