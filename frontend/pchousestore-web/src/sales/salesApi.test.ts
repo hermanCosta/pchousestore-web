@@ -4,6 +4,7 @@ import {
   createSale,
   getSaleDetails,
   listSales,
+  recordSalePayment,
   releaseSaleStock,
   reserveSaleStock,
   SalesApiError,
@@ -199,6 +200,67 @@ describe("Sales API", () => {
     });
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+  });
+
+  it("records a Sale payment through the shared FIN-01 ledger contract", async () => {
+    const receipt = {
+      id: "7001",
+      targetType: "SALE",
+      targetId: "1001",
+      kind: "PAYMENT",
+      status: "SETTLED",
+      amountApplied: 20,
+      currencyCode: "EUR",
+      createdAtUtc: "2026-12-16T10:00:00Z",
+      settledAtUtc: "2026-12-16T10:00:00Z",
+      balanceDue: 80,
+      allocations: [
+        {
+          paymentMethodCode: "CASH",
+          amountApplied: 20,
+          amountTendered: 25,
+          changeAmount: 5,
+          providerReference: null,
+        },
+      ],
+    };
+    fetchMock.mockResolvedValue(jsonResponse(receipt));
+
+    await expect(
+      recordSalePayment(
+        "1001",
+        [{
+          paymentMethodCode: "CASH",
+          amountApplied: 20,
+          amountTendered: 25,
+          changeAmount: 5,
+        }],
+        credentials,
+        idempotencyKey,
+      ),
+    ).resolves.toEqual(receipt);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.test/api/v1/sales/1001/payments");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      allocations: [{
+        paymentMethodCode: "CASH",
+        amountApplied: 20,
+        amountTendered: 25,
+        changeAmount: 5,
+      }],
+      employeeCode: "EMP001",
+      employeePassword: "secret",
+    });
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
   });
 
   it("preserves structured API errors and does not request without a Shop token", async () => {
