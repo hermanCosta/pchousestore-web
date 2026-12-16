@@ -15,3 +15,10 @@ public interface IServiceOrderSettlementStockConsumer
         DateTime occurredAtUtc,
         CancellationToken cancellationToken = default);
 }
+
+public sealed class StockSettlementException(string code, string message, int statusCode)
+    : Exception(message)
+{
+    public string Code { get; } = code;
+    public int StatusCode { get; } = statusCode;
+}
