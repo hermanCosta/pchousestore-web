@@ -126,11 +126,12 @@ The first operational API slice is implemented on `phase4/fin-01-payment-receipt
 - `POST /api/v1/cash/daily-closing/openings` records the opening float. Only MANAGER/ADMIN may open, using fresh credentials.
 - `POST /api/v1/cash/daily-closing/movements` records CASH_IN, CASH_OUT or SAFE_DROP with a reason and fresh employee credentials. CASH_OUT/SAFE_DROP cannot exceed the ledger-derived available drawer cash.
 - `POST /api/v1/cash/daily-closing/close` records denomination counts, calculates expected cash and variance, requires a reason for non-zero variance, and performs the one-way OPEN → CLOSED transition. Only MANAGER/ADMIN may close.
+- `POST /api/v1/cash/daily-closing/{dailyClosingId}/corrections` appends a signed post-close correction with a reason and fresh MANAGER/ADMIN credentials. It never rewrites the original expected cash, counted cash or variance; corrections are returned separately in the closing snapshot.
 - All write operations require an Idempotency-Key and store the canonical response with the cash ledger operation.
 - Business dates and UTC query boundaries are derived from the Shop's configured time zone. A prior business date must be closed before opening the next one.
 - Cash count rows are inserted while the closing is still OPEN and the snapshot is closed afterward in the same PostgreSQL transaction, satisfying the database's cash-count and immutable-close triggers.
 
-The initial API slice does not yet expose post-close corrections, electronic tender summaries, cash-close UI or a reconciliation report.
+The initial API slice does not yet expose electronic tender summaries, cash-close UI or a reconciliation report.
 
 ## 11. Deferred finance work
 
