@@ -21,6 +21,7 @@ public sealed class ServiceDepositEventPersistenceTests
         Assert.NotNull(eventEntity);
         Assert.Equal("numeric(19,2)", deposit!.FindProperty(nameof(ServiceDepositRecord.AvailableHeld))!.GetColumnType());
         Assert.Equal("timestamp with time zone", deposit.FindProperty(nameof(ServiceDepositRecord.ValidUntil))!.GetColumnType());
+        Assert.False(deposit.FindProperty(nameof(ServiceDepositRecord.TermsSnapshot))!.IsNullable);
         Assert.Equal("service_deposit_event", eventEntity!.GetTableName());
         Assert.Equal("numeric(19,2)", eventEntity.FindProperty(nameof(ServiceDepositEventRecord.Amount))!.GetColumnType());
 
