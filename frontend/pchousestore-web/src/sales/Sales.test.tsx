@@ -273,6 +273,42 @@ describe("Sales workspace", () => {
     ).toBeInTheDocument();
   });
 
+  it("records a card payment only with an external terminal approval reference", async () => {
+    const user = userEvent.setup();
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+
+    await user.selectOptions(screen.getByLabelText("Payment method"), "CARD");
+    expect(screen.queryByLabelText("Cash received (€)")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Take payment on the external card terminal first. Record it here only after approval."),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Amount applied (€)"), "20");
+    await user.type(
+      screen.getByLabelText("Terminal approval reference"),
+      "terminal-approved-123",
+    );
+    await user.type(screen.getByLabelText("Employee code for payment"), "EMP001");
+    await user.type(screen.getByLabelText("Employee password for payment"), "secret");
+    await user.click(screen.getByRole("button", { name: "Record payment" }));
+
+    await waitFor(() =>
+      expect(recordSalePayment).toHaveBeenCalledWith(
+        "1001",
+        [{
+          paymentMethodCode: "CARD",
+          amountApplied: 20,
+          providerReference: "terminal-approved-123",
+        }],
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+  });
+
   it("hides payment and stock reservation actions after full settlement", async () => {
     const user = userEvent.setup();
     vi.mocked(getSaleDetails)
