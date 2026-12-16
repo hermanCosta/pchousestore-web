@@ -491,15 +491,27 @@ public sealed class ServiceOrderCreationPersistenceTests
 
             var firstPayment = new PaymentTransactionRecord
             {
-                CompanyId = seed.CompanyId, ShopId = seed.ShopId, EmployeeId = seed.EmployeeId,
-                ServiceOrderId = long.Parse(firstOrder.Resource.Id), Kind = "PAYMENT", AmountApplied = 20m,
-                CurrencyCode = "EUR", Status = "PENDING", CreatedAt = DateTime.UtcNow
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                ServiceOrderId = long.Parse(firstOrder.Resource.Id),
+                Kind = "PAYMENT",
+                AmountApplied = 20m,
+                CurrencyCode = "EUR",
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
             };
             var otherPayment = new PaymentTransactionRecord
             {
-                CompanyId = seed.CompanyId, ShopId = otherShop.Id, EmployeeId = seed.EmployeeId,
-                ServiceOrderId = long.Parse(otherOrder.Resource.Id), Kind = "PAYMENT", AmountApplied = 30m,
-                CurrencyCode = "EUR", Status = "PENDING", CreatedAt = DateTime.UtcNow
+                CompanyId = seed.CompanyId,
+                ShopId = otherShop.Id,
+                EmployeeId = seed.EmployeeId,
+                ServiceOrderId = long.Parse(otherOrder.Resource.Id),
+                Kind = "PAYMENT",
+                AmountApplied = 30m,
+                CurrencyCode = "EUR",
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
             };
             await using (var paymentUnitOfWork = await context.Database.BeginTransactionAsync())
             {
