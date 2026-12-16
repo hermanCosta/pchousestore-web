@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -81,7 +82,7 @@ public sealed class SaleDeliveryRepository(
             if (balanceDue > 0m)
                 throw new SaleDeliveryException(
                     "sale_balance_due",
-                    $"The Sale must be fully settled before delivery. Outstanding balance: {balanceDue:0.00} {sale.CurrencyCode}.",
+                    $"The Sale must be fully settled before delivery. Outstanding balance: {balanceDue.ToString("0.00", CultureInfo.InvariantCulture)} {sale.CurrencyCode}.",
                     409);
             if (balanceDue < 0m)
                 throw new SaleDeliveryException(
@@ -110,7 +111,7 @@ public sealed class SaleDeliveryRepository(
             await db.SaveChangesAsync(cancellationToken);
 
             var response = new SaleDeliveryDto(
-                sale.Id.ToString(), sale.Status, now, actor.EmployeeId, actor.EmployeeNameSnapshot);
+                 sale.Id.ToString(CultureInfo.InvariantCulture), sale.Status, now, actor.EmployeeId, actor.EmployeeNameSnapshot);
             await CompleteIdempotencyAsync(
                 shopId, sale.Id, command.IdempotencyKey,
                 JsonSerializer.Serialize(response, JsonOptions), now, cancellationToken);
