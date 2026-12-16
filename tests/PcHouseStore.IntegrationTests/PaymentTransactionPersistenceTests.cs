@@ -266,6 +266,139 @@ public sealed class PaymentTransactionPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task RefundRepository_CreatesSettlesVoidsAndReplaysOriginalTenderRefunds()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_refund_repository_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var original = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                SaleId = seed.SaleId,
+                Kind = "PAYMENT",
+                AmountApplied = 100m,
+                CurrencyCode = "EUR",
+                CashRoundingAdjustment = -0.02m,
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
+            };
+            await using (var originalTransaction = await context.Database.BeginTransactionAsync())
+            {
+                context.PaymentTransactions.Add(original);
+                await context.SaveChangesAsync();
+                var originalAllocation = new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = original.Id,
+                    PaymentMethodId = seed.CashMethodId,
+                    AmountApplied = 100m,
+                    AmountTendered = 99.98m,
+                    ChangeAmount = 0m
+                };
+                context.PaymentAllocations.Add(originalAllocation);
+                await context.SaveChangesAsync();
+                original.Status = "SETTLED";
+                await context.SaveChangesAsync();
+                await originalTransaction.CommitAsync();
+            }
+            context.ChangeTracker.Clear();
+
+            var originalAllocationId = await context.PaymentAllocations
+                .Where(item => item.PaymentTransactionId == original.Id)
+                .Select(item => item.Id)
+                .SingleAsync();
+            var repository = new PaymentRefundRepository(
+                context,
+                new TestShopSession(seed.CompanyId, seed.ShopId),
+                new NoOpServiceOrderHistoryRepository(),
+                TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Refund Manager", "MANAGER");
+            var createCommand = new CreatePaymentRefundCommand(
+                "SALE",
+                seed.SaleId,
+                original.Id,
+                [new PaymentRefundAllocationRequest(originalAllocationId, 70m)],
+                "Customer returned part of the Sale.",
+                null,
+                Guid.NewGuid());
+
+            var pending = await repository.CreatePendingAsync(createCommand, actor);
+            var pendingReplay = await repository.CreatePendingAsync(createCommand, actor);
+            Assert.Equal(pending.TransactionId, pendingReplay.TransactionId);
+            Assert.Equal("PENDING", pending.Status);
+
+            var overCapacity = await Assert.ThrowsAsync<PaymentRefundException>(() =>
+                repository.CreatePendingAsync(
+                    createCommand with
+                    {
+                        Allocations = [new PaymentRefundAllocationRequest(originalAllocationId, 30m)],
+                        IdempotencyKey = Guid.NewGuid()
+                    },
+                    actor));
+            Assert.Equal("refund_exceeds_original_allocation", overCapacity.Code);
+
+            var settled = await repository.SettleAsync(new SettlePaymentRefundCommand(
+                long.Parse(pending.TransactionId, System.Globalization.CultureInfo.InvariantCulture),
+                [new SettlePaymentRefundAllocationRequest(
+                    long.Parse(pending.Allocations[0].Id, System.Globalization.CultureInfo.InvariantCulture),
+                    70m,
+                    null,
+                    null)],
+                null,
+                Guid.NewGuid()), actor);
+            Assert.Equal("SETTLED", settled.Status);
+            Assert.Equal(70m, settled.Allocations[0].CashPaidOut);
+
+            var pendingForVoid = await repository.CreatePendingAsync(
+                createCommand with
+                {
+                    Allocations = [new PaymentRefundAllocationRequest(originalAllocationId, 29.98m)],
+                    IdempotencyKey = Guid.NewGuid()
+                },
+                actor);
+            var voidCommand = new VoidPaymentRefundCommand(
+                long.Parse(pendingForVoid.TransactionId, System.Globalization.CultureInfo.InvariantCulture),
+                "External cash payout was not completed.",
+                null,
+                Guid.NewGuid());
+            var voided = await repository.VoidPendingAsync(voidCommand, actor);
+            var voidReplay = await repository.VoidPendingAsync(voidCommand, actor);
+            Assert.Equal("VOIDED", voided.Status);
+            Assert.Equal(voided.TransactionId, voidReplay.TransactionId);
+
+            var replacement = await repository.CreatePendingAsync(
+                createCommand with
+                {
+                    Allocations = [new PaymentRefundAllocationRequest(originalAllocationId, 29.98m)],
+                    IdempotencyKey = Guid.NewGuid()
+                },
+                actor);
+            Assert.Equal("PENDING", replacement.Status);
+            Assert.Equal(3, await context.PaymentTransactions.CountAsync(item => item.Kind == "REFUND"));
+            Assert.Equal(3, await context.SaleEvents.CountAsync(item => item.EventType.StartsWith("PAYMENT_REFUND_")));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
     private static async Task<PaymentTransactionRecord> CreatePendingRefundAsync(
         PcHouseStoreDbContext context,
         Seed seed,
@@ -398,6 +531,30 @@ public sealed class PaymentTransactionPersistenceTests
         await using var command = connection.CreateCommand();
         command.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
         await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
+    {
+        public long CompanyId { get; } = companyId;
+        public long ShopId { get; } = shopId;
+    }
+
+    private sealed class NoOpServiceOrderHistoryRepository : IServiceOrderHistoryRepository
+    {
+        public Task<ServiceOrderHistoryReadPage> GetPageAsync(
+            ServiceOrderHistoryQuery query,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<bool> IsOrderInActiveShopAsync(
+            long serviceOrderId,
+            long companyId,
+            long shopId,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public void StageAppend(ServiceOrderHistoryAppendData entry) =>
+            throw new NotSupportedException();
     }
 
     private sealed record Seed(
