@@ -1513,6 +1513,18 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("uq_service_deposit_event_payment_source")
                         .HasFilter("payment_transaction_id IS NOT NULL");
 
+                    b.HasIndex("DepositApplicationId", "ServiceDepositId", "ServiceOrderId", "CompanyId", "ShopId")
+                        .HasDatabaseName("ix_service_deposit_event_application_scope");
+
+                    b.HasIndex("EmployeeId", "CompanyId")
+                        .HasDatabaseName("ix_service_deposit_event_employee_company");
+
+                    b.HasIndex("PaymentTransactionId", "CompanyId")
+                        .HasDatabaseName("ix_service_deposit_event_payment_company");
+
+                    b.HasIndex("ServiceDepositId", "ServiceOrderId", "CompanyId")
+                        .HasDatabaseName("ix_service_deposit_event_deposit_scope");
+
                     b.HasIndex("ServiceDepositId", "OccurredAt", "Id")
                         .HasDatabaseName("ix_service_deposit_event_deposit_occurred");
 
