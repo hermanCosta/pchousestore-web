@@ -145,6 +145,30 @@ public sealed class SaleListRepository(
                 deliveredByEmployeeNameSnapshot = employeeNameElement.GetString();
         }
 
+        var cancellationEvent = await dbContext.SaleEvents.AsNoTracking()
+            .Where(saleEvent => saleEvent.CompanyId == companyId &&
+                                saleEvent.SaleId == sale.Id &&
+                                saleEvent.EventType == "SALE_CANCELLED")
+            .Select(saleEvent => new { saleEvent.OccurredAt, saleEvent.PayloadJson })
+            .SingleOrDefaultAsync(cancellationToken);
+        string? cancellationReason = null;
+        string? cancelledByEmployeeNameSnapshot = null;
+        int? releasedReservationQuantity = null;
+        if (cancellationEvent is not null)
+        {
+            using var cancellationPayload = JsonDocument.Parse(cancellationEvent.PayloadJson);
+            var payload = cancellationPayload.RootElement;
+            if (payload.TryGetProperty("reason", out var reasonElement) &&
+                reasonElement.ValueKind == JsonValueKind.String)
+                cancellationReason = reasonElement.GetString();
+            if (payload.TryGetProperty("employeeNameSnapshot", out var employeeNameElement) &&
+                employeeNameElement.ValueKind == JsonValueKind.String)
+                cancelledByEmployeeNameSnapshot = employeeNameElement.GetString();
+            if (payload.TryGetProperty("releasedReservationQuantity", out var releasedElement) &&
+                releasedElement.TryGetInt32(out var releasedQuantity))
+                releasedReservationQuantity = releasedQuantity;
+        }
+
         var saleItems = await dbContext.SaleItems.AsNoTracking()
             .Where(item => item.SaleId == sale.Id && item.CompanyId == companyId)
             .OrderBy(item => item.Id)
@@ -226,6 +250,10 @@ public sealed class SaleListRepository(
             balanceDue,
             deliveryEvent?.OccurredAt,
             deliveredByEmployeeNameSnapshot,
+            cancellationEvent?.OccurredAt,
+            cancelledByEmployeeNameSnapshot,
+            cancellationReason,
+            releasedReservationQuantity,
             lines);
     }
 
