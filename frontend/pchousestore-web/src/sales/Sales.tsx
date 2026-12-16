@@ -99,11 +99,16 @@ export default function Sales() {
     null,
   );
   const [settlementConfirmed, setSettlementConfirmed] = useState(false);
-  const [settlementProviderReference, setSettlementProviderReference] = useState("");
+  const [settlementProviderReference, setSettlementProviderReference] =
+    useState("");
   const [settlementEmployeeCode, setSettlementEmployeeCode] = useState("");
-  const [settlementEmployeePassword, setSettlementEmployeePassword] = useState("");
+  const [settlementEmployeePassword, setSettlementEmployeePassword] =
+    useState("");
   const [settlementBusy, setSettlementBusy] = useState(false);
-  const settlementIdempotencyKey = useRef<{ identity: string; key: string } | null>(null);
+  const settlementIdempotencyKey = useRef<{
+    identity: string;
+    key: string;
+  } | null>(null);
   const paymentIdempotencyKey = useRef<{
     identity: string;
     key: string;
@@ -506,16 +511,20 @@ export default function Sales() {
     }
   }
 
-
   async function submitSaleRefundSettlement(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (settlementBusy || !createdRefund || createdRefund.status !== "PENDING") return;
+    if (settlementBusy || !createdRefund || createdRefund.status !== "PENDING")
+      return;
     if (!createdRefund.allocations.length) {
-      setError("Refund settlement allocations are unavailable. Refresh the Sale details before retrying.");
+      setError(
+        "Refund settlement allocations are unavailable. Refresh the Sale details before retrying.",
+      );
       return;
     }
     if (!settlementConfirmed) {
-      setError("Confirm that the external cash payout or card-terminal refund has been completed.");
+      setError(
+        "Confirm that the external cash payout or card-terminal refund has been completed.",
+      );
       return;
     }
     const hasCardAllocation = createdRefund.allocations.some(
@@ -527,14 +536,23 @@ export default function Sales() {
       return;
     }
     if (!settlementEmployeeCode.trim() || !settlementEmployeePassword) {
-      setError("Enter fresh manager or administrator credentials to settle this refund.");
+      setError(
+        "Enter fresh manager or administrator credentials to settle this refund.",
+      );
       return;
     }
     const allocations = createdRefund.allocations.map((allocation) => ({
       refundAllocationId: allocation.id,
-      cashPaidOut: allocation.paymentMethodCode === "CASH" ? allocation.amountApplied : null,
-      cardRefundedAmount: allocation.paymentMethodCode === "CARD" ? allocation.amountApplied : null,
-      providerReference: allocation.paymentMethodCode === "CARD" ? providerReference : null,
+      cashPaidOut:
+        allocation.paymentMethodCode === "CASH"
+          ? allocation.amountApplied
+          : null,
+      cardRefundedAmount:
+        allocation.paymentMethodCode === "CARD"
+          ? allocation.amountApplied
+          : null,
+      providerReference:
+        allocation.paymentMethodCode === "CARD" ? providerReference : null,
     }));
     const identity = JSON.stringify([createdRefund.transactionId, allocations]);
     if (settlementIdempotencyKey.current?.identity !== identity) {
@@ -547,7 +565,10 @@ export default function Sales() {
       const settled = await settlePaymentRefund(
         createdRefund.transactionId,
         allocations,
-        { employeeCode: settlementEmployeeCode.trim(), password: settlementEmployeePassword },
+        {
+          employeeCode: settlementEmployeeCode.trim(),
+          password: settlementEmployeePassword,
+        },
         settlementIdempotencyKey.current.key,
       );
       setCreatedRefund(settled);
@@ -558,10 +579,16 @@ export default function Sales() {
       try {
         setSaleDetails(await getSaleDetails(createdRefund.targetId));
       } catch {
-        setError("The refund was settled, but Sale details could not be refreshed.");
+        setError(
+          "The refund was settled, but Sale details could not be refreshed.",
+        );
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The refund could not be settled.");
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The refund could not be settled.",
+      );
     } finally {
       setSettlementEmployeePassword("");
       setSettlementBusy(false);
@@ -1060,21 +1087,29 @@ export default function Sales() {
                 )}
 
                 {createdRefund?.status === "PENDING" && (
-                  <section className="sales-payment-history" aria-label="Settle pending refund">
+                  <section
+                    className="sales-payment-history"
+                    aria-label="Settle pending refund"
+                  >
                     <h4>Settle refund #{createdRefund.transactionId}</h4>
                     <p className="form-help">
                       Complete the cash payout or card-terminal refund first.
-                      Settlement records the completed external refund; it does not initiate a payment.
+                      Settlement records the completed external refund; it does
+                      not initiate a payment.
                     </p>
                     <form onSubmit={submitSaleRefundSettlement}>
-                      {createdRefund.allocations.some((allocation) => allocation.paymentMethodCode === "CARD") && (
+                      {createdRefund.allocations.some(
+                        (allocation) => allocation.paymentMethodCode === "CARD",
+                      ) && (
                         <label className="auth-field">
                           Card terminal refund approval reference
                           <input
                             value={settlementProviderReference}
                             onChange={(event) => {
                               settlementIdempotencyKey.current = null;
-                              setSettlementProviderReference(event.target.value);
+                              setSettlementProviderReference(
+                                event.target.value,
+                              );
                             }}
                             required
                           />
@@ -1083,21 +1118,51 @@ export default function Sales() {
                       <div className="sales-employee-challenge">
                         <label className="auth-field">
                           Manager or administrator code for settlement
-                          <input autoComplete="username" value={settlementEmployeeCode} onChange={(event) => setSettlementEmployeeCode(event.target.value)} required />
+                          <input
+                            autoComplete="username"
+                            value={settlementEmployeeCode}
+                            onChange={(event) =>
+                              setSettlementEmployeeCode(event.target.value)
+                            }
+                            required
+                          />
                         </label>
                         <label className="auth-field">
                           Manager or administrator password for settlement
-                          <input type="password" autoComplete="current-password" value={settlementEmployeePassword} onChange={(event) => setSettlementEmployeePassword(event.target.value)} required />
+                          <input
+                            type="password"
+                            autoComplete="current-password"
+                            value={settlementEmployeePassword}
+                            onChange={(event) =>
+                              setSettlementEmployeePassword(event.target.value)
+                            }
+                            required
+                          />
                         </label>
                       </div>
                       <label className="auth-field">
-                        <input type="checkbox" checked={settlementConfirmed} onChange={(event) => setSettlementConfirmed(event.target.checked)} required />
-                        {createdRefund.allocations.some((allocation) => allocation.paymentMethodCode === "CARD")
+                        <input
+                          type="checkbox"
+                          checked={settlementConfirmed}
+                          onChange={(event) =>
+                            setSettlementConfirmed(event.target.checked)
+                          }
+                          required
+                        />
+                        {createdRefund.allocations.some(
+                          (allocation) =>
+                            allocation.paymentMethodCode === "CARD",
+                        )
                           ? "I confirm the card terminal refund has been approved and completed."
                           : "I confirm the cash refund has been paid out to the customer."}
                       </label>
-                      <button type="submit" disabled={settlementBusy || !settlementConfirmed}>
-                        {settlementBusy ? "Settling refund…" : "Confirm refund settlement"}
+                      <button
+                        type="submit"
+                        disabled={settlementBusy || !settlementConfirmed}
+                      >
+                        {settlementBusy
+                          ? "Settling refund…"
+                          : "Confirm refund settlement"}
                       </button>
                     </form>
                   </section>
