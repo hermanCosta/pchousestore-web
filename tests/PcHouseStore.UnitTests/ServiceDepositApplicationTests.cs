@@ -272,7 +272,7 @@ public sealed class ServiceDepositApplicationTests
             ForfeitureActor = actor;
             return Task.FromResult(new DepositForfeitureDto(
                 "901", "350", command.Amount, 10m, "PARTIALLY_DISPOSED",
-                command.Reason, command.TermsSnapshot, command.EvidenceReference,
+                command.Reason, "Stored immutable terms", command.EvidenceReference,
                 DateTime.UtcNow, actor.EmployeeId, actor.EmployeeNameSnapshot));
         }
 
