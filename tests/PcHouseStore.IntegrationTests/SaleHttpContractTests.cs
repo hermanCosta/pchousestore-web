@@ -194,7 +194,7 @@ public sealed class SaleHttpContractTests
         await (await pending).ExecuteAsync(context);
 
         Assert.Equal(200, context.Response.StatusCode);
-        Assert.Equal(1001, handler.Command!.SaleId);
+        Assert.Equal(1001L, handler.Command!.SaleId);
         Assert.Equal(key, handler.Command.IdempotencyKey);
         Assert.Equal("CASH", handler.Command.Allocations![0].PaymentMethodCode);
         Assert.Equal(20m, handler.Command.Allocations[0].AmountApplied);
