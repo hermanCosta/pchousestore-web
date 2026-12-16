@@ -72,11 +72,11 @@ public sealed class PaymentReceiptRepository(
                 .SingleOrDefaultAsync(cancellationToken);
             if (order is null)
                 throw new PaymentReceiptException("service_order_not_found", "The ServiceOrder was not found in the active Shop.", 404);
-            if (order.Status is "CANCELLED" or "PICKED" || order.BalanceDue <= 0m)
-                throw new PaymentReceiptException("service_order_not_payable", "The ServiceOrder has no outstanding payable balance.", 409);
             if (order.CurrencyCode != "EUR")
                 throw new PaymentReceiptException("unsupported_currency", "Payment receipts are currently restricted to EUR.", 422);
 
+            // Claim/replay before mutable payable-state checks: a retry after full settlement
+            // must return the canonical response instead of failing because the balance is zero.
             // The ServiceOrder row is always the first lock for financial mutations.
             var claim = await ClaimIdempotencyAsync(shopId, command.ServiceOrderId, command.IdempotencyKey, requestHash, cancellationToken);
             if (claim is IdempotencyReplay replay)
@@ -85,6 +85,9 @@ public sealed class PaymentReceiptRepository(
                 return JsonSerializer.Deserialize<PaymentReceiptDto>(replay.ResponseBody, JsonOptions)
                     ?? throw new InvalidOperationException("The stored payment receipt response is invalid.");
             }
+
+            if (order.Status is "CANCELLED" or "PICKED" || order.BalanceDue <= 0m)
+                throw new PaymentReceiptException("service_order_not_payable", "The ServiceOrder has no outstanding payable balance.", 409);
 
             var settledTotal = await db.PaymentTransactions.AsNoTracking()
                 .Where(x => x.CompanyId == companyId && x.ServiceOrderId == order.Id &&
