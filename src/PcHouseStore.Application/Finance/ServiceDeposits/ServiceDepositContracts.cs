@@ -42,7 +42,6 @@ public sealed record ForfeitServiceDepositCommand(
     long ServiceDepositId,
     decimal Amount,
     string Reason,
-    string TermsSnapshot,
     string EvidenceReference,
     EmployeeCredentialChallenge? EmployeeCredentials,
     Guid IdempotencyKey);
