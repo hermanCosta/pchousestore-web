@@ -6,6 +6,21 @@ namespace PcHouseStore.UnitTests;
 
 public sealed class SaleCancellationApplicationTests
 {
+    [Theory]
+    [InlineData("EMPLOYEE")]
+    [InlineData("MANAGER")]
+    [InlineData("ADMIN")]
+    public void Permission_AllowsEveryApprovedEmployeeProfile(string profile)
+    {
+        Assert.True(SaleCancellationPermission.IsAllowedProfile(profile));
+    }
+
+    [Fact]
+    public void Permission_RejectsUnsupportedProfile()
+    {
+        Assert.False(SaleCancellationPermission.IsAllowedProfile("TECHNICIAN"));
+    }
+
     [Fact]
     public void Validator_RequiresPositiveSaleIdReasonEmployeeCredentialsAndIdempotencyKey()
     {
