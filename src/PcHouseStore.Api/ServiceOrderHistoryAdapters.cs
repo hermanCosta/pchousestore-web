@@ -50,7 +50,8 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.ServiceOrderPickup or EmployeeProtectedOperation.ServiceOrderPartStock or
             EmployeeProtectedOperation.PartsToBuyManualEntry or EmployeeProtectedOperation.SaleCreate or
             EmployeeProtectedOperation.SaleStock or EmployeeProtectedOperation.SalePayment or
-            EmployeeProtectedOperation.SaleDelivery or EmployeeProtectedOperation.SaleCancellation))
+            EmployeeProtectedOperation.SaleDelivery or EmployeeProtectedOperation.SaleCancellation or
+            EmployeeProtectedOperation.ServiceDepositCreate))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -101,6 +102,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.SalePayment => SalePaymentPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.SaleDelivery => SaleDeliveryPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.SaleCancellation => SaleCancellationPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceDepositCreate => ServiceDepositCreatePermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)
