@@ -424,6 +424,93 @@ public sealed class PaymentRefundRepository(
         }
     }
 
+    public async Task<PaymentRefundDto> VoidPendingAsync(
+        VoidPaymentRefundCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            await SetTransactionTimeoutsAsync(cancellationToken);
+            await EnsureActiveShopAsync(cancellationToken);
+
+            var preliminary = await db.PaymentTransactions.AsNoTracking()
+                .SingleOrDefaultAsync(item =>
+                    item.Id == command.RefundTransactionId &&
+                    item.CompanyId == shopSession.CompanyId &&
+                    item.ShopId == shopSession.ShopId,
+                    cancellationToken);
+            if (preliminary is null || preliminary.Kind is not ("REFUND" or "DEPOSIT_REFUND"))
+                throw new PaymentRefundException("refund_not_found", "The pending refund was not found in the active Shop.", 404);
+
+            var targetKind = preliminary.Kind == "DEPOSIT_REFUND"
+                ? "SERVICE_DEPOSIT"
+                : preliminary.SaleId.HasValue ? "SALE" : "SERVICE_ORDER";
+            var targetId = preliminary.SaleId ?? preliminary.ServiceOrderId ?? preliminary.ServiceDepositId
+                ?? throw new PaymentRefundException("refund_target_invalid", "The refund target is invalid.", 409);
+            var target = await LockTargetAsync(targetKind, targetId, cancellationToken);
+            var payment = await LockRefundTransactionAsync(command.RefundTransactionId, cancellationToken);
+            var reason = command.Reason.Trim();
+            var hash = CalculateRequestHash(new { payment.Id, reason });
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var claim = await ClaimIdempotencyAsync(
+                "PAYMENT_REFUND_VOID",
+                payment.Id,
+                command.IdempotencyKey,
+                hash,
+                now,
+                cancellationToken);
+            if (claim is IdempotencyReplay replay)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return JsonSerializer.Deserialize<PaymentRefundDto>(replay.ResponseBody, JsonOptions)
+                    ?? throw new InvalidOperationException("The stored refund void response is invalid.");
+            }
+
+            if (payment.Status != "PENDING")
+                throw new PaymentRefundException("refund_not_pending", "Only a PENDING refund can be voided.", 409);
+
+            payment.Status = "VOIDED";
+            payment.SettledAt = null;
+            await AppendRefundAuditAsync(
+                target,
+                payment,
+                actor,
+                targetKind == "SERVICE_DEPOSIT" ? "DEPOSIT_REFUND_VOIDED" : "PAYMENT_REFUND_VOIDED",
+                $"Pending refund voided. Reason: {reason}",
+                now,
+                cancellationToken);
+
+            await db.SaveChangesAsync(cancellationToken);
+            var response = await ToDtoAsync(payment, cancellationToken);
+            await CompleteIdempotencyAsync(
+                "PAYMENT_REFUND_VOID", payment.Id, command.IdempotencyKey,
+                JsonSerializer.Serialize(response, JsonOptions), now, 200, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return response;
+        }
+        catch (PaymentRefundException)
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+        catch (PostgresException exception) when (exception.SqlState is "55P03" or "57014" or "23505" or "23514")
+        {
+            db.ChangeTracker.Clear();
+            throw new PaymentRefundException(
+                "refund_conflict",
+                "The refund conflicts with another financial operation or a database integrity rule. Refresh and retry with the same Idempotency-Key.",
+                409,
+                innerException: exception);
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
     private async Task<RefundTargetContext> LockTargetAsync(
         string targetKind,
         long targetId,
@@ -659,7 +746,8 @@ public sealed class PaymentRefundRepository(
             originalTransactionId = payment.OriginalTransactionId,
             amount = payment.AmountApplied,
             currency = payment.CurrencyCode,
-            reason = payment.Reason
+            reason = payment.Reason,
+            description
         }, JsonOptions);
         db.SaleEvents.Add(new SaleEventRecord
         {
