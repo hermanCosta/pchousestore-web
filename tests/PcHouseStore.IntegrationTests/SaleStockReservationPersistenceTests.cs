@@ -175,7 +175,13 @@ public sealed class SaleStockReservationPersistenceTests
                 .SumAsync(movement => movement.QuantityDelta));
 
             var replay = await repository.RecordSalePaymentAsync(finalCommand, actor);
-            Assert.Equal(settled, replay);
+            Assert.Equal(settled.Id, replay.Id);
+            Assert.Equal(settled.TargetType, replay.TargetType);
+            Assert.Equal(settled.TargetId, replay.TargetId);
+            Assert.Equal(settled.AmountApplied, replay.AmountApplied);
+            Assert.Equal(settled.BalanceDue, replay.BalanceDue);
+            Assert.Equal(settled.Allocations.Count, replay.Allocations.Count);
+            Assert.Equal(settled.Allocations[0], replay.Allocations[0]);
             Assert.Equal(2, await context.PaymentTransactions.CountAsync());
             Assert.Equal(1, await context.InventoryMovements
                 .CountAsync(movement => movement.MovementKind == "SALE_CONSUMPTION"));
