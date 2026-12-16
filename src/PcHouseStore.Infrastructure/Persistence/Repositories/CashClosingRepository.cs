@@ -33,6 +33,13 @@ public sealed class CashClosingRepository(
                 item.ShopId == shopSession.ShopId &&
                 item.BusinessDate == businessDate,
                 cancellationToken);
+        closing ??= await db.DailyClosings.AsNoTracking()
+            .Where(item => item.CompanyId == shopSession.CompanyId &&
+                           item.ShopId == shopSession.ShopId &&
+                           item.Status == "OPEN" &&
+                           item.BusinessDate < businessDate)
+            .OrderByDescending(item => item.BusinessDate)
+            .FirstOrDefaultAsync(cancellationToken);
         return closing is null ? null : await ToDtoAsync(closing, cancellationToken);
     }
 
@@ -155,6 +162,11 @@ public sealed class CashClosingRepository(
                 return JsonSerializer.Deserialize<CashMovementDto>(replay.ResponseBody, JsonOptions)
                     ?? throw new InvalidOperationException("The stored cash movement response is invalid.");
             }
+            if (closing.BusinessDate != businessDate)
+                throw new CashClosingException(
+                    "previous_business_day_still_open",
+                    "Close the previous business date before recording cash movements for today.",
+                    409);
             if (closing.Status != "OPEN")
                 throw new CashClosingException(
                     "daily_closing_already_closed",
@@ -230,7 +242,7 @@ public sealed class CashClosingRepository(
             var now = timeProvider.GetUtcNow().UtcDateTime;
             var shop = await GetActiveShopAsync(cancellationToken);
             var businessDate = GetBusinessDate(now, shop.TimeZone);
-            var closing = await LockCurrentClosingAsync(businessDate, cancellationToken);
+            var closing = await LockCurrentClosingAsync(businessDate, cancellationToken, allowPreviousOpen: true);
             var counts = command.Denominations!.OrderByDescending(item => item.Denomination).ToArray();
             var varianceReason = string.IsNullOrWhiteSpace(command.VarianceReason) ? null : command.VarianceReason.Trim();
             var hash = CalculateRequestHash(new
@@ -328,22 +340,44 @@ public sealed class CashClosingRepository(
 
     private async Task<DailyClosingRecord> LockCurrentClosingAsync(
         DateOnly businessDate,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowPreviousOpen = false)
     {
-        var closing = await db.DailyClosings
-            .FromSqlInterpolated($"""
+        IQueryable<DailyClosingRecord> query = allowPreviousOpen
+            ? db.DailyClosings.FromSqlInterpolated($"""
+                SELECT * FROM daily_closing
+                WHERE shop_id = {shopSession.ShopId}
+                  AND company_id = {shopSession.CompanyId}
+                  AND business_date <= {businessDate}
+                  AND (business_date = {businessDate} OR status = 'OPEN')
+                ORDER BY business_date DESC
+                LIMIT 1
+                FOR UPDATE
+                """)
+            : db.DailyClosings.FromSqlInterpolated($"""
                 SELECT * FROM daily_closing
                 WHERE shop_id = {shopSession.ShopId}
                   AND company_id = {shopSession.CompanyId}
                   AND business_date = {businessDate}
                 FOR UPDATE
-                """)
-            .SingleOrDefaultAsync(cancellationToken);
+                """);
+
+        var closing = await query.SingleOrDefaultAsync(cancellationToken);
         if (closing is null)
+        {
+            var previousOpen = await db.DailyClosings.AsNoTracking().AnyAsync(item =>
+                item.CompanyId == shopSession.CompanyId &&
+                item.ShopId == shopSession.ShopId &&
+                item.Status == "OPEN" &&
+                item.BusinessDate < businessDate,
+                cancellationToken);
             throw new CashClosingException(
-                "daily_closing_not_open",
-                "Open the Shop cash drawer before recording movements or closing it.",
+                previousOpen ? "previous_business_day_still_open" : "daily_closing_not_open",
+                previousOpen
+                    ? "The previous business date must be closed before recording today's cash movements."
+                    : "Open the Shop cash drawer before recording movements or closing it.",
                 409);
+        }
         return closing;
     }
 
