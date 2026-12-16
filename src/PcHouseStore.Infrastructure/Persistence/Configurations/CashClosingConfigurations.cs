@@ -17,6 +17,7 @@ public sealed class DailyClosingRecordConfiguration : IEntityTypeConfiguration<D
             table.HasCheckConstraint("ck_daily_closing_opening_float", "opening_float >= 0");
             table.HasCheckConstraint("ck_daily_closing_cash_values", "(expected_cash IS NULL OR expected_cash >= 0) AND (counted_cash IS NULL OR counted_cash >= 0)");
             table.HasCheckConstraint("ck_daily_closing_currency", "currency_code = 'EUR'");
+            table.HasCheckConstraint("ck_daily_closing_status", "status IN ('OPEN', 'CLOSED')");
         });
 
         builder.HasKey(x => x.Id);
@@ -26,7 +27,7 @@ public sealed class DailyClosingRecordConfiguration : IEntityTypeConfiguration<D
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
         builder.Property(x => x.ShopId).HasColumnName("shop_id").IsRequired();
         builder.Property(x => x.BusinessDate).HasColumnName("business_date").HasColumnType("date").IsRequired();
-        builder.Property(x => x.CurrencyCode).HasColumnName("currency_code").HasColumnType("character(3)").HasDefaultValue("EUR").IsRequired();
+        builder.Property(x => x.CurrencyCode).HasColumnName("currency_code").HasColumnType("character(3)").HasMaxLength(3).HasDefaultValue("EUR").IsRequired();
         builder.Property(x => x.Status).HasColumnName("status").HasMaxLength(16).IsRequired();
         builder.Property(x => x.OpeningFloat).HasColumnName("opening_float").HasColumnType("numeric(19,2)").IsRequired();
         builder.Property(x => x.ExpectedCash).HasColumnName("expected_cash").HasColumnType("numeric(19,2)");
@@ -47,14 +48,17 @@ public sealed class DailyClosingRecordConfiguration : IEntityTypeConfiguration<D
         builder.HasOne<ShopRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_daily_closing_shop_company")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.OpenedByEmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_daily_closing_opened_by_employee")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.ClosedByEmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_daily_closing_closed_by_employee")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -65,7 +69,9 @@ public sealed class DailyClosingCashCountRecordConfiguration : IEntityTypeConfig
     {
         builder.ToTable("daily_closing_cash_count", table =>
         {
-            table.HasCheckConstraint("ck_daily_closing_cash_count_denomination", "denomination > 0");
+            table.HasCheckConstraint(
+                "ck_daily_closing_cash_count_denomination",
+                "denomination IN (500, 200, 100, 50, 20, 10, 5, 2, 1, 0.50, 0.20, 0.10, 0.05, 0.02, 0.01)");
             table.HasCheckConstraint("ck_daily_closing_cash_count_quantity", "quantity > 0");
             table.HasCheckConstraint("ck_daily_closing_cash_count_subtotal", "subtotal = denomination * quantity");
         });
@@ -85,6 +91,7 @@ public sealed class DailyClosingCashCountRecordConfiguration : IEntityTypeConfig
         builder.HasOne<DailyClosingRecord>().WithMany()
             .HasForeignKey(x => new { x.DailyClosingId, x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
+            .HasConstraintName("fk_daily_closing_cash_count_closing_scope")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -118,10 +125,12 @@ public sealed class CashMovementRecordConfiguration : IEntityTypeConfiguration<C
         builder.HasOne<DailyClosingRecord>().WithMany()
             .HasForeignKey(x => new { x.DailyClosingId, x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
+            .HasConstraintName("fk_cash_movement_closing_scope")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.EmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_cash_movement_employee_company")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -151,10 +160,12 @@ public sealed class DailyClosingCorrectionRecordConfiguration : IEntityTypeConfi
         builder.HasOne<DailyClosingRecord>().WithMany()
             .HasForeignKey(x => new { x.DailyClosingId, x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
+            .HasConstraintName("fk_daily_closing_correction_closing_scope")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.EmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_daily_closing_correction_employee_company")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
