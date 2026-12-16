@@ -926,7 +926,7 @@ export default function Sales() {
                       <p className="form-help">
                         This releases active stock reservations without changing
                         on-hand stock. Sales with settled payments cannot be
-                        cancelled; refunds must be handled separately.
+                        cancelled; this flow does not create refunds.
                       </p>
                       <label className="auth-field">
                         Cancellation reason
