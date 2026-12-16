@@ -319,6 +319,9 @@ describe("Sales workspace", () => {
     expect(
       screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
     ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByText("CANCELLED")).toHaveLength(2),
+    );
   });
 
   it("records a card payment only with an external terminal approval reference", async () => {
@@ -371,6 +374,13 @@ describe("Sales workspace", () => {
 
   it("requires a reason, final confirmation and employee credentials to cancel an unpaid Sale", async () => {
     const user = userEvent.setup();
+    vi.mocked(listSales)
+      .mockReset()
+      .mockResolvedValueOnce(salePage)
+      .mockResolvedValueOnce({
+        ...salePage,
+        items: [{ ...salePage.items[0]!, status: "CANCELLED" }],
+      });
     vi.mocked(getSaleDetails)
       .mockReset()
       .mockResolvedValueOnce(saleDetails)
@@ -452,6 +462,13 @@ describe("Sales workspace", () => {
         },
       ],
     };
+    vi.mocked(listSales)
+      .mockReset()
+      .mockResolvedValueOnce(salePage)
+      .mockResolvedValueOnce({
+        ...salePage,
+        items: [{ ...salePage.items[0]!, status: "DELIVERED" }],
+      });
     vi.mocked(getSaleDetails)
       .mockReset()
       .mockResolvedValueOnce(settledSale)
@@ -490,6 +507,9 @@ describe("Sales workspace", () => {
       await screen.findByText(/Sale #1001 delivered by Delivery Employee at/),
     ).toBeInTheDocument();
     expect(screen.getByText(/DELIVERED/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByText("DELIVERED")).toHaveLength(2),
+    );
   });
 
   it("hides payment and stock reservation actions after full settlement", async () => {
