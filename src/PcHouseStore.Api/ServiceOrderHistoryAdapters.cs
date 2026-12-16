@@ -113,8 +113,8 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.ServiceDepositApply => ServiceDepositApplyPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceDepositForfeit => ServiceDepositForfeitPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.DailyCashOpen or
-            EmployeeProtectedOperation.DailyCashMovement or
             EmployeeProtectedOperation.DailyCashClose => DailyCashPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.DailyCashMovement => CashMovementPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)
