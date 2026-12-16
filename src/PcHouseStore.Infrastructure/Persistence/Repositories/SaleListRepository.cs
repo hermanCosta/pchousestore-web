@@ -156,7 +156,8 @@ public sealed class SaleListRepository(
             .Select(group => new
             {
                 SaleItemId = group.Key,
-                ActiveReservedQuantity = group.Sum(line => line.QuantityReserved - line.QuantityReleased)
+                ActiveReservedQuantity = group.Sum(line => line.QuantityReserved - line.QuantityConsumed +
+                    line.QuantityReversed - line.QuantityReleased)
             })
             .ToDictionaryAsync(row => row.SaleItemId, row => row.ActiveReservedQuantity, cancellationToken);
 
