@@ -39,6 +39,10 @@ const saleDetails = {
   balanceDue: 100,
   deliveredAtUtc: null,
   deliveredByEmployeeNameSnapshot: null,
+  cancelledAtUtc: null,
+  cancelledByEmployeeNameSnapshot: null,
+  cancellationReason: null,
+  releasedReservationQuantity: null,
   lines: [
     {
       id: "3001",
