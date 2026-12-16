@@ -183,6 +183,7 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.NotNull(saleDetails);
             Assert.Equal(50m, saleDetails.AmountPaid);
             Assert.Equal(0m, saleDetails.BalanceDue);
+            Assert.Equal(0, saleDetails.Lines.Single().ActiveReservedQuantity);
             Assert.False(saleDetails.Lines.Single().CanReserveStock);
 
             var stockRepository = new SaleStockReservationRepository(
