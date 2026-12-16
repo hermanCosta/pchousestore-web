@@ -46,7 +46,6 @@ public sealed class ServiceDepositApplicationTests
         {
             Amount = 0m,
             Reason = " ",
-            TermsSnapshot = "",
             EvidenceReference = "",
             IdempotencyKey = Guid.Empty
         };
@@ -55,7 +54,6 @@ public sealed class ServiceDepositApplicationTests
 
         Assert.Contains(errors, error => error.Field == "Amount");
         Assert.Contains(errors, error => error.Field == "Reason");
-        Assert.Contains(errors, error => error.Field == "TermsSnapshot");
         Assert.Contains(errors, error => error.Field == "EvidenceReference");
         Assert.Contains(errors, error => error.Field == "Idempotency-Key");
     }
@@ -206,7 +204,6 @@ public sealed class ServiceDepositApplicationTests
         350,
         15m,
         "Customer accepted disclosed supplier cost.",
-        "Accepted terms snapshot",
         "supplier-invoice:INV-100",
         new EmployeeCredentialChallenge("manager", "secret"),
         Guid.NewGuid());
