@@ -450,6 +450,15 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal(2,
                 payload.RootElement.GetProperty("releasedReservationQuantity").GetInt32());
 
+            var cancelledDetails = await new SaleListRepository(context, session)
+                .GetDetailsAsync(seed.SaleId);
+            Assert.NotNull(cancelledDetails);
+            Assert.Equal("CANCELLED", cancelledDetails.Status);
+            Assert.Equal("Customer changed mind", cancelledDetails.CancellationReason);
+            Assert.Equal("Cancellation Employee", cancelledDetails.CancelledByEmployeeNameSnapshot);
+            Assert.Equal(2, cancelledDetails.ReleasedReservationQuantity);
+            Assert.NotNull(cancelledDetails.CancelledAtUtc);
+
             var replay = await cancellationRepository.CancelAsync(command, actor);
             Assert.Equal(cancelled, replay);
             Assert.Equal(2, await context.SaleEvents.CountAsync());
