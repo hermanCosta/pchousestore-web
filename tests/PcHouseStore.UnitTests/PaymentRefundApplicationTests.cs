@@ -97,6 +97,25 @@ public sealed class PaymentRefundApplicationTests
         Assert.Equal(91, repository.SettleActor!.EmployeeId);
     }
 
+    [Fact]
+    public async Task Handler_UsesFreshManagerChallengeToVoidPendingRefund()
+    {
+        var validator = new CapturingEmployeeValidator();
+        var repository = new CapturingRepository();
+        var handler = new PaymentRefundCommandHandler(
+            new PaymentRefundValidator(),
+            validator,
+            repository,
+            new TestShopSession(7, 8));
+
+        var result = await handler.VoidPendingAsync(new VoidPaymentRefundCommand(
+            99, "Terminal declined the refund.", Credentials(), Guid.NewGuid()));
+
+        Assert.Equal("VOIDED", result.Status);
+        Assert.Equal(EmployeeProtectedOperation.PaymentRefundVoid, validator.Operation);
+        Assert.Equal(91, repository.VoidActor!.EmployeeId);
+    }
+
     private static EmployeeCredentialChallenge Credentials() => new("manager", "password123");
 
     private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
@@ -124,6 +143,7 @@ public sealed class PaymentRefundApplicationTests
     {
         public ValidatedEmployee? CreateActor { get; private set; }
         public ValidatedEmployee? SettleActor { get; private set; }
+        public ValidatedEmployee? VoidActor { get; private set; }
 
         public Task<PaymentRefundDto> CreatePendingAsync(
             CreatePaymentRefundCommand command,
@@ -141,6 +161,15 @@ public sealed class PaymentRefundApplicationTests
         {
             SettleActor = actor;
             return Task.FromResult(Summary("101", "SETTLED"));
+        }
+
+        public Task<PaymentRefundDto> VoidPendingAsync(
+            VoidPaymentRefundCommand command,
+            ValidatedEmployee actor,
+            CancellationToken cancellationToken = default)
+        {
+            VoidActor = actor;
+            return Task.FromResult(Summary("101", "VOIDED"));
         }
 
         private static PaymentRefundDto Summary(string id, string status) => new(
