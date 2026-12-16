@@ -245,7 +245,9 @@ export default function Sales() {
       Number(amountApplied.toFixed(2)) !== amountApplied ||
       amountApplied > saleDetails.balanceDue
     ) {
-      setError("Enter a positive payment amount with at most two decimals, not exceeding the balance due.");
+      setError(
+        "Enter a positive payment amount with at most two decimals, not exceeding the balance due.",
+      );
       return;
     }
 
@@ -273,7 +275,9 @@ export default function Sales() {
       };
     } else {
       if (!cardProviderReference.trim()) {
-        setError("Enter the terminal approval reference after the card terminal approves the payment.");
+        setError(
+          "Enter the terminal approval reference after the card terminal approves the payment.",
+        );
         return;
       }
       allocation = {
@@ -284,7 +288,9 @@ export default function Sales() {
     }
 
     if (!paymentEmployeeCode.trim() || !paymentEmployeePassword) {
-      setError("Enter your employee code and password to authorize this payment.");
+      setError(
+        "Enter your employee code and password to authorize this payment.",
+      );
       return;
     }
 
@@ -625,10 +631,22 @@ export default function Sales() {
               </p>
             ) : saleDetails ? (
               <>
-                <div className="sales-financial-summary" aria-label="Sale balance">
-                  <div><span>Total</span><strong>{currency.format(saleDetails.total)}</strong></div>
-                  <div><span>Paid</span><strong>{currency.format(saleDetails.amountPaid)}</strong></div>
-                  <div><span>Balance due</span><strong>{currency.format(saleDetails.balanceDue)}</strong></div>
+                <div
+                  className="sales-financial-summary"
+                  aria-label="Sale balance"
+                >
+                  <div>
+                    <span>Total</span>
+                    <strong>{currency.format(saleDetails.total)}</strong>
+                  </div>
+                  <div>
+                    <span>Paid</span>
+                    <strong>{currency.format(saleDetails.amountPaid)}</strong>
+                  </div>
+                  <div>
+                    <span>Balance due</span>
+                    <strong>{currency.format(saleDetails.balanceDue)}</strong>
+                  </div>
                 </div>
 
                 <div className="sales-lines">
@@ -729,10 +747,14 @@ export default function Sales() {
                 </div>
 
                 {saleDetails.status === "OPEN" && saleDetails.balanceDue > 0 ? (
-                  <form className="sales-payment-panel" onSubmit={submitSalePayment}>
+                  <form
+                    className="sales-payment-panel"
+                    onSubmit={submitSalePayment}
+                  >
                     <h4>Receive payment</h4>
                     <p className="form-help">
-                      Partial payments do not consume stock. Stock is consumed when the Sale is fully settled.
+                      Partial payments do not consume stock. Stock is consumed
+                      when the Sale is fully settled.
                     </p>
                     <div className="sales-payment-fields">
                       <label className="auth-field">
@@ -741,7 +763,9 @@ export default function Sales() {
                           value={paymentMethod}
                           onChange={(event) => {
                             invalidatePaymentIdempotency();
-                            setPaymentMethod(event.target.value as "CASH" | "CARD");
+                            setPaymentMethod(
+                              event.target.value as "CASH" | "CARD",
+                            );
                           }}
                         >
                           <option value="CASH">Cash</option>
@@ -811,7 +835,8 @@ export default function Sales() {
                     </div>
                     {paymentMethod === "CARD" && (
                       <p className="form-help">
-                        Take payment on the external card terminal first. Record it here only after approval.
+                        Take payment on the external card terminal first.
+                        Record it here only after approval.
                       </p>
                     )}
                     <div className="sales-employee-challenge">
