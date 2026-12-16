@@ -85,6 +85,76 @@ public sealed class CashClosingRepositoryTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task CashClosing_CanClosePreviousBusinessDateAfterMidnightBeforeOpeningNextDay()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_cash_closing_rollover_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var clock = new FixedTimeProvider(new DateTimeOffset(2026, 12, 16, 23, 55, 0, TimeSpan.Zero));
+            var repository = new CashClosingRepository(
+                context,
+                new TestShopSession(seed.CompanyId, seed.ShopId),
+                clock);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Cash Manager", "MANAGER");
+
+            var opened = await repository.OpenAsync(
+                new OpenDailyClosingCommand(100m, null, Guid.NewGuid()),
+                actor);
+            Assert.Equal("2026-12-16", opened.BusinessDate);
+
+            await repository.RecordMovementAsync(
+                new RecordCashMovementCommand("CASH_IN", 20m, "Late float top-up", null, Guid.NewGuid()),
+                actor);
+
+            clock.Advance(TimeSpan.FromMinutes(10));
+            var current = await repository.GetCurrentAsync();
+            Assert.NotNull(current);
+            Assert.Equal("2026-12-16", current.BusinessDate);
+            Assert.Equal("OPEN", current.Status);
+
+            var movementError = await Assert.ThrowsAsync<CashClosingException>(() =>
+                repository.RecordMovementAsync(
+                    new RecordCashMovementCommand("CASH_IN", 5m, "Next day movement", null, Guid.NewGuid()),
+                    actor));
+            Assert.Equal("previous_business_day_still_open", movementError.Code);
+
+            var closed = await repository.CloseAsync(
+                new CloseDailyClosingCommand(
+                    [new CashCountDenomination(10m, 12)],
+                    null,
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            Assert.Equal("CLOSED", closed.Status);
+            Assert.Equal(120m, closed.ExpectedCash);
+            Assert.Equal(120m, closed.CountedCash);
+
+            var nextDay = await repository.OpenAsync(
+                new OpenDailyClosingCommand(50m, null, Guid.NewGuid()),
+                actor);
+            Assert.Equal("2026-12-17", nextDay.BusinessDate);
+            Assert.Equal("OPEN", nextDay.Status);
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
     {
         var now = DateTime.UtcNow;
@@ -139,6 +209,15 @@ public sealed class CashClosingRepositoryTests
     }
 
     private sealed record Seed(long CompanyId, long ShopId, long EmployeeId);
+
+    private sealed class FixedTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    {
+        private DateTimeOffset currentUtc = initialUtc;
+
+        public override DateTimeOffset GetUtcNow() => currentUtc;
+
+        public void Advance(TimeSpan duration) => currentUtc = currentUtc.Add(duration);
+    }
 
     private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
     {
