@@ -139,7 +139,6 @@ public sealed class ServiceDepositReceiptHttpContractTests
         var request = new ForfeitServiceDepositHttpRequest(
             15m,
             "Customer accepted the disclosed non-recoverable supplier cost.",
-            "Accepted terms snapshot",
             "supplier-invoice:INV-100",
             "MANAGER001",
             "manager-secret");
@@ -245,7 +244,7 @@ public sealed class ServiceDepositReceiptHttpContractTests
                 return Task.FromException<DepositForfeitureDto>(exception);
             return Task.FromResult(new DepositForfeitureDto(
                 "803", "350", command.Amount, 10m, "PARTIALLY_DISPOSED",
-                command.Reason, command.TermsSnapshot, command.EvidenceReference,
+                command.Reason, "Stored immutable deposit terms", command.EvidenceReference,
                 DateTime.UtcNow, 91, "Manager Snapshot"));
         }
 
