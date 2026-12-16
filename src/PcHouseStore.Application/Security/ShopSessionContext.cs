@@ -26,7 +26,8 @@ public enum EmployeeProtectedOperation
     SaleCreate,
     SaleStock,
     ServiceOrderPayment,
-    SalePayment
+    SalePayment,
+    SaleDelivery
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -94,6 +95,12 @@ public static class ServiceOrderPaymentPermission
 }
 
 public static class SalePaymentPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class SaleDeliveryPermission
 {
     public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
         "EMPLOYEE" or "MANAGER" or "ADMIN";
