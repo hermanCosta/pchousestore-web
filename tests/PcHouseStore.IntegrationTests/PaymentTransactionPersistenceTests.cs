@@ -178,6 +178,131 @@ public sealed class PaymentTransactionPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task Migration_EnforcesPhysicalCashRefundCapAndVoidReleasesPendingReservation()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_refund_capacity_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var original = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                SaleId = seed.SaleId,
+                Kind = "PAYMENT",
+                AmountApplied = 100m,
+                CurrencyCode = "EUR",
+                CashRoundingAdjustment = -0.02m,
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
+            };
+            await using (var originalTransaction = await context.Database.BeginTransactionAsync())
+            {
+                context.PaymentTransactions.Add(original);
+                await context.SaveChangesAsync();
+                var originalAllocation = new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = original.Id,
+                    PaymentMethodId = seed.CashMethodId,
+                    AmountApplied = 100m,
+                    AmountTendered = 99.98m,
+                    ChangeAmount = 0m
+                };
+                context.PaymentAllocations.Add(originalAllocation);
+                await context.SaveChangesAsync();
+                original.Status = "SETTLED";
+                await context.SaveChangesAsync();
+                await originalTransaction.CommitAsync();
+            }
+            context.ChangeTracker.Clear();
+
+            var settledOriginal = await context.PaymentTransactions.SingleAsync();
+            var originalTender = await context.PaymentAllocations.SingleAsync();
+            Assert.Equal(99.98m, originalTender.AmountTendered - originalTender.ChangeAmount);
+
+            var firstRefund = await CreatePendingRefundAsync(context, seed, settledOriginal, originalTender, 70m);
+            await Assert.ThrowsAsync<PostgresException>(async () =>
+                await CreatePendingRefundAsync(context, seed, settledOriginal, originalTender, 30m));
+            context.ChangeTracker.Clear();
+
+            var pending = await context.PaymentTransactions.SingleAsync(item => item.Id == firstRefund.Id);
+            var payout = await context.PaymentAllocations.SingleAsync(item => item.PaymentTransactionId == pending.Id);
+            payout.CashPaidOut = 70m;
+            pending.Status = "SETTLED";
+            pending.SettledAt = DateTime.UtcNow;
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var secondRefund = await CreatePendingRefundAsync(context, seed, settledOriginal, originalTender, 29.98m);
+            var voided = await context.PaymentTransactions.SingleAsync(item => item.Id == secondRefund.Id);
+            voided.Status = "VOIDED";
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+
+            var replacementRefund = await CreatePendingRefundAsync(context, seed, settledOriginal, originalTender, 29.98m);
+            Assert.Equal("PENDING", replacementRefund.Status);
+            Assert.Equal(70m, await context.PaymentTransactions
+                .Where(item => item.Kind == "REFUND" && item.Status == "SETTLED")
+                .SumAsync(item => item.AmountApplied));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    private static async Task<PaymentTransactionRecord> CreatePendingRefundAsync(
+        PcHouseStoreDbContext context,
+        Seed seed,
+        PaymentTransactionRecord original,
+        PaymentAllocationRecord originalAllocation,
+        decimal amount)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        var refund = new PaymentTransactionRecord
+        {
+            CompanyId = seed.CompanyId,
+            ShopId = seed.ShopId,
+            EmployeeId = seed.EmployeeId,
+            SaleId = seed.SaleId,
+            Kind = "REFUND",
+            AmountApplied = amount,
+            CurrencyCode = "EUR",
+            OriginalTransactionId = original.Id,
+            Status = "PENDING",
+            Reason = "Documented customer refund.",
+            CreatedAt = DateTime.UtcNow
+        };
+        context.PaymentTransactions.Add(refund);
+        await context.SaveChangesAsync();
+        context.PaymentAllocations.Add(new PaymentAllocationRecord
+        {
+            PaymentTransactionId = refund.Id,
+            PaymentMethodId = originalAllocation.PaymentMethodId,
+            AmountApplied = amount,
+            OriginalPaymentAllocationId = originalAllocation.Id
+        });
+        await context.SaveChangesAsync();
+        await transaction.CommitAsync();
+        context.ChangeTracker.Clear();
+        return await context.PaymentTransactions.SingleAsync(item => item.Id == refund.Id);
+    }
+
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
     {
         var now = DateTime.UtcNow;
