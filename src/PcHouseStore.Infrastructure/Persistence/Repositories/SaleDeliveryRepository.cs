@@ -93,6 +93,8 @@ public sealed class SaleDeliveryRepository(
             await EnsureSaleStockWasConsumedAsync(sale.Id, companyId, shopId, cancellationToken);
 
             sale.Status = "DELIVERED";
+            sale.DeliveredAt = now;
+            sale.DeliveredByEmployeeId = actor.EmployeeId;
             sale.UpdatedAt = now;
             db.SaleEvents.Add(new SaleEventRecord
             {
