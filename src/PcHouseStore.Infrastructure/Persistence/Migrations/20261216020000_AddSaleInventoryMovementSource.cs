@@ -20,13 +20,11 @@ public sealed class AddSaleInventoryMovementSource : Migration
         migrationBuilder.CreateIndex(
             name: "ix_inventory_movement_sale_scope",
             table: "inventory_movement",
-            columns: new[] { "sale_id", "shop_id", "company_id" },
-            filter: "sale_id IS NOT NULL");
+            columns: new[] { "sale_id", "shop_id", "company_id" });
         migrationBuilder.CreateIndex(
             name: "ix_inventory_movement_sale_item_scope",
             table: "inventory_movement",
-            columns: new[] { "sale_item_id", "sale_id", "company_id" },
-            filter: "sale_item_id IS NOT NULL");
+            columns: new[] { "sale_item_id", "sale_id", "company_id" });
 
         migrationBuilder.AddForeignKey(
             name: "FK_inventory_movement_sale_scope",
