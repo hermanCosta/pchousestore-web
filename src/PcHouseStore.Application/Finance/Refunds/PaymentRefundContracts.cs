@@ -27,6 +27,12 @@ public sealed record SettlePaymentRefundCommand(
     EmployeeCredentialChallenge? EmployeeCredentials,
     Guid IdempotencyKey);
 
+public sealed record VoidPaymentRefundCommand(
+    long RefundTransactionId,
+    string Reason,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
 public sealed record PaymentRefundAllocationDto(
     string Id,
     string OriginalPaymentAllocationId,
@@ -76,6 +82,11 @@ public interface IPaymentRefundRepository
         SettlePaymentRefundCommand command,
         ValidatedEmployee actor,
         CancellationToken cancellationToken = default);
+
+    Task<PaymentRefundDto> VoidPendingAsync(
+        VoidPaymentRefundCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IPaymentRefundCommandHandler
@@ -86,5 +97,9 @@ public interface IPaymentRefundCommandHandler
 
     Task<PaymentRefundDto> SettleAsync(
         SettlePaymentRefundCommand command,
+        CancellationToken cancellationToken = default);
+
+    Task<PaymentRefundDto> VoidPendingAsync(
+        VoidPaymentRefundCommand command,
         CancellationToken cancellationToken = default);
 }
