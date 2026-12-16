@@ -18,10 +18,15 @@ public sealed class AddSaleInventoryMovementSource : Migration
             name: "sale_item_id", table: "inventory_movement", type: "bigint", nullable: true);
 
         migrationBuilder.CreateIndex(
-            name: "ix_inventory_movement_sale_source",
+            name: "ix_inventory_movement_sale_scope",
             table: "inventory_movement",
-            columns: new[] { "sale_id", "sale_item_id", "shop_id", "company_id" },
+            columns: new[] { "sale_id", "shop_id", "company_id" },
             filter: "sale_id IS NOT NULL");
+        migrationBuilder.CreateIndex(
+            name: "ix_inventory_movement_sale_item_scope",
+            table: "inventory_movement",
+            columns: new[] { "sale_item_id", "sale_id", "company_id" },
+            filter: "sale_item_id IS NOT NULL");
 
         migrationBuilder.AddForeignKey(
             name: "FK_inventory_movement_sale_scope",
@@ -64,7 +69,9 @@ public sealed class AddSaleInventoryMovementSource : Migration
         migrationBuilder.DropForeignKey(
             name: "FK_inventory_movement_sale_scope", table: "inventory_movement");
         migrationBuilder.DropIndex(
-            name: "ix_inventory_movement_sale_source", table: "inventory_movement");
+            name: "ix_inventory_movement_sale_item_scope", table: "inventory_movement");
+        migrationBuilder.DropIndex(
+            name: "ix_inventory_movement_sale_scope", table: "inventory_movement");
         migrationBuilder.DropColumn(name: "sale_item_id", table: "inventory_movement");
         migrationBuilder.DropColumn(name: "sale_id", table: "inventory_movement");
     }
