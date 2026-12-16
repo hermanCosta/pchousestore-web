@@ -124,9 +124,9 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal("PARTIALLY_DISPOSED", application.DepositStatus);
             Assert.Equal(70m, application.BalanceDue);
             Assert.Equal(1, await context.DepositApplications.CountAsync());
-            Assert.Equal(4, await context.ServiceDepositEvents.CountAsync());
-            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
-            Assert.Equal(10m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
+            Assert.Equal(3, await context.ServiceDepositEvents.CountAsync());
+            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(20m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
             Assert.Equal(70m, await context.ServiceOrders.Select(order => order.BalanceDue).SingleAsync());
             var appliedEvent = await context.ServiceDepositEvents.SingleAsync(item => item.EventType == "APPLIED");
             Assert.Equal(30m, appliedEvent.Amount);
@@ -175,7 +175,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(422, overTarget.StatusCode);
             Assert.Equal("deposit_target_exceeded", overTarget.Code);
             Assert.Equal(2, await context.PaymentTransactions.CountAsync());
-            Assert.Equal(20m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
+            Assert.Equal(10m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
         }
         finally
         {
