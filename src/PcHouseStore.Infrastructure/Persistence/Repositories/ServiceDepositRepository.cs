@@ -297,10 +297,6 @@ public sealed class ServiceDepositRepository(
             if (serviceOrder.Status is "CANCELLED" or "PICKED")
                 throw new ServiceDepositException(
                     "service_order_not_payable", "A cancelled or picked-up ServiceOrder cannot receive a deposit receipt.", 409);
-            if (deposit.Status == "CLOSED")
-                throw new ServiceDepositException(
-                    "service_deposit_closed", "A closed ServiceDeposit cannot receive another receipt.", 409);
-
             var receivedTotal = await db.PaymentTransactions.AsNoTracking()
                 .Where(payment => payment.CompanyId == companyId &&
                                   payment.ServiceDepositId == deposit.Id &&
@@ -324,11 +320,16 @@ public sealed class ServiceDepositRepository(
                 .SumAsync(item => (decimal?)item.Amount, cancellationToken) ?? 0m;
 
             var computedHeld = receivedTotal - refundedTotal - appliedTotal - forfeitedTotal;
-            if (computedHeld < 0m || computedHeld != deposit.AvailableHeld)
+            var totalDisposed = refundedTotal + appliedTotal + forfeitedTotal;
+            if (computedHeld < 0m || computedHeld != deposit.AvailableHeld ||
+                deposit.Status != DeriveDepositStatus(receivedTotal, deposit.TargetAmount, computedHeld, totalDisposed))
                 throw new ServiceDepositException(
                     "deposit_projection_mismatch",
-                    "The stored held balance does not match settled receipts, applications, refunds and forfeitures. Reconciliation is required before receiving another receipt.",
+                    "The stored deposit status or held balance does not match settled receipts, applications, refunds and forfeitures. Reconciliation is required before receiving another receipt.",
                     409);
+            if (deposit.Status == "CLOSED")
+                throw new ServiceDepositException(
+                    "service_deposit_closed", "A closed ServiceDeposit cannot receive another receipt.", 409);
 
             if (receivedTotal + amount > deposit.TargetAmount)
                 throw new ServiceDepositException(
@@ -384,14 +385,11 @@ public sealed class ServiceDepositRepository(
             payment.SettledAt = now;
             deposit.AvailableHeld = computedHeld + amount;
 
-            var totalDisposed = refundedTotal + appliedTotal + forfeitedTotal;
-            deposit.Status = deposit.AvailableHeld == 0m && totalDisposed > 0m
-                ? "CLOSED"
-                : totalDisposed > 0m
-                    ? "PARTIALLY_DISPOSED"
-                    : receivedTotal + amount >= deposit.TargetAmount
-                        ? "HELD"
-                        : "PARTIALLY_FUNDED";
+            deposit.Status = DeriveDepositStatus(
+                receivedTotal + amount,
+                deposit.TargetAmount,
+                deposit.AvailableHeld,
+                totalDisposed);
 
             db.ServiceDepositEvents.Add(new ServiceDepositEventRecord
             {
@@ -694,6 +692,21 @@ public sealed class ServiceDepositRepository(
         AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
         if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
             throw new InvalidOperationException("The ServiceDeposit idempotency claim could not be completed.");
+    }
+
+    private static string DeriveDepositStatus(
+        decimal settledReceipts,
+        decimal targetAmount,
+        decimal availableHeld,
+        decimal disposedTotal)
+    {
+        if (settledReceipts == 0m)
+            return "OPEN";
+        if (availableHeld == 0m)
+            return "CLOSED";
+        if (disposedTotal > 0m)
+            return "PARTIALLY_DISPOSED";
+        return settledReceipts < targetAmount ? "PARTIALLY_FUNDED" : "HELD";
     }
 
     private static string CalculateRequestHash(object request) =>
