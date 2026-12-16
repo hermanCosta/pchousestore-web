@@ -24,6 +24,92 @@ public partial class EnableOriginalTenderRefunds : Migration
             sql: "kind NOT IN ('REFUND', 'DEPOSIT_REFUND') OR COALESCE(length(btrim(reason)), 0) > 0");
 
         migrationBuilder.Sql("""
+            CREATE OR REPLACE FUNCTION guard_payment_transaction_mutation()
+            RETURNS trigger LANGUAGE plpgsql AS $payment$
+            BEGIN
+                IF TG_OP = 'DELETE' THEN
+                    RAISE EXCEPTION 'payment_transaction_is_immutable'
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END IF;
+
+                IF ROW(NEW.company_id, NEW.shop_id, NEW.employee_id, NEW.sale_id,
+                       NEW.service_order_id, NEW.service_deposit_id, NEW.kind,
+                       NEW.amount_applied, NEW.currency_code, NEW.cash_rounding_adjustment,
+                       NEW.original_transaction_id, NEW.reason, NEW.created_at)
+                   IS DISTINCT FROM
+                   ROW(OLD.company_id, OLD.shop_id, OLD.employee_id, OLD.sale_id,
+                       OLD.service_order_id, OLD.service_deposit_id, OLD.kind,
+                       OLD.amount_applied, OLD.currency_code, OLD.cash_rounding_adjustment,
+                       OLD.original_transaction_id, OLD.reason, OLD.created_at) THEN
+                    RAISE EXCEPTION 'payment_transaction_identity_is_immutable'
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END IF;
+
+                IF NEW.status IS DISTINCT FROM OLD.status THEN
+                    IF OLD.status = 'PENDING' AND NEW.status IN ('SETTLED', 'FAILED', 'VOIDED') THEN
+                        IF NEW.status = 'SETTLED' THEN
+                            NEW.settled_at := COALESCE(NEW.settled_at, now());
+                        ELSE
+                            NEW.settled_at := NULL;
+                        END IF;
+                    ELSIF OLD.status = 'SETTLED' AND NEW.status = 'REVERSED' THEN
+                        NEW.settled_at := OLD.settled_at;
+                    ELSE
+                        RAISE EXCEPTION 'invalid_payment_transaction_status_transition'
+                            USING ERRCODE = 'check_violation';
+                    END IF;
+                ELSIF NEW.settled_at IS DISTINCT FROM OLD.settled_at THEN
+                    RAISE EXCEPTION 'payment_transaction_settled_at_is_immutable'
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END IF;
+
+                RETURN NEW;
+            END;
+            $payment$;
+
+            CREATE OR REPLACE FUNCTION guard_payment_transaction_mutation()
+            RETURNS trigger LANGUAGE plpgsql AS $payment$
+            BEGIN
+                IF TG_OP = 'DELETE' THEN
+                    RAISE EXCEPTION 'payment_transaction_is_immutable'
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END IF;
+
+                IF ROW(NEW.company_id, NEW.shop_id, NEW.employee_id, NEW.sale_id,
+                       NEW.service_order_id, NEW.service_deposit_id, NEW.kind,
+                       NEW.amount_applied, NEW.currency_code, NEW.cash_rounding_adjustment,
+                       NEW.original_transaction_id, NEW.created_at)
+                   IS DISTINCT FROM
+                   ROW(OLD.company_id, OLD.shop_id, OLD.employee_id, OLD.sale_id,
+                       OLD.service_order_id, OLD.service_deposit_id, OLD.kind,
+                       OLD.amount_applied, OLD.currency_code, OLD.cash_rounding_adjustment,
+                       OLD.original_transaction_id, OLD.created_at) THEN
+                    RAISE EXCEPTION 'payment_transaction_identity_is_immutable'
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END IF;
+
+                IF NEW.status IS DISTINCT FROM OLD.status THEN
+                    IF OLD.status = 'PENDING' AND NEW.status IN ('SETTLED', 'FAILED', 'VOIDED') THEN
+                        IF NEW.status = 'SETTLED' THEN
+                            NEW.settled_at := COALESCE(NEW.settled_at, now());
+                        ELSE
+                            NEW.settled_at := NULL;
+                        END IF;
+                    ELSIF OLD.status = 'SETTLED' AND NEW.status = 'REVERSED' THEN
+                        NEW.settled_at := OLD.settled_at;
+                    ELSE
+                        RAISE EXCEPTION 'invalid_payment_transaction_status_transition'
+                            USING ERRCODE = 'check_violation';
+                    END IF;
+                ELSIF NEW.settled_at IS DISTINCT FROM OLD.settled_at THEN
+                    RAISE EXCEPTION 'payment_transaction_settled_at_is_immutable'
+                        USING ERRCODE = 'integrity_constraint_violation';
+                END IF;
+
+                RETURN NEW;
+            END;
+            $payment$;
+
             CREATE OR REPLACE FUNCTION guard_payment_allocation_mutation()
             RETURNS trigger LANGUAGE plpgsql AS $payment$
             DECLARE
@@ -270,8 +356,11 @@ public partial class EnableOriginalTenderRefunds : Migration
                         WHERE original_pa.id = allocation_row.original_payment_allocation_id
                         FOR UPDATE OF original_pa;
 
-                        IF NOT FOUND
-                           OR original_allocation.payment_transaction_id <> original_payment_row.id
+                        IF NOT FOUND THEN
+                            RAISE EXCEPTION 'refund_allocation_must_reference_original_tender'
+                                USING ERRCODE = 'check_violation';
+                        END IF;
+                        IF original_allocation.payment_transaction_id <> original_payment_row.id
                            OR original_allocation.payment_method_id <> allocation_row.payment_method_id
                            OR original_allocation.method_code <> allocation_row.method_code THEN
                             RAISE EXCEPTION 'refund_allocation_must_reference_original_tender'
@@ -284,13 +373,11 @@ public partial class EnableOriginalTenderRefunds : Migration
                                 RAISE EXCEPTION 'original_cash_allocation_is_invalid'
                                     USING ERRCODE = 'check_violation';
                             END IF;
-                            refundable_amount := original_allocation.amount_tendered - original_allocation.change_amount;
-                        ELSIF allocation_row.method_code = 'CARD' THEN
-                            refundable_amount := original_allocation.amount_applied;
-                        ELSE
+                        ELSIF allocation_row.method_code <> 'CARD' THEN
                             RAISE EXCEPTION 'unsupported_refund_payment_method'
                                 USING ERRCODE = 'check_violation';
                         END IF;
+                        refundable_amount := original_allocation.amount_applied;
 
                         IF payment_row.status IN ('PENDING', 'FAILED', 'VOIDED') THEN
                             IF allocation_row.cash_paid_out IS NOT NULL
