@@ -178,6 +178,14 @@ public sealed class SaleStockReservationPersistenceTests
                 .Where(movement => movement.MovementKind == "SALE_CONSUMPTION")
                 .SumAsync(movement => movement.QuantityDelta));
 
+            var stockRepository = new SaleStockReservationRepository(
+                context, session, TimeProvider.System);
+            var reserveAfterSettlement = await Assert.ThrowsAsync<SaleStockReservationException>(() =>
+                stockRepository.ReserveAsync(
+                    new ReserveSaleStockCommand(seed.SaleId, seed.SaleItemId, 1, null, Guid.NewGuid()), actor));
+            Assert.Equal("sale_already_settled", reserveAfterSettlement.Code);
+            Assert.Equal(409, reserveAfterSettlement.StatusCode);
+
             var replay = await repository.RecordSalePaymentAsync(finalCommand, actor);
             Assert.Equal(settled.Id, replay.Id);
             Assert.Equal(settled.TargetType, replay.TargetType);
