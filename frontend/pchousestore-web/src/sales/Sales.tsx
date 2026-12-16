@@ -413,9 +413,9 @@ export default function Sales() {
         },
         cancellationIdempotencyKey.current.key,
       );
+      setRefreshVersion((current) => current + 1);
       const refreshed = await getSaleDetails(saleDetails.id);
       setSaleDetails(refreshed);
-      setRefreshVersion((current) => current + 1);
       cancellationIdempotencyKey.current = null;
       setCancellationConfirmationOpen(false);
       setNotice(
@@ -477,9 +477,9 @@ export default function Sales() {
         },
         deliveryIdempotencyKey.current.key,
       );
+      setRefreshVersion((current) => current + 1);
       const refreshed = await getSaleDetails(saleDetails.id);
       setSaleDetails(refreshed);
-      setRefreshVersion((current) => current + 1);
       deliveryIdempotencyKey.current = null;
       setDeliveryConfirmationOpen(false);
       setNotice(
