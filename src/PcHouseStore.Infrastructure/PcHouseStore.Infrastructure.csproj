@@ -22,6 +22,7 @@
     <Compile Include="Persistence/Configurations/ServiceOrderEventRecordConfiguration.cs" />
     <Compile Include="Persistence/Configurations/ServiceDepositConfigurations.cs" />
     <Compile Include="Persistence/Configurations/PaymentMethodConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/CashClosingConfigurations.cs" />
     <Compile Include="Persistence/Configurations/PaymentTransactionConfigurations.cs" />
     <Compile Include="Persistence/Configurations/SalesConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderTransferRecordConfiguration.cs" />
@@ -60,6 +61,7 @@
     <Compile Include="Persistence/Entities/ServiceOrderEventEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceDepositEntities.cs" />
     <Compile Include="Persistence/Entities/PaymentMethodEntities.cs" />
+    <Compile Include="Persistence/Entities/CashClosingEntities.cs" />
     <Compile Include="Persistence/Entities/PaymentTransactionEntities.cs" />
     <Compile Include="Persistence/Entities/SalesEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderTransferEntities.cs" />
