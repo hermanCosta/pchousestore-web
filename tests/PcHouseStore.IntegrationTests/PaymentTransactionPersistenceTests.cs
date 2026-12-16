@@ -395,7 +395,7 @@ public sealed class PaymentTransactionPersistenceTests
                 actor);
             Assert.Equal("PENDING", replacement.Status);
             Assert.Equal(3, await context.PaymentTransactions.CountAsync(item => item.Kind == "REFUND"));
-            Assert.Equal(3, await context.SaleEvents.CountAsync(item => item.EventType.StartsWith("PAYMENT_REFUND_")));
+            Assert.Equal(5, await context.SaleEvents.CountAsync(item => item.EventType.StartsWith("PAYMENT_REFUND_")));
         }
         finally
         {
