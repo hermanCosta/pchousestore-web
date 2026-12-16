@@ -84,6 +84,19 @@ public sealed class PaymentRefundValidator
         return errors;
     }
 
+    public IReadOnlyList<PaymentRefundValidationError> Validate(VoidPaymentRefundCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var errors = new List<PaymentRefundValidationError>();
+        if (command.RefundTransactionId <= 0)
+            errors.Add(new("RefundTransactionId", "must_be_positive", "RefundTransactionId must be positive."));
+        if (string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Trim().Length > 2000)
+            errors.Add(new("Reason", "invalid_reason", "A void reason of at most 2,000 characters is required."));
+        ValidateCredentials(command.EmployeeCredentials, errors);
+        ValidateIdempotency(command.IdempotencyKey, errors);
+        return errors;
+    }
+
     private static bool IsMoney(decimal amount) =>
         amount >= 0m && amount < 100000000000000000m && decimal.Round(amount, 2) == amount;
 
@@ -130,6 +143,17 @@ public sealed class PaymentRefundCommandHandler(
             throw new PaymentRefundException("invalid_request", "The refund settlement request is invalid.", 400, errors);
         var actor = await ValidateManagerAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.PaymentRefundSettle, cancellationToken);
         return await repository.SettleAsync(command, actor, cancellationToken);
+    }
+
+    public async Task<PaymentRefundDto> VoidPendingAsync(
+        VoidPaymentRefundCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var errors = validator.Validate(command);
+        if (errors.Count > 0)
+            throw new PaymentRefundException("invalid_request", "The pending refund void request is invalid.", 400, errors);
+        var actor = await ValidateManagerAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.PaymentRefundVoid, cancellationToken);
+        return await repository.VoidPendingAsync(command, actor, cancellationToken);
     }
 
     private async Task<ValidatedEmployee> ValidateManagerAsync(
