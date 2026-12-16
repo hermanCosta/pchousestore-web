@@ -48,7 +48,9 @@ export default function CashClosing() {
     () =>
       denominations.reduce(
         (total, denomination) =>
-          total + denomination * Number(quantities[String(denomination)] || 0),
+          total +
+          Math.round(denomination * 100) *
+            Number(quantities[String(denomination)] || 0),
         0,
       ),
     [quantities],
@@ -167,6 +169,8 @@ export default function CashClosing() {
     event.preventDefault();
     beginAction(action, role);
   }
+
+  const countedCashAmount = countedCash / 100;
 
   if (loading) {
     return <p className="auth-status">Loading daily cash closing…</p>;
@@ -424,7 +428,7 @@ export default function CashClosing() {
                 </div>
                 <div className="sales-total">
                   <span>Counted total</span>
-                  <strong>{euro.format(countedCash)}</strong>
+                  <strong>{euro.format(countedCashAmount)}</strong>
                 </div>
                 <form
                   className="sales-payment-fields"
