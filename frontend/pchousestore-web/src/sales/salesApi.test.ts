@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getShopAccessToken } from "../auth/oidc";
 import {
   createSale,
+  deliverSale,
   getSaleDetails,
   listSales,
   recordSalePayment,
@@ -203,6 +204,37 @@ describe("Sales API", () => {
     });
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+  });
+
+  it("delivers a fully settled Sale with a fresh employee challenge", async () => {
+    const delivery = {
+      saleId: "1001",
+      status: "DELIVERED",
+      deliveredAtUtc: "2026-12-16T11:00:00Z",
+      deliveredByEmployeeId: 91,
+      employeeNameSnapshot: "Delivery Employee",
+    };
+    fetchMock.mockResolvedValue(jsonResponse(delivery));
+
+    await expect(
+      deliverSale("1001", credentials, idempotencyKey),
+    ).resolves.toEqual(delivery);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.test/api/v1/sales/1001/deliveries");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      employeeCode: "EMP001",
+      employeePassword: "secret",
+    });
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
   });
 
   it("records a Sale payment through the shared FIN-01 ledger contract", async () => {
