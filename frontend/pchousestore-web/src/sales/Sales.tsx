@@ -814,6 +814,21 @@ export default function Sales() {
                   })}
                 </div>
 
+                {saleDetails.status === "DELIVERED" &&
+                  saleDetails.deliveredAtUtc && (
+                    <p className="sales-delivery-receipt" role="status">
+                      Delivered by{" "}
+                      {saleDetails.deliveredByEmployeeNameSnapshot ??
+                        "an employee"}{" "}
+                      at{" "}
+                      {new Intl.DateTimeFormat("en-IE", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      }).format(new Date(saleDetails.deliveredAtUtc))}
+                      .
+                    </p>
+                  )}
+
                 {saleDetails.status === "OPEN" && saleDetails.balanceDue === 0 ? (
                   deliveryConfirmationOpen ? (
                     <form
