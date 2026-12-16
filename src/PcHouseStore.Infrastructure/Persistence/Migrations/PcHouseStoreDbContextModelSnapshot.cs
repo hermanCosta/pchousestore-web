@@ -3792,6 +3792,125 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_sale_event_employee_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.DailyClosingRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<DateOnly>("BusinessDate").HasColumnType("date").HasColumnName("business_date");
+                    b.Property<string>("CurrencyCode").IsRequired().ValueGeneratedOnAdd().HasMaxLength(3).HasColumnType("character(3)").HasDefaultValue("EUR").HasColumnName("currency_code");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("status");
+                    b.Property<decimal>("OpeningFloat").HasColumnType("numeric(19,2)").HasColumnName("opening_float");
+                    b.Property<decimal?>("ExpectedCash").HasColumnType("numeric(19,2)").HasColumnName("expected_cash");
+                    b.Property<decimal?>("CountedCash").HasColumnType("numeric(19,2)").HasColumnName("counted_cash");
+                    b.Property<decimal?>("CashVariance").HasColumnType("numeric(19,2)").HasColumnName("cash_variance");
+                    b.Property<string>("VarianceReason").HasColumnType("text").HasColumnName("variance_reason");
+                    b.Property<long>("OpenedByEmployeeId").HasColumnType("bigint").HasColumnName("opened_by_employee_id");
+                    b.Property<DateTime>("OpenedAt").HasColumnType("timestamp with time zone").HasColumnName("opened_at");
+                    b.Property<long?>("ClosedByEmployeeId").HasColumnType("bigint").HasColumnName("closed_by_employee_id");
+                    b.Property<DateTime?>("ClosedAt").HasColumnType("timestamp with time zone").HasColumnName("closed_at");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_daily_closing_id_shop_company");
+                    b.HasIndex("ShopId", "BusinessDate").IsUnique().HasDatabaseName("uq_daily_closing_shop_business_date");
+                    b.HasIndex("CompanyId", "BusinessDate", "Status").HasDatabaseName("ix_daily_closing_company_business_date_status");
+                    b.ToTable("daily_closing", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_daily_closing_status_snapshot", "(status = 'OPEN' AND expected_cash IS NULL AND counted_cash IS NULL AND cash_variance IS NULL AND variance_reason IS NULL AND closed_by_employee_id IS NULL AND closed_at IS NULL) OR (status = 'CLOSED' AND expected_cash IS NOT NULL AND counted_cash IS NOT NULL AND cash_variance IS NOT NULL AND closed_by_employee_id IS NOT NULL AND closed_at IS NOT NULL AND cash_variance = counted_cash - expected_cash AND (cash_variance = 0 OR COALESCE(length(btrim(variance_reason)), 0) > 0))");
+                            t.HasCheckConstraint("ck_daily_closing_opening_float", "opening_float >= 0");
+                            t.HasCheckConstraint("ck_daily_closing_cash_values", "(expected_cash IS NULL OR expected_cash >= 0) AND (counted_cash IS NULL OR counted_cash >= 0)");
+                            t.HasCheckConstraint("ck_daily_closing_currency", "currency_code = 'EUR'");
+                            t.HasCheckConstraint("ck_daily_closing_status", "status IN ('OPEN', 'CLOSED')");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.DailyClosingCashCountRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<long>("DailyClosingId").HasColumnType("bigint").HasColumnName("daily_closing_id");
+                    b.Property<decimal>("Denomination").HasColumnType("numeric(5,2)").HasColumnName("denomination");
+                    b.Property<int>("Quantity").HasColumnType("integer").HasColumnName("quantity");
+                    b.Property<decimal>("Subtotal").HasColumnType("numeric(19,2)").HasColumnName("subtotal");
+                    b.HasKey("Id");
+                    b.HasIndex("DailyClosingId", "Denomination").IsUnique().HasDatabaseName("uq_daily_closing_cash_count_denomination");
+                    b.ToTable("daily_closing_cash_count", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_daily_closing_cash_count_denomination", "denomination > 0");
+                            t.HasCheckConstraint("ck_daily_closing_cash_count_quantity", "quantity > 0");
+                            t.HasCheckConstraint("ck_daily_closing_cash_count_subtotal", "subtotal = denomination * quantity");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.CashMovementRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<long>("DailyClosingId").HasColumnType("bigint").HasColumnName("daily_closing_id");
+                    b.Property<long>("EmployeeId").HasColumnType("bigint").HasColumnName("employee_id");
+                    b.Property<string>("MovementType").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("movement_type");
+                    b.Property<decimal>("Amount").HasColumnType("numeric(19,2)").HasColumnName("amount");
+                    b.Property<string>("Reason").IsRequired().HasColumnType("text").HasColumnName("reason");
+                    b.Property<DateTime>("OccurredAt").HasColumnType("timestamp with time zone").HasColumnName("occurred_at");
+                    b.HasKey("Id");
+                    b.HasIndex("DailyClosingId", "OccurredAt", "Id").HasDatabaseName("ix_cash_movement_closing_occurred");
+                    b.ToTable("cash_movement", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_cash_movement_type", "movement_type IN ('CASH_IN', 'CASH_OUT', 'SAFE_DROP')");
+                            t.HasCheckConstraint("ck_cash_movement_amount", "amount > 0");
+                            t.HasCheckConstraint("ck_cash_movement_reason", "length(btrim(reason)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.DailyClosingCorrectionRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<long>("DailyClosingId").HasColumnType("bigint").HasColumnName("daily_closing_id");
+                    b.Property<long>("EmployeeId").HasColumnType("bigint").HasColumnName("employee_id");
+                    b.Property<decimal>("SignedAmount").HasColumnType("numeric(19,2)").HasColumnName("signed_amount");
+                    b.Property<string>("Reason").IsRequired().HasColumnType("text").HasColumnName("reason");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.HasKey("Id");
+                    b.HasIndex("DailyClosingId", "CreatedAt", "Id").HasDatabaseName("ix_daily_closing_correction_closing_created");
+                    b.ToTable("daily_closing_correction", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_daily_closing_correction_amount", "signed_amount <> 0");
+                            t.HasCheckConstraint("ck_daily_closing_correction_reason", "length(btrim(reason)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.DailyClosingCashCountRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.DailyClosingRecord", null).WithMany().HasForeignKey("DailyClosingId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId").HasConstraintName("fk_daily_closing_cash_count_closing_scope").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.CashMovementRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.DailyClosingRecord", null).WithMany().HasForeignKey("DailyClosingId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId").HasConstraintName("fk_cash_movement_closing_scope").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_cash_movement_employee_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.DailyClosingCorrectionRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.DailyClosingRecord", null).WithMany().HasForeignKey("DailyClosingId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId").HasConstraintName("fk_daily_closing_correction_closing_scope").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_daily_closing_correction_employee_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.DailyClosingRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany().HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_daily_closing_shop_company").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("OpenedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_daily_closing_opened_by_employee").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("ClosedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_daily_closing_closed_by_employee").OnDelete(DeleteBehavior.Restrict);
+                });
+
 #pragma warning restore 612, 618
         }
     }
