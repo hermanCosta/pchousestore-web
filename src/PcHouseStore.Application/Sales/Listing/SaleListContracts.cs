@@ -51,6 +51,8 @@ public sealed record SaleDetailsDto(
     string CustomerPhone,
     string CurrencyCode,
     decimal Total,
+    decimal AmountPaid,
+    decimal BalanceDue,
     IReadOnlyList<SaleDetailsLineDto> Lines);
 
 public sealed class SaleDetailsNotFoundException()
