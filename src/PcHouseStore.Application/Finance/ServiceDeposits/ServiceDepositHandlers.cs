@@ -9,6 +9,28 @@ public sealed class ServiceDepositValidator(TimeProvider timeProvider)
     private static readonly HashSet<string> Purposes =
         ["PARTS_PREORDER", "BOOKING_ADVANCE", "SECURITY", "OTHER"];
 
+    public IReadOnlyList<ServiceDepositValidationError> Validate(ApplyServiceDepositCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var errors = new List<ServiceDepositValidationError>();
+        if (command.ServiceOrderId <= 0)
+            errors.Add(new("ServiceOrderId", "invalid_service_order_id", "A valid ServiceOrder id is required."));
+        if (command.ServiceDepositId <= 0)
+            errors.Add(new("ServiceDepositId", "invalid_service_deposit_id", "A valid ServiceDeposit id is required."));
+        if (command.ServiceOrderItemId is <= 0)
+            errors.Add(new("ServiceOrderItemId", "invalid_service_order_item_id", "ServiceOrderItem id must be positive when supplied."));
+        if (command.AmountApplied <= 0m || command.AmountApplied >= 100000000000000000m ||
+            decimal.Round(command.AmountApplied, 2) != command.AmountApplied)
+            errors.Add(new("AmountApplied", "invalid_amount", "Applied amount must be positive, within the supported range and have at most two decimal places."));
+        if (command.EmployeeCredentials is null ||
+            string.IsNullOrWhiteSpace(command.EmployeeCredentials.EmployeeCode) ||
+            string.IsNullOrWhiteSpace(command.EmployeeCredentials.Password))
+            errors.Add(new("EmployeeCredentials", "required", "Fresh employee credentials are required."));
+        if (command.IdempotencyKey == Guid.Empty)
+            errors.Add(new("Idempotency-Key", "required", "A valid UUID Idempotency-Key is required."));
+        return errors;
+    }
+
     public IReadOnlyList<ServiceDepositValidationError> Validate(RecordServiceDepositReceiptCommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -100,6 +122,33 @@ public sealed class ServiceDepositCommandHandler(
 
         return await repository.CreateAsync(command, actor, cancellationToken);
     }
+    public async Task<DepositApplicationDto> ApplyAsync(
+        ApplyServiceDepositCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var errors = validator.Validate(command);
+        if (errors.Count > 0)
+            throw new ServiceDepositException(
+                "invalid_request", "The deposit application request is invalid.", 400, errors);
+
+        ValidatedEmployee actor;
+        try
+        {
+            actor = await employeeValidator.ValidateAsync(
+                command.EmployeeCredentials!,
+                shopSession.CompanyId,
+                EmployeeProtectedOperation.ServiceDepositApply,
+                cancellationToken);
+        }
+        catch (EmployeeCredentialChallengeException exception)
+        {
+            throw new ServiceDepositException(
+                exception.Code, exception.Message, exception.StatusCode, innerException: exception);
+        }
+
+        return await repository.ApplyAsync(command, actor, cancellationToken);
+    }
+
     public async Task<ServiceDepositReceiptDto> RecordReceiptAsync(
         RecordServiceDepositReceiptCommand command,
         CancellationToken cancellationToken = default)
