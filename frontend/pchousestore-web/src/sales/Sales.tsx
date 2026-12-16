@@ -829,7 +829,8 @@ export default function Sales() {
                     </p>
                   )}
 
-                {saleDetails.status === "OPEN" && saleDetails.balanceDue === 0 ? (
+                {saleDetails.status === "OPEN" &&
+                saleDetails.balanceDue === 0 ? (
                   deliveryConfirmationOpen ? (
                     <form
                       className="sales-delivery-panel"
@@ -867,7 +868,9 @@ export default function Sales() {
                       </div>
                       <div className="sales-delivery-actions">
                         <button type="submit" disabled={deliveryBusy}>
-                          {deliveryBusy ? "Confirming delivery…" : "Confirm delivery"}
+                          {deliveryBusy
+                            ? "Confirming delivery…"
+                            : "Confirm delivery"}
                         </button>
                         <button
                           type="button"
@@ -886,9 +889,9 @@ export default function Sales() {
                     <section className="sales-delivery-panel">
                       <h4>Ready for delivery</h4>
                       <p className="form-help">
-                        The Sale is fully settled. The system will verify
-                        stock consumption before confirming delivery. Confirm
-                        only after handing over all items to the customer.
+                        The Sale is fully settled. The system will verify stock
+                        consumption before confirming delivery. Confirm only
+                        after handing over all items to the customer.
                       </p>
                       <button
                         type="button"
