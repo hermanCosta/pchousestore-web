@@ -131,6 +131,62 @@ public sealed class ServiceDepositReceiptHttpContractTests
         await (await pending).ExecuteAsync(context);
     }
 
+    [Fact]
+    public async Task ForfeitureEndpoint_MapsReasonTermsEvidenceAndReturnsManagerAction()
+    {
+        var handler = new StubDepositHandler();
+        var context = CreateContext();
+        var request = new ForfeitServiceDepositHttpRequest(
+            15m,
+            "Customer accepted the disclosed non-recoverable supplier cost.",
+            "Accepted terms snapshot",
+            "supplier-invoice:INV-100",
+            "MANAGER001",
+            "manager-secret");
+
+        await ExecuteForfeitureAsync(context, 1201, 350, request, Guid.NewGuid().ToString(), handler);
+
+        Assert.Equal(201, context.Response.StatusCode);
+        Assert.NotNull(handler.ForfeitureCommand);
+        Assert.Equal(1201, handler.ForfeitureCommand.ServiceOrderId);
+        Assert.Equal(350, handler.ForfeitureCommand.ServiceDepositId);
+        Assert.Equal(15m, handler.ForfeitureCommand.Amount);
+        Assert.Equal("supplier-invoice:INV-100", handler.ForfeitureCommand.EvidenceReference);
+        Assert.Equal("MANAGER001", handler.ForfeitureCommand.EmployeeCredentials!.EmployeeCode);
+        context.Response.Body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal("803", json.RootElement.GetProperty("eventId").GetString());
+        Assert.Equal(10m, json.RootElement.GetProperty("availableHeld").GetDecimal());
+        Assert.Equal("PARTIALLY_DISPOSED", json.RootElement.GetProperty("depositStatus").GetString());
+    }
+
+    private static async Task ExecuteForfeitureAsync(
+        DefaultHttpContext context,
+        long serviceOrderId,
+        long serviceDepositId,
+        ForfeitServiceDepositHttpRequest request,
+        string idempotencyKey,
+        IServiceDepositCommandHandler handler)
+    {
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var method = typeof(ServiceOrderEndpoints).GetMethod(
+            "ForfeitDepositAsync",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(method!.Invoke(null,
+        [
+            serviceOrderId,
+            serviceDepositId,
+            request,
+            idempotencyKey,
+            handler,
+            context,
+            loggerFactory,
+            CancellationToken.None
+        ]));
+        await (await pending).ExecuteAsync(context);
+    }
+
     private static DefaultHttpContext CreateContext()
     {
         var context = new DefaultHttpContext();
@@ -173,11 +229,25 @@ public sealed class ServiceDepositReceiptHttpContractTests
     {
         public RecordServiceDepositReceiptCommand? ReceiptCommand { get; private set; }
         public ApplyServiceDepositCommand? ApplicationCommand { get; private set; }
+        public ForfeitServiceDepositCommand? ForfeitureCommand { get; private set; }
 
         public Task<ServiceDepositDto> CreateAsync(
             CreateServiceDepositCommand command,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<DepositForfeitureDto> ForfeitAsync(
+            ForfeitServiceDepositCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            ForfeitureCommand = command;
+            if (exception is not null)
+                return Task.FromException<DepositForfeitureDto>(exception);
+            return Task.FromResult(new DepositForfeitureDto(
+                "803", "350", command.Amount, 10m, "PARTIALLY_DISPOSED",
+                command.Reason, command.TermsSnapshot, command.EvidenceReference,
+                DateTime.UtcNow, 91, "Manager Snapshot"));
+        }
 
         public Task<DepositApplicationDto> ApplyAsync(
             ApplyServiceDepositCommand command,
