@@ -24,6 +24,7 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("/{serviceOrderId:long}/payments", RecordPaymentAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/deposits", CreateDepositAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/receipts", RecordDepositReceiptAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/applications", ApplyDepositAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/pickup", PickUpAsync);
@@ -158,6 +159,71 @@ public static class ServiceOrderEndpoints
             loggerFactory.CreateLogger("ServiceDeposit").LogError(exception,
                 "ServiceDeposit receipt failed. TraceId: {TraceId}", context.TraceIdentifier);
             return Error(context, 500, "internal_error", "The ServiceDeposit receipt could not be recorded.");
+        }
+    }
+
+    private static async Task<IResult> ApplyDepositAsync(
+        long serviceOrderId,
+        long serviceDepositId,
+        ApplyServiceDepositHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceDepositCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        long? serviceOrderItemId = null;
+        if (!string.IsNullOrWhiteSpace(request.ServiceOrderItemId))
+        {
+            if (!TryParseId(request.ServiceOrderItemId, out var parsedItemId))
+                return Error(context, 400, "invalid_request", "ServiceOrderItemId must be a positive integer when supplied.");
+            serviceOrderItemId = parsedItemId;
+        }
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.ApplyAsync(
+                new ApplyServiceDepositCommand(
+                    serviceOrderId,
+                    serviceDepositId,
+                    serviceOrderItemId,
+                    request.AmountApplied,
+                    credentials,
+                    key),
+                cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (ServiceDepositException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceDeposit").LogError(exception,
+                "ServiceDeposit application failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The ServiceDeposit could not be applied.");
         }
     }
 
@@ -943,5 +1009,11 @@ public sealed record CreateServiceDepositHttpRequest(
     string? TermsSnapshot,
     string? Notes,
     DateTime? ValidUntil,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ApplyServiceDepositHttpRequest(
+    string? ServiceOrderItemId,
+    decimal AmountApplied,
     string? EmployeeCode,
     string? EmployeePassword);
