@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using PcHouseStore.Application.Sales.Listing;
 using PcHouseStore.Application.Security;
@@ -128,6 +129,21 @@ public sealed class SaleListRepository(
                               payment.Kind == "PAYMENT" && payment.Status == "SETTLED")
             .SumAsync(payment => (decimal?)payment.AmountApplied, cancellationToken) ?? 0m;
         var balanceDue = sale.Total - amountPaid;
+        var deliveryEvent = await dbContext.SaleEvents.AsNoTracking()
+            .Where(saleEvent => saleEvent.CompanyId == companyId &&
+                                saleEvent.SaleId == sale.Id &&
+                                saleEvent.EventType == "SALE_DELIVERED")
+            .Select(saleEvent => new { saleEvent.OccurredAt, saleEvent.PayloadJson })
+            .SingleOrDefaultAsync(cancellationToken);
+        string? deliveredByEmployeeNameSnapshot = null;
+        if (deliveryEvent is not null)
+        {
+            using var deliveryPayload = JsonDocument.Parse(deliveryEvent.PayloadJson);
+            if (deliveryPayload.RootElement.TryGetProperty(
+                    "employeeNameSnapshot", out var employeeNameElement) &&
+                employeeNameElement.ValueKind == JsonValueKind.String)
+                deliveredByEmployeeNameSnapshot = employeeNameElement.GetString();
+        }
 
         var saleItems = await dbContext.SaleItems.AsNoTracking()
             .Where(item => item.SaleId == sale.Id && item.CompanyId == companyId)
@@ -208,6 +224,8 @@ public sealed class SaleListRepository(
             sale.Total,
             amountPaid,
             balanceDue,
+            deliveryEvent?.OccurredAt,
+            deliveredByEmployeeNameSnapshot,
             lines);
     }
 
