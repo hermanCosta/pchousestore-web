@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Stock.Settlement;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -54,7 +53,7 @@ public sealed class ServiceOrderSettlementStockConsumer(PcHouseStoreDbContext db
             if (!inventories.TryGetValue(line.ShopInventoryId, out var inventory) ||
                 inventory.ProductCatalogItemId != line.ProductCatalogItemId ||
                 inventory.QuantityOnHand < quantity)
-                throw new PaymentReceiptException("stock_balance_insufficient",
+                throw new StockSettlementException("stock_balance_insufficient",
                     "A reserved inventory balance is unavailable for final ServiceOrder settlement.", 409);
 
             line.QuantityConsumed = checked(line.QuantityConsumed + quantity);
