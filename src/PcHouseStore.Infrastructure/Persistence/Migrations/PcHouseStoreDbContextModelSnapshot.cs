@@ -3229,12 +3229,14 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("DepositApplicationId", "ServiceDepositId", "ServiceOrderId", "CompanyId", "ShopId")
                         .HasPrincipalKey("Id", "ServiceDepositId", "ServiceOrderId", "CompanyId", "ShopId")
+                        .HasConstraintName("fk_service_deposit_event_application_scope")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null)
                         .WithMany()
                         .HasForeignKey("EmployeeId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .HasConstraintName("fk_service_deposit_event_employee_company")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3242,12 +3244,14 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("PaymentTransactionId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .HasConstraintName("fk_service_deposit_event_payment_company")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceDepositRecord", null)
                         .WithMany()
                         .HasForeignKey("ServiceDepositId", "ServiceOrderId", "CompanyId")
                         .HasPrincipalKey("Id", "ServiceOrderId", "CompanyId")
+                        .HasConstraintName("fk_service_deposit_event_deposit_scope")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3255,6 +3259,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ServiceOrderId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .HasConstraintName("fk_service_deposit_event_order_company")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -3262,6 +3267,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ShopId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .HasConstraintName("fk_service_deposit_event_shop_company")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
