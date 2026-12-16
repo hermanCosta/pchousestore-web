@@ -122,8 +122,7 @@ export default function CashClosing() {
       } else if (pendingAction === "close") {
         const cashCount = denominations
           .filter(
-            (denomination) =>
-              Number(quantities[String(denomination)] || 0) > 0,
+            (denomination) => Number(quantities[String(denomination)] || 0) > 0,
           )
           .map((denomination) => ({
             denomination,
