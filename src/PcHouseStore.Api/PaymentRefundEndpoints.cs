@@ -11,6 +11,7 @@ public static class PaymentRefundEndpoints
         var refunds = routes.MapGroup("/api/v1/finance/refunds").RequireAuthorization("ShopApi");
         refunds.MapPost("/", CreatePendingAsync);
         refunds.MapPost("/{refundTransactionId:long}/settlement", SettleAsync);
+        refunds.MapPost("/{refundTransactionId:long}/void", VoidPendingAsync);
         return routes;
     }
 
@@ -110,6 +111,48 @@ public static class PaymentRefundEndpoints
         }
     }
 
+    private static async Task<IResult> VoidPendingAsync(
+        long refundTransactionId,
+        VoidPaymentRefundHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IPaymentRefundCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Results.Json(new { code = "invalid_request", message = "A request body is required." }, statusCode: 400);
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Results.Json(new { code = "invalid_request", message = "A valid UUID Idempotency-Key header is required." }, statusCode: 400);
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.VoidPendingAsync(new VoidPaymentRefundCommand(
+                refundTransactionId,
+                request.Reason ?? string.Empty,
+                credentials,
+                key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (PaymentRefundException exception)
+        {
+            return Error(exception);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("PaymentRefund").LogError(exception,
+                "Pending payment refund void failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Results.Json(new { code = "internal_error", message = "The pending refund could not be voided.", traceId = context.TraceIdentifier }, statusCode: 500);
+        }
+    }
+
     private static IResult Error(PaymentRefundException exception)
     {
         var body = new Dictionary<string, object?>
@@ -151,3 +194,8 @@ public sealed record SettlePaymentRefundAllocationHttpRequest(
     decimal? CashPaidOut,
     decimal? CardRefundedAmount,
     string? ProviderReference);
+
+public sealed record VoidPaymentRefundHttpRequest(
+    string? Reason,
+    string? EmployeeCode,
+    string? EmployeePassword);
