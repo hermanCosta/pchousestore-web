@@ -143,21 +143,19 @@ public sealed class SaleListRepository(
         var balanceDue = sale.Total - amountPaid;
 
         var paymentIds = settledPayments.Select(payment => payment.Id).ToArray();
-        var paymentAllocations = paymentIds.Length == 0
-            ? []
-            : await (from allocation in dbContext.PaymentAllocations.AsNoTracking()
-                     join paymentMethod in dbContext.PaymentMethods.AsNoTracking()
-                         on allocation.PaymentMethodId equals paymentMethod.Id
-                     where paymentIds.Contains(allocation.PaymentTransactionId)
-                     orderby allocation.Id
-                     select new
-                     {
-                         allocation.Id,
-                         allocation.PaymentTransactionId,
-                         PaymentMethodCode = paymentMethod.Code,
-                         allocation.AmountApplied,
-                         allocation.ProviderReference
-                     }).ToArrayAsync(cancellationToken);
+        var paymentAllocations = await (from allocation in dbContext.PaymentAllocations.AsNoTracking()
+                                         join paymentMethod in dbContext.PaymentMethods.AsNoTracking()
+                                             on allocation.PaymentMethodId equals paymentMethod.Id
+                                         where paymentIds.Contains(allocation.PaymentTransactionId)
+                                         orderby allocation.Id
+                                         select new
+                                         {
+                                             allocation.Id,
+                                             allocation.PaymentTransactionId,
+                                             PaymentMethodCode = paymentMethod.Code,
+                                             allocation.AmountApplied,
+                                             allocation.ProviderReference
+                                         }).ToArrayAsync(cancellationToken);
 
         var originalAllocationIds = paymentAllocations.Select(allocation => allocation.Id).ToArray();
         var reservedRefundAmounts = originalAllocationIds.Length == 0
