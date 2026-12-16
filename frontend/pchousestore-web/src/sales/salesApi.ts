@@ -70,6 +70,10 @@ export type SaleDetails = {
   balanceDue: number;
   deliveredAtUtc: string | null;
   deliveredByEmployeeNameSnapshot: string | null;
+  cancelledAtUtc: string | null;
+  cancelledByEmployeeNameSnapshot: string | null;
+  cancellationReason: string | null;
+  releasedReservationQuantity: number | null;
   lines: SaleDetailsLine[];
 };
 
@@ -95,6 +99,16 @@ export type SalePaymentAllocation = {
   amountTendered?: number | null;
   changeAmount?: number | null;
   providerReference?: string | null;
+};
+
+export type SaleCancellationReceipt = {
+  saleId: string;
+  status: "CANCELLED";
+  cancelledAtUtc: string;
+  cancelledByEmployeeId: number;
+  employeeNameSnapshot: string;
+  reason: string;
+  releasedReservationQuantity: number;
 };
 
 export type SaleDeliveryReceipt = {
@@ -263,6 +277,38 @@ export async function createSale(
   }
 
   return (await response.json()) as SaleCreated;
+}
+
+export async function cancelSale(
+  saleId: string,
+  reason: string,
+  credentials: SaleEmployeeCredentials,
+  idempotencyKey: string,
+): Promise<SaleCancellationReceipt> {
+  const token = await requireToken();
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/sales/${encodeURIComponent(saleId)}/cancellations`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({
+        reason,
+        employeeCode: credentials.employeeCode,
+        employeePassword: credentials.password,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as SaleCancellationReceipt;
 }
 
 export async function deliverSale(
