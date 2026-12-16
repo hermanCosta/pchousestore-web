@@ -1430,7 +1430,8 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_service_deposit_status", "status IN ('OPEN', 'PARTIALLY_FUNDED', 'HELD', 'PARTIALLY_DISPOSED', 'CLOSED')");
 
-                            t.HasCheckConstraint("ck_service_deposit_target_amount", "target_amount >= 0");
+                            t.HasCheckConstraint("ck_service_deposit_target_amount", "target_amount > 0");
+                            t.HasCheckConstraint("ck_service_deposit_terms_snapshot", "length(btrim(terms_snapshot)) > 0");
 
                             t.HasCheckConstraint("ck_service_deposit_available_held", "available_held >= 0");
                         });
