@@ -402,7 +402,9 @@ describe("Sales workspace", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reserve" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Record payment" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Record payment" }),
+    ).not.toBeInTheDocument();
   });
 
   it("creates a Sale with employee challenge and an idempotency key", async () => {
