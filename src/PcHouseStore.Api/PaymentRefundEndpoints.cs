@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Text.Json.Serialization;
 using PcHouseStore.Application.Finance.Refunds;
 using PcHouseStore.Application.Security;
 
@@ -173,15 +174,15 @@ public static class PaymentRefundEndpoints
 
 public sealed record CreatePaymentRefundHttpRequest(
     string? TargetKind,
-    long TargetId,
-    long OriginalPaymentTransactionId,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long TargetId,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long OriginalPaymentTransactionId,
     IReadOnlyList<CreatePaymentRefundAllocationHttpRequest?>? Allocations,
     string? Reason,
     string? EmployeeCode,
     string? EmployeePassword);
 
 public sealed record CreatePaymentRefundAllocationHttpRequest(
-    long OriginalPaymentAllocationId,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long OriginalPaymentAllocationId,
     decimal AmountApplied);
 
 public sealed record SettlePaymentRefundHttpRequest(
@@ -190,7 +191,7 @@ public sealed record SettlePaymentRefundHttpRequest(
     string? EmployeePassword);
 
 public sealed record SettlePaymentRefundAllocationHttpRequest(
-    long RefundAllocationId,
+    [property: JsonNumberHandling(JsonNumberHandling.AllowReadingFromString)] long RefundAllocationId,
     decimal? CashPaidOut,
     decimal? CardRefundedAmount,
     string? ProviderReference);

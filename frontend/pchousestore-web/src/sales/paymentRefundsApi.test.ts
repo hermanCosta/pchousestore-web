@@ -76,9 +76,9 @@ describe("Payment refunds API", () => {
     });
     expect(JSON.parse(String(init?.body))).toEqual({
       targetKind: "SALE",
-      targetId: 1001,
-      originalPaymentTransactionId: 8001,
-      allocations: [{ originalPaymentAllocationId: 8101, amountApplied: 30 }],
+      targetId: "1001",
+      originalPaymentTransactionId: "8001",
+      allocations: [{ originalPaymentAllocationId: "8101", amountApplied: 30 }],
       reason: "Customer returned items",
       employeeCode: "MGR001",
       employeePassword: "secret",

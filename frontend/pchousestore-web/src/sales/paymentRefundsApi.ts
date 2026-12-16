@@ -45,18 +45,6 @@ export type PaymentRefund = {
   allocations: PaymentRefundAllocation[];
 };
 
-function toNumericId(value: string, field: string): number {
-  const numeric = Number(value);
-  if (!Number.isSafeInteger(numeric) || numeric <= 0) {
-    throw new PaymentRefundApiError(
-      `${field} must be a positive safe integer.`,
-      400,
-      "invalid_request",
-    );
-  }
-  return numeric;
-}
-
 export class PaymentRefundApiError extends Error {
   constructor(
     message: string,
@@ -83,18 +71,9 @@ export async function createPaymentRefund(
     headers: requestHeaders(token, idempotencyKey),
     body: JSON.stringify({
       targetKind,
-      targetId: toNumericId(targetId, "TargetId"),
-      originalPaymentTransactionId: toNumericId(
-        originalPaymentTransactionId,
-        "OriginalPaymentTransactionId",
-      ),
-      allocations: allocations.map((allocation) => ({
-        ...allocation,
-        originalPaymentAllocationId: toNumericId(
-          allocation.originalPaymentAllocationId,
-          "OriginalPaymentAllocationId",
-        ),
-      })),
+      targetId,
+      originalPaymentTransactionId,
+      allocations,
       reason,
       employeeCode: credentials.employeeCode,
       employeePassword: credentials.password,

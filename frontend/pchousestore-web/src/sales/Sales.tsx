@@ -465,8 +465,14 @@ export default function Sales() {
       setNotice(
         `Refund request #${refund.transactionId} created and awaiting settlement.`,
       );
-      const refreshed = await getSaleDetails(saleDetails.id);
-      setSaleDetails(refreshed);
+      try {
+        const refreshed = await getSaleDetails(saleDetails.id);
+        setSaleDetails(refreshed);
+      } catch {
+        setError(
+          "The refund request was created, but Sale details could not be refreshed.",
+        );
+      }
     } catch (cause) {
       setError(
         cause instanceof Error
