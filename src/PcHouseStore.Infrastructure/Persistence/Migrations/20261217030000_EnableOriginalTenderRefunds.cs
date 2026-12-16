@@ -159,9 +159,11 @@ public partial class EnableOriginalTenderRefunds : Migration
                     WHERE id = payment_row.original_transaction_id
                     FOR UPDATE;
 
-                    IF NOT FOUND OR original_payment_row.status <> 'SETTLED'
+                    IF NOT FOUND
                        OR original_payment_row.company_id <> payment_row.company_id
-                       OR original_payment_row.currency_code <> payment_row.currency_code THEN
+                       OR original_payment_row.currency_code <> payment_row.currency_code
+                       OR (payment_row.status IN ('PENDING', 'SETTLED', 'REVERSED')
+                           AND original_payment_row.status <> 'SETTLED') THEN
                         RAISE EXCEPTION 'refund_requires_settled_original_transaction'
                             USING ERRCODE = 'check_violation';
                     END IF;
@@ -238,16 +240,19 @@ public partial class EnableOriginalTenderRefunds : Migration
                 ELSIF payment_row.kind = 'DEPOSIT_RECEIPT' AND target_status = 'CLOSED' THEN
                     RAISE EXCEPTION 'deposit_target_is_closed'
                         USING ERRCODE = 'check_violation';
-                ELSIF payment_row.kind = 'REFUND' AND payment_row.sale_id IS NOT NULL
-                      AND target_status = 'CANCELLED' THEN
+                ELSIF payment_row.kind = 'REFUND' AND payment_row.status IN ('PENDING', 'SETTLED', 'REVERSED')
+                      AND payment_row.sale_id IS NOT NULL AND target_status = 'CANCELLED' THEN
                     RAISE EXCEPTION 'sale_refund_target_is_cancelled'
                         USING ERRCODE = 'check_violation';
-                ELSIF payment_row.kind = 'REFUND' AND payment_row.service_order_id IS NOT NULL
+                ELSIF payment_row.kind = 'REFUND' AND payment_row.status IN ('PENDING', 'SETTLED', 'REVERSED')
+                      AND payment_row.service_order_id IS NOT NULL
                       AND (target_status NOT IN ('NOT_FIXED', 'PICKED')
                            OR target_technical_outcome IS DISTINCT FROM 'NOT_FIXED') THEN
                     RAISE EXCEPTION 'service_order_refund_requires_not_fixed_outcome'
                         USING ERRCODE = 'check_violation';
-                ELSIF payment_row.kind = 'DEPOSIT_REFUND' AND target_status = 'CLOSED' THEN
+                ELSIF payment_row.kind = 'DEPOSIT_REFUND'
+                      AND payment_row.status IN ('PENDING', 'SETTLED', 'REVERSED')
+                      AND target_status = 'CLOSED' THEN
                     RAISE EXCEPTION 'deposit_refund_target_is_closed'
                         USING ERRCODE = 'check_violation';
                 END IF;
