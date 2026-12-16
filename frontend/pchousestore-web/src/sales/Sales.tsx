@@ -836,8 +836,8 @@ export default function Sales() {
                     </div>
                     {paymentMethod === "CARD" && (
                       <p className="form-help">
-                        Take payment on the external card terminal first.
-                        Record it here only after approval.
+                        Take payment on the external card terminal first. Record
+                        it here only after approval.
                       </p>
                     )}
                     <div className="sales-employee-challenge">
