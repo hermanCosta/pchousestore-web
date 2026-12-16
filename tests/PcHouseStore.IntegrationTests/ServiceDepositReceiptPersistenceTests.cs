@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Finance.CashClosing;
 using PcHouseStore.Application.Finance.ServiceDeposits;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.History;
@@ -220,6 +221,18 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(seed.CompanyId, stockConsumer.CompanyId);
             Assert.Equal(seed.ShopId, stockConsumer.ShopId);
             Assert.Equal(seed.EmployeeId, stockConsumer.EmployeeId);
+
+            var cashClosingRepository = new CashClosingRepository(context, session, TimeProvider.System);
+            var openedClosing = await cashClosingRepository.OpenAsync(
+                new OpenDailyClosingCommand(0m, null, Guid.NewGuid()),
+                new ValidatedEmployee(seed.EmployeeId, "Verified Cash Manager", "MANAGER"));
+            var cardSummary = Assert.Single(openedClosing.ElectronicTenderSummary);
+            Assert.Equal("CARD", cardSummary.PaymentMethodCode);
+            Assert.Equal(30m, cardSummary.AmountReceived);
+            Assert.Equal(0m, cardSummary.AmountRefunded);
+            Assert.Equal(30m, cardSummary.NetAmount);
+            Assert.Equal(1, cardSummary.ReceiptTransactionCount);
+            Assert.Equal(0, cardSummary.RefundTransactionCount);
         }
         finally
         {

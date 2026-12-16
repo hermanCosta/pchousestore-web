@@ -579,6 +579,63 @@ public sealed class CashClosingRepository(
             item.Reason,
             item.CreatedAt,
             item.EmployeeId)).ToArray();
+
+        var shop = await GetActiveShopAsync(cancellationToken);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(shop.TimeZone);
+        var localStart = closing.BusinessDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        var localEnd = closing.BusinessDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        var utcStart = TimeZoneInfo.ConvertTimeToUtc(localStart, zone);
+        var utcEnd = TimeZoneInfo.ConvertTimeToUtc(localEnd, zone);
+        var electronicAllocations = await (
+            from payment in db.PaymentTransactions.AsNoTracking()
+            join allocation in db.PaymentAllocations.AsNoTracking()
+                on payment.Id equals allocation.PaymentTransactionId
+            join method in db.PaymentMethods.AsNoTracking()
+                on allocation.PaymentMethodId equals method.Id
+            where payment.CompanyId == closing.CompanyId &&
+                  payment.ShopId == closing.ShopId &&
+                  payment.Status == "SETTLED" &&
+                  payment.SettledAt >= utcStart &&
+                  payment.SettledAt < utcEnd &&
+                  !method.AffectsDrawer &&
+                  (payment.Kind == "PAYMENT" ||
+                   payment.Kind == "DEPOSIT_RECEIPT" ||
+                   payment.Kind == "REFUND" ||
+                   payment.Kind == "DEPOSIT_REFUND")
+            select new
+            {
+                PaymentTransactionId = payment.Id,
+                payment.Kind,
+                method.Code,
+                method.DisplayName,
+                method.Family,
+                allocation.AmountApplied
+            }).ToListAsync(cancellationToken);
+        var electronicTenderSummary = electronicAllocations
+            .GroupBy(item => new { item.Code, item.DisplayName, item.Family })
+            .Select(group =>
+            {
+                var receipts = group
+                    .Where(item => item.Kind is "PAYMENT" or "DEPOSIT_RECEIPT")
+                    .ToArray();
+                var refunds = group
+                    .Where(item => item.Kind is "REFUND" or "DEPOSIT_REFUND")
+                    .ToArray();
+                var received = receipts.Sum(item => item.AmountApplied);
+                var refunded = refunds.Sum(item => item.AmountApplied);
+                return new ElectronicTenderSummaryDto(
+                    group.Key.Code,
+                    group.Key.DisplayName,
+                    group.Key.Family,
+                    received,
+                    refunded,
+                    received - refunded,
+                    receipts.Select(item => item.PaymentTransactionId).Distinct().Count(),
+                    refunds.Select(item => item.PaymentTransactionId).Distinct().Count());
+            })
+            .OrderBy(item => item.PaymentMethodCode, StringComparer.Ordinal)
+            .ToArray();
+
         return new DailyClosingDto(
             closing.Id.ToString(CultureInfo.InvariantCulture),
             closing.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -593,7 +650,10 @@ public sealed class CashClosingRepository(
             closing.ClosedAt,
             closing.ClosedByEmployeeId,
             counts,
-            corrections);
+            corrections)
+        {
+            ElectronicTenderSummary = electronicTenderSummary
+        };
     }
 
     private async Task SetTransactionTimeoutsAsync(CancellationToken cancellationToken) =>

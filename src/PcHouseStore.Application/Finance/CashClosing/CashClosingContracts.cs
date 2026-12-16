@@ -43,7 +43,10 @@ public sealed record DailyClosingDto(
     DateTime? ClosedAtUtc,
     long? ClosedByEmployeeId,
     IReadOnlyList<CashCountDenominationDto> CashCount,
-    IReadOnlyList<DailyClosingCorrectionDto> Corrections);
+    IReadOnlyList<DailyClosingCorrectionDto> Corrections)
+{
+    public IReadOnlyList<ElectronicTenderSummaryDto> ElectronicTenderSummary { get; init; } = [];
+}
 
 public sealed record CashCountDenominationDto(decimal Denomination, int Quantity, decimal Subtotal);
 
@@ -54,6 +57,16 @@ public sealed record DailyClosingCorrectionDto(
     string Reason,
     DateTime CreatedAtUtc,
     long EmployeeId);
+
+public sealed record ElectronicTenderSummaryDto(
+    string PaymentMethodCode,
+    string DisplayName,
+    string Family,
+    decimal AmountReceived,
+    decimal AmountRefunded,
+    decimal NetAmount,
+    int ReceiptTransactionCount,
+    int RefundTransactionCount);
 
 public sealed record CashMovementDto(
     string Id,
