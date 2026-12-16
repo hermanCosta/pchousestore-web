@@ -4,6 +4,7 @@ using PcHouseStore.Application.Sales.Creation;
 using PcHouseStore.Application.Sales.Listing;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Sales.Delivery;
 
 namespace PcHouseStore.Api;
 
@@ -16,6 +17,7 @@ public static class SaleEndpoints
         sales.MapGet("/{saleId:long}", GetDetailsAsync);
         sales.MapPost("", CreateAsync);
         sales.MapPost("/{saleId:long}/payments", RecordPaymentAsync);
+        sales.MapPost("/{saleId:long}/deliveries", DeliverAsync);
         return routes;
     }
 
@@ -218,6 +220,55 @@ public static class SaleEndpoints
         }
     }
 
+    private static async Task<IResult> DeliverAsync(
+        long saleId,
+        RecordSaleDeliveryHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        ISaleDeliveryCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.HandleAsync(
+                new RecordSaleDeliveryCommand(saleId, credentials, key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (SaleDeliveryException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("SaleDelivery").LogError(exception,
+                "Sale delivery failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The Sale could not be delivered.");
+        }
+    }
+
     private static async Task<IResult> CreateAsync(
         CreateSaleHttpRequest? request,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
@@ -346,3 +397,7 @@ public sealed record RecordSalePaymentAllocationHttpRequest(
     decimal? AmountTendered,
     decimal? ChangeAmount,
     string? ProviderReference);
+
+public sealed record RecordSaleDeliveryHttpRequest(
+    string? EmployeeCode,
+    string? EmployeePassword);
