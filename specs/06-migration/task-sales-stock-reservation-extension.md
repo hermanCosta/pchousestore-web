@@ -51,7 +51,7 @@ Prefer concrete nullable FKs and XOR check constraints over polymorphic free-for
 - Creating a Sale still creates no reservation or stock movement.
 - Reserving/releasing a Sale line changes only the shared reserved counter; it does not change on-hand quantity.
 - Reservation creation and release require a fresh employee credential challenge, derive Company/Shop from ShopSession, and are idempotent and employee-attributed.
-- A Sale's full-settlement stock consumption is a later STOCK-05/FIN-01 integration. Do not consume Sale reservations in this schema-extension task.
+- Sale full-settlement stock consumption is implemented separately by FIN-01/STOCK-05. It consumes active Sale reservations first in the same transaction as final payment settlement.
 
 ## 5. Shared ledger invariants
 
@@ -77,11 +77,11 @@ Use an additive migration:
 8. Update EF entities, configurations, DbContext model snapshot and PostgreSQL integration tests.
 9. Verify migration from the full prior migration chain, including a schema containing existing ServiceOrder reservations, and verify rollback does not delete or mutate pre-existing stock data.
 
-The migration must not fabricate Sale reservations for existing sales.
+The migration must not fabricate Sale reservations for existing sales. Migration `20261215030000_ExtendInventoryReservationsToSales` adds the Sale/SaleItem source relationships additively; PostgreSQL integration tests verify existing ServiceOrder reservation history survives the upgrade and rollback is blocked when Sale reservations exist.
 
 ## 7. Acceptance criteria
 
-- [ ] Existing ServiceOrder reservation creation, partial reserve, release, consumption, reversal and concurrency tests continue to pass unchanged.
+- [x] Existing ServiceOrder reservation creation, partial reserve, release, consumption, reversal and concurrency tests continue to pass unchanged.
 - [ ] A Sale reservation can be created against a Product SaleItem in the same Company and Shop.
 - [ ] Sale Service lines, cross-Company SaleItems, cross-Shop Sales, mismatched catalogue products and inactive/cancelled Sales are rejected.
 - [ ] SaleItem quantity cannot be over-reserved across multiple reservation records.
