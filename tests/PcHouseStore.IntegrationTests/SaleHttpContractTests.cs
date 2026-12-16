@@ -150,7 +150,7 @@ public sealed class SaleHttpContractTests
             "EUR", 100m, 0m, 100m, null, null, null, null, null, null,
             [new("3001", "50", "PRODUCT", "Laptop", 3, 50m, 150m, 2, 4, true)],
             [new("7001", 30m, DateTime.UtcNow, DateTime.UtcNow,
-                [new("7101", "CARD", 30m, 30m, "terminal-approval-1")])]);
+                [new("7101", "CARD", 30m, 30m, "terminal-approval-1")])], []);
         var handler = new StubSaleDetailsHandler(details);
         var context = new DefaultHttpContext();
         using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
