@@ -319,6 +319,11 @@ describe("Sales workspace", () => {
     expect(
       screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Cancellation is unavailable because this Sale has settled payments/,
+      ),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getAllByText("CANCELLED")).toHaveLength(2),
     );
