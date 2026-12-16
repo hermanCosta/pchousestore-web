@@ -12,6 +12,7 @@ import ManagerCredentialsDialog, {
 import ServiceOrderList from "../serviceOrders/ServiceOrderList";
 import PartsToBuy from "../partsToBuy/PartsToBuy";
 import Sales from "../sales/Sales";
+import CashClosing from "../cashClosing/CashClosing";
 import { apiBaseUrl, getShopAccessToken, userManager } from "../auth/oidc";
 
 let callbackProcessing: Promise<void> | undefined;
@@ -29,6 +30,7 @@ type ShopSession = {
 type AdminPage =
   | "service-orders"
   | "sales"
+  | "cash"
   | "parts-to-buy"
   | "shop-profile"
   | "shop-access-credential"
@@ -38,6 +40,7 @@ type AdminPage =
 const adminPageTitles: Record<AdminPage, string> = {
   "service-orders": "Service orders",
   sales: "Sales",
+  cash: "Cash closing",
   "parts-to-buy": "Parts to Buy",
   "shop-profile": "Shop profile",
   "shop-access-credential": "Shop access credential",
@@ -53,6 +56,7 @@ const adminPageTitles: Record<AdminPage, string> = {
 const adminPageDescriptions: Record<AdminPage, string> = {
   "service-orders": "Search and review service orders for this Shop.",
   sales: "Create and review common sales for this Shop.",
+  cash: "Manage this Shop's daily cash drawer, movements and close.",
   "parts-to-buy":
     "Review uncovered service order demand and independent manual reminders for this Shop.",
   "shop-profile": "Your active Shop details.",
@@ -470,6 +474,17 @@ export default function App() {
               </button>
               <button
                 className={
+                  activePage === "cash"
+                    ? "primary-nav-item active"
+                    : "primary-nav-item"
+                }
+                aria-current={activePage === "cash" ? "page" : undefined}
+                onClick={() => navigateAdmin("cash")}
+              >
+                Cash closing
+              </button>
+              <button
+                className={
                   activePage === "parts-to-buy"
                     ? "primary-nav-item active"
                     : "primary-nav-item"
@@ -582,6 +597,7 @@ export default function App() {
           )}
           {shop && activePage === "service-orders" && <ServiceOrderList />}
           {shop && activePage === "sales" && <Sales />}
+          {shop && activePage === "cash" && <CashClosing />}
           {shop && activePage === "parts-to-buy" && <PartsToBuy />}
           {shop && activePage === "shop-access-credential" && (
             <form
