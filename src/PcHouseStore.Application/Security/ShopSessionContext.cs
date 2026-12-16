@@ -38,7 +38,8 @@ public enum EmployeeProtectedOperation
     DailyCashClose,
     DailyCashCorrection,
     PaymentRefundCreate,
-    PaymentRefundSettle
+    PaymentRefundSettle,
+    PaymentRefundVoid
 }
 
 public static class ServiceOrderHistoryNotePermission
