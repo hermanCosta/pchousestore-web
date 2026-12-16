@@ -124,9 +124,9 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal("PARTIALLY_DISPOSED", application.DepositStatus);
             Assert.Equal(70m, application.BalanceDue);
             Assert.Equal(1, await context.DepositApplications.CountAsync());
-            Assert.Equal(3, await context.ServiceDepositEvents.CountAsync());
-            Assert.Equal(3, await context.ServiceOrderHistory.CountAsync());
-            Assert.Equal(20m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
+            Assert.Equal(4, await context.ServiceDepositEvents.CountAsync());
+            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(10m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
             Assert.Equal(70m, await context.ServiceOrders.Select(order => order.BalanceDue).SingleAsync());
             var appliedEvent = await context.ServiceDepositEvents.SingleAsync(item => item.EventType == "APPLIED");
             Assert.Equal(30m, appliedEvent.Amount);
@@ -134,6 +134,35 @@ public sealed class ServiceDepositReceiptPersistenceTests
                 appliedEvent.DepositApplicationId);
             var applicationHistory = await context.ServiceOrderHistory.SingleAsync(item => item.EntryType == "DEPOSIT_APPLIED");
             Assert.Equal(appliedEvent.DepositApplicationId, applicationHistory.DepositApplicationId);
+
+            var manager = new ValidatedEmployee(seed.EmployeeId, "Verified Deposit Manager", "MANAGER");
+            var forfeitureCommand = new ForfeitServiceDepositCommand(
+                seed.ServiceOrderId,
+                seed.ServiceDepositId,
+                10m,
+                "Customer accepted the disclosed non-recoverable supplier cost.",
+                "Accepted deposit terms snapshot",
+                "supplier-invoice:INV-100",
+                new EmployeeCredentialChallenge("manager", "secret"),
+                Guid.NewGuid());
+            var forfeiture = await repository.ForfeitAsync(forfeitureCommand, manager);
+            var forfeitureReplay = await repository.ForfeitAsync(forfeitureCommand, manager);
+
+            Assert.Equal(forfeiture.EventId, forfeitureReplay.EventId);
+            Assert.Equal(10m, forfeiture.Amount);
+            Assert.Equal(10m, forfeiture.AvailableHeld);
+            Assert.Equal("PARTIALLY_DISPOSED", forfeiture.DepositStatus);
+            Assert.Equal(4, await context.ServiceDepositEvents.CountAsync());
+            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(10m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
+            Assert.Equal(70m, await context.ServiceOrders.Select(order => order.BalanceDue).SingleAsync());
+            var forfeitedEvent = await context.ServiceDepositEvents.SingleAsync(item => item.EventType == "FORFEITED");
+            Assert.Equal(10m, forfeitedEvent.Amount);
+            Assert.Equal("supplier-invoice:INV-100", forfeitedEvent.EvidenceReference);
+            Assert.Equal("Accepted deposit terms snapshot", forfeitedEvent.TermsSnapshot);
+            Assert.Equal("Customer accepted the disclosed non-recoverable supplier cost.", forfeitedEvent.Reason);
+            var forfeitureHistory = await context.ServiceOrderHistory.SingleAsync(item => item.EntryType == "DEPOSIT_FORFEITED");
+            Assert.NotNull(forfeitureHistory.ServiceOrderEventId);
 
             var overTarget = await Assert.ThrowsAsync<ServiceDepositException>(() =>
                 repository.RecordReceiptAsync(
