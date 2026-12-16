@@ -3168,9 +3168,11 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany()
                         .HasForeignKey("SaleId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId")
+                        .HasConstraintName("FK_inventory_movement_sale_scope")
                         .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleItemRecord", null).WithMany()
                         .HasForeignKey("SaleItemId", "SaleId", "CompanyId").HasPrincipalKey("Id", "SaleId", "CompanyId")
+                        .HasConstraintName("FK_inventory_movement_sale_item_scope")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.InventoryMovementRecord", null).WithMany()
