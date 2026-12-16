@@ -309,9 +309,9 @@ export default function Sales() {
         },
         paymentIdempotencyKey.current.key,
       );
-      paymentIdempotencyKey.current = null;
       const refreshed = await getSaleDetails(saleDetails.id);
       setSaleDetails(refreshed);
+      paymentIdempotencyKey.current = null;
       setPaymentAmountApplied("");
       setCashTendered("");
       setCashChange("0");
@@ -820,10 +820,7 @@ export default function Sales() {
                         <input
                           autoComplete="username"
                           value={paymentEmployeeCode}
-                          onChange={(event) => {
-                            invalidatePaymentIdempotency();
-                            setPaymentEmployeeCode(event.target.value);
-                          }}
+                          onChange={(event) => setPaymentEmployeeCode(event.target.value)}
                           required
                         />
                       </label>
