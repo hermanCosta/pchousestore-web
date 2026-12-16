@@ -37,6 +37,8 @@ const saleDetails = {
   total: 100,
   amountPaid: 0,
   balanceDue: 100,
+  deliveredAtUtc: null,
+  deliveredByEmployeeNameSnapshot: null,
   lines: [
     {
       id: "3001",
@@ -363,7 +365,12 @@ describe("Sales workspace", () => {
     vi.mocked(getSaleDetails)
       .mockReset()
       .mockResolvedValueOnce(settledSale)
-      .mockResolvedValueOnce({ ...settledSale, status: "DELIVERED" });
+      .mockResolvedValueOnce({
+        ...settledSale,
+        status: "DELIVERED",
+        deliveredAtUtc: "2026-12-16T11:00:00Z",
+        deliveredByEmployeeNameSnapshot: "Delivery Employee",
+      });
     render(<Sales />);
 
     await screen.findByText("#1001");
