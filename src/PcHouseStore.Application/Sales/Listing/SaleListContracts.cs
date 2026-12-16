@@ -55,6 +55,10 @@ public sealed record SaleDetailsDto(
     decimal BalanceDue,
     DateTime? DeliveredAtUtc,
     string? DeliveredByEmployeeNameSnapshot,
+    DateTime? CancelledAtUtc,
+    string? CancelledByEmployeeNameSnapshot,
+    string? CancellationReason,
+    int? ReleasedReservationQuantity,
     IReadOnlyList<SaleDetailsLineDto> Lines);
 
 public sealed class SaleDetailsNotFoundException()
