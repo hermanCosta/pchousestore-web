@@ -1,0 +1,148 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PcHouseStore.Application.Finance.CashClosing;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Entities;
+using PcHouseStore.Infrastructure.Persistence.Repositories;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class CashClosingRepositoryTests
+{
+    [PostgreSqlFact]
+    public async Task DailyCashFlow_ReconcilesMovementsAndReplaysClosedSnapshot()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_cash_closing_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var repository = new CashClosingRepository(
+                context,
+                new TestShopSession(seed.CompanyId, seed.ShopId),
+                TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Cash Manager", "MANAGER");
+
+            var openCommand = new OpenDailyClosingCommand(100m, null, Guid.NewGuid());
+            var opened = await repository.OpenAsync(openCommand, actor);
+            var openingReplay = await repository.OpenAsync(openCommand, actor);
+            Assert.Equal(opened.Id, openingReplay.Id);
+            Assert.Equal("OPEN", opened.Status);
+            Assert.Equal(100m, opened.OpeningFloat);
+
+            var cashInCommand = new RecordCashMovementCommand(
+                "CASH_IN", 20m, "Float top-up", null, Guid.NewGuid());
+            var cashIn = await repository.RecordMovementAsync(cashInCommand, actor);
+            var cashInReplay = await repository.RecordMovementAsync(cashInCommand, actor);
+            Assert.Equal(cashIn.Id, cashInReplay.Id);
+
+            await repository.RecordMovementAsync(
+                new RecordCashMovementCommand("SAFE_DROP", 10m, "Safe deposit", null, Guid.NewGuid()),
+                actor);
+
+            var closeCommand = new CloseDailyClosingCommand(
+                [new CashCountDenomination(10m, 11)],
+                null,
+                null,
+                Guid.NewGuid());
+            var closed = await repository.CloseAsync(closeCommand, actor);
+            var closeReplay = await repository.CloseAsync(closeCommand, actor);
+
+            Assert.Equal(closed.Id, closeReplay.Id);
+            Assert.Equal("CLOSED", closed.Status);
+            Assert.Equal(110m, closed.ExpectedCash);
+            Assert.Equal(110m, closed.CountedCash);
+            Assert.Equal(0m, closed.CashVariance);
+            Assert.Null(closed.VarianceReason);
+            Assert.Single(closed.CashCount);
+            Assert.Equal(11, closed.CashCount[0].Quantity);
+            Assert.Equal(110m, closed.CashCount[0].Subtotal);
+            Assert.Equal(2, await context.CashMovements.CountAsync());
+            Assert.Equal(1, await context.DailyClosingCashCounts.CountAsync());
+
+            var afterClose = await Assert.ThrowsAsync<CashClosingException>(() =>
+                repository.RecordMovementAsync(
+                    new RecordCashMovementCommand("CASH_IN", 1m, "Late movement", null, Guid.NewGuid()),
+                    actor));
+            Assert.Equal(409, afterClose.StatusCode);
+            Assert.Equal("daily_closing_already_closed", afterClose.Code);
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
+    {
+        var now = DateTime.UtcNow;
+        var company = new CompanyRecord
+        {
+            Name = "Cash Closing Test",
+            Address = "Test",
+            ContactOne = "Test",
+            IsActive = true
+        };
+        context.Companies.Add(company);
+        await context.SaveChangesAsync();
+
+        var shop = new ShopRecord
+        {
+            CompanyId = company.Id,
+            Code = "CASH",
+            Name = "Cash Shop",
+            TimeZone = "Europe/Dublin",
+            IsActive = true
+        };
+        var employee = new EmployeeRecord
+        {
+            CompanyId = company.Id,
+            EmployeeCode = "manager",
+            PasswordHash = "unused",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.AddRange(shop, employee);
+        await context.SaveChangesAsync();
+        return new Seed(company.Id, shop.Id, employee.Id);
+    }
+
+    private static async Task CreateSchemaAsync(string connectionString, string schema)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"CREATE SCHEMA \"{schema}\"";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task DropSchemaAsync(string connectionString, string schema)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed record Seed(long CompanyId, long ShopId, long EmployeeId);
+
+    private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
+    {
+        public long CompanyId { get; } = companyId;
+        public long ShopId { get; } = shopId;
+    }
+}
