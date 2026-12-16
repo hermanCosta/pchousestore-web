@@ -155,6 +155,11 @@ public sealed class CashClosingRepository(
                 return JsonSerializer.Deserialize<CashMovementDto>(replay.ResponseBody, JsonOptions)
                     ?? throw new InvalidOperationException("The stored cash movement response is invalid.");
             }
+            if (closing.Status != "OPEN")
+                throw new CashClosingException(
+                    "daily_closing_already_closed",
+                    "The Shop cash drawer is already CLOSED for this business date.",
+                    409);
 
             var expectedBeforeMovement = await CalculateExpectedCashAsync(closing, shop.TimeZone, cancellationToken);
             if (movementType is "CASH_OUT" or "SAFE_DROP" && command.Amount > expectedBeforeMovement)
@@ -243,6 +248,11 @@ public sealed class CashClosingRepository(
                 return JsonSerializer.Deserialize<DailyClosingDto>(replay.ResponseBody, JsonOptions)
                     ?? throw new InvalidOperationException("The stored daily cash closing response is invalid.");
             }
+            if (closing.Status != "OPEN")
+                throw new CashClosingException(
+                    "daily_closing_already_closed",
+                    "The Shop cash drawer is already CLOSED for this business date.",
+                    409);
 
             var expectedCash = await CalculateExpectedCashAsync(closing, shop.TimeZone, cancellationToken);
             decimal countedCash = 0m;
@@ -266,6 +276,9 @@ public sealed class CashClosingRepository(
                     Quantity = item.Quantity,
                     Subtotal = item.Denomination * item.Quantity
                 });
+            // Count rows are accepted only while the closing is OPEN by a database trigger.
+            // Persist them before the one-way OPEN -> CLOSED transition in the same transaction.
+            await db.SaveChangesAsync(cancellationToken);
 
             closing.Status = "CLOSED";
             closing.ExpectedCash = expectedCash;
@@ -330,11 +343,6 @@ public sealed class CashClosingRepository(
             throw new CashClosingException(
                 "daily_closing_not_open",
                 "Open the Shop cash drawer before recording movements or closing it.",
-                409);
-        if (closing.Status != "OPEN")
-            throw new CashClosingException(
-                "daily_closing_already_closed",
-                "The Shop cash drawer is already CLOSED for this business date.",
                 409);
         return closing;
     }
