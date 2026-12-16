@@ -164,6 +164,20 @@ public sealed class CashClosingRepositoryTests
             Assert.Equal(120m, closed.ExpectedCash);
             Assert.Equal(120m, closed.CountedCash);
 
+            var correction = await repository.CreateCorrectionAsync(
+                new CreateDailyClosingCorrectionCommand(
+                    long.Parse(closed.Id, System.Globalization.CultureInfo.InvariantCulture),
+                    1m,
+                    "Documented previous-day cash adjustment.",
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            Assert.Equal(1m, correction.SignedAmount);
+            var latestClosing = await repository.GetCurrentAsync();
+            Assert.NotNull(latestClosing);
+            Assert.Equal("2026-12-16", latestClosing.BusinessDate);
+            Assert.Single(latestClosing.Corrections);
+
             var nextDay = await repository.OpenAsync(
                 new OpenDailyClosingCommand(50m, null, Guid.NewGuid()),
                 actor);
