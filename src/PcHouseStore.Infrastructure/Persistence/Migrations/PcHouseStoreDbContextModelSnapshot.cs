@@ -3839,7 +3839,7 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                     b.HasIndex("DailyClosingId", "Denomination").IsUnique().HasDatabaseName("uq_daily_closing_cash_count_denomination");
                     b.ToTable("daily_closing_cash_count", null, t =>
                         {
-                            t.HasCheckConstraint("ck_daily_closing_cash_count_denomination", "denomination > 0");
+                            t.HasCheckConstraint("ck_daily_closing_cash_count_denomination", "denomination IN (500, 200, 100, 50, 20, 10, 5, 2, 1, 0.50, 0.20, 0.10, 0.05, 0.02, 0.01)");
                             t.HasCheckConstraint("ck_daily_closing_cash_count_quantity", "quantity > 0");
                             t.HasCheckConstraint("ck_daily_closing_cash_count_subtotal", "subtotal = denomination * quantity");
                         });
