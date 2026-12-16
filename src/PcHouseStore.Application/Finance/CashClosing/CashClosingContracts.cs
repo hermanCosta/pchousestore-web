@@ -22,6 +22,13 @@ public sealed record CloseDailyClosingCommand(
     EmployeeCredentialChallenge? EmployeeCredentials,
     Guid IdempotencyKey);
 
+public sealed record CreateDailyClosingCorrectionCommand(
+    long DailyClosingId,
+    decimal SignedAmount,
+    string Reason,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
 public sealed record DailyClosingDto(
     string Id,
     string BusinessDate,
@@ -35,9 +42,18 @@ public sealed record DailyClosingDto(
     long OpenedByEmployeeId,
     DateTime? ClosedAtUtc,
     long? ClosedByEmployeeId,
-    IReadOnlyList<CashCountDenominationDto> CashCount);
+    IReadOnlyList<CashCountDenominationDto> CashCount,
+    IReadOnlyList<DailyClosingCorrectionDto> Corrections);
 
 public sealed record CashCountDenominationDto(decimal Denomination, int Quantity, decimal Subtotal);
+
+public sealed record DailyClosingCorrectionDto(
+    string Id,
+    string DailyClosingId,
+    decimal SignedAmount,
+    string Reason,
+    DateTime CreatedAtUtc,
+    long EmployeeId);
 
 public sealed record CashMovementDto(
     string Id,
@@ -70,6 +86,7 @@ public interface ICashClosingRepository
     Task<DailyClosingDto> OpenAsync(OpenDailyClosingCommand command, ValidatedEmployee actor, CancellationToken cancellationToken = default);
     Task<CashMovementDto> RecordMovementAsync(RecordCashMovementCommand command, ValidatedEmployee actor, CancellationToken cancellationToken = default);
     Task<DailyClosingDto> CloseAsync(CloseDailyClosingCommand command, ValidatedEmployee actor, CancellationToken cancellationToken = default);
+    Task<DailyClosingCorrectionDto> CreateCorrectionAsync(CreateDailyClosingCorrectionCommand command, ValidatedEmployee actor, CancellationToken cancellationToken = default);
 }
 
 public interface ICashClosingCommandHandler
@@ -78,4 +95,5 @@ public interface ICashClosingCommandHandler
     Task<DailyClosingDto> OpenAsync(OpenDailyClosingCommand command, CancellationToken cancellationToken = default);
     Task<CashMovementDto> RecordMovementAsync(RecordCashMovementCommand command, CancellationToken cancellationToken = default);
     Task<DailyClosingDto> CloseAsync(CloseDailyClosingCommand command, CancellationToken cancellationToken = default);
+    Task<DailyClosingCorrectionDto> CreateCorrectionAsync(CreateDailyClosingCorrectionCommand command, CancellationToken cancellationToken = default);
 }
