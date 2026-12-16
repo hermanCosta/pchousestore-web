@@ -170,6 +170,10 @@ public sealed class SaleStockReservationPersistenceTests
                 $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
             Assert.Equal(1, await context.InventoryMovements
                 .CountAsync(movement => movement.MovementKind == "SALE_CONSUMPTION"));
+            var saleMovement = await context.InventoryMovements
+                .SingleAsync(movement => movement.MovementKind == "SALE_CONSUMPTION");
+            Assert.Equal(seed.SaleId, saleMovement.SaleId);
+            Assert.Equal(seed.SaleItemId, saleMovement.SaleItemId);
             Assert.Equal(-5, await context.InventoryMovements
                 .Where(movement => movement.MovementKind == "SALE_CONSUMPTION")
                 .SumAsync(movement => movement.QuantityDelta));
@@ -275,6 +279,12 @@ public sealed class SaleStockReservationPersistenceTests
                 .CountAsync(x => x.MovementKind == "SALE_CONSUMPTION" && x.InventoryReservationLineId != null));
             Assert.Equal(1, await context.InventoryMovements
                 .CountAsync(x => x.MovementKind == "SALE_CONSUMPTION" && x.InventoryReservationLineId == null));
+            Assert.All(await context.InventoryMovements
+                .Where(x => x.MovementKind == "SALE_CONSUMPTION").ToListAsync(), movement =>
+                {
+                    Assert.Equal(seed.SaleId, movement.SaleId);
+                    Assert.Equal(seed.SaleItemId, movement.SaleItemId);
+                });
             Assert.Equal("CONSUMED", await context.InventoryReservations
                 .Where(x => x.Id == reservation.Id).Select(x => x.Status).SingleAsync());
         }
