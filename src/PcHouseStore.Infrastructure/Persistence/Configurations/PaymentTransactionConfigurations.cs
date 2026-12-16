@@ -24,6 +24,8 @@ public sealed class PaymentTransactionRecordConfiguration : IEntityTypeConfigura
             table.HasCheckConstraint("ck_payment_transaction_original_kind",
                 "((kind IN ('PAYMENT', 'DEPOSIT_RECEIPT') AND original_transaction_id IS NULL) OR " +
                 "(kind IN ('REFUND', 'DEPOSIT_REFUND') AND original_transaction_id IS NOT NULL))");
+            table.HasCheckConstraint("ck_payment_transaction_refund_reason",
+                "kind NOT IN ('REFUND', 'DEPOSIT_REFUND') OR COALESCE(length(btrim(reason)), 0) > 0");
             table.HasCheckConstraint("ck_payment_transaction_settled_at",
                 "((status IN ('SETTLED', 'REVERSED') AND settled_at IS NOT NULL) OR " +
                 "(status IN ('PENDING', 'FAILED', 'VOIDED') AND settled_at IS NULL))");
@@ -53,6 +55,7 @@ public sealed class PaymentTransactionRecordConfiguration : IEntityTypeConfigura
         builder.Property(x => x.OriginalTransactionId).HasColumnName("original_transaction_id");
         builder.Property(x => x.Status).HasColumnName("status").HasMaxLength(16).HasDefaultValue("PENDING").IsRequired();
         builder.Property(x => x.ProviderReference).HasColumnName("provider_reference").HasMaxLength(200);
+        builder.Property(x => x.Reason).HasColumnName("reason").HasColumnType("text");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(x => x.SettledAt).HasColumnName("settled_at").HasColumnType("timestamp with time zone");
 
