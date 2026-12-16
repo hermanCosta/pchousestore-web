@@ -1,0 +1,150 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <Compile Include="DependencyInjection.cs" />
+    <Compile Include="Persistence/Configurations/AuthenticationConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/CatalogueConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/InventoryConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/InventoryReservationConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/DeviceConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/ServiceOrderConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/ServiceOrderItemConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/ServiceOrderFaultConfiguration.cs" />
+    <Compile Include="Persistence/Configurations/ServiceOrderHistoryRecordConfiguration.cs" />
+    <Compile Include="Persistence/Queries/ServiceOrderHistoryCursor.cs" />
+    <Compile Include="Persistence/Queries/ServiceOrderHistoryQueryModels.cs" />
+    <Compile Include="Persistence/Queries/PaymentBalanceProjection.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderHistoryRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderHistoryCommitter.cs" />
+    <Compile Include="Persistence/Repositories/PaymentReceiptRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceDepositRepository.cs" />
+    <Compile Include="Persistence/Repositories/CashClosingRepository.cs" />
+    <Compile Include="Persistence/Repositories/PaymentRefundRepository.cs" />
+    <Compile Include="Persistence/Migrations/20261217030000_EnableOriginalTenderRefunds.cs" />
+    <Compile Include="Persistence/Migrations/20261217040000_AllowFinalDepositRefundSettlement.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderSettlementStockConsumer.cs" />
+    <Compile Include="Persistence/Repositories/SaleSettlementStockConsumer.cs" />
+    <Compile Include="Persistence/Configurations/ServiceOrderEventRecordConfiguration.cs" />
+    <Compile Include="Persistence/Configurations/ServiceDepositConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/PaymentMethodConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/CashClosingConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/PaymentTransactionConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/SalesConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/ServiceOrderTransferRecordConfiguration.cs" />
+    <Compile Include="Persistence/Entities/AuthenticationEntities.cs" />
+    <Compile Include="Persistence/Entities/InventoryReservationEntities.cs" />
+    <Compile Include="Persistence/Entities/ServicePartRequirementEntities.cs" />
+    <Compile Include="Persistence/Entities/ManualPartsToBuyEntryEntities.cs" />
+    <Compile Include="Persistence/Entities/PartsToBuyReferenceEntities.cs" />
+    <Compile Include="Persistence/Configurations/ServicePartRequirementConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/ManualPartsToBuyEntryConfiguration.cs" />
+    <Compile Include="Persistence/Configurations/ProductExternalReferenceConfiguration.cs" />
+    <Compile Include="Persistence/Configurations/ManualPartsToBuyReferenceConfiguration.cs" />
+    <Compile Include="Persistence/Migrations/20261213030000_AddServicePartRequirements.cs" />
+    <Compile Include="Persistence/Migrations/20261214010000_AddServicePartConsumptionReversals.cs" />
+    <Compile Include="Persistence/Migrations/20261215010000_AddShopPaymentMethods.cs" />
+    <Compile Include="Persistence/Migrations/20261215020000_AddSalesPersistence.cs" />
+    <Compile Include="Persistence/Migrations/20261215030000_ExtendInventoryReservationsToSales.cs" />
+    <Compile Include="Persistence/Migrations/20261215040000_AddPaymentTransactionLedger.cs" />
+    <Compile Include="Persistence/Migrations/20261216010000_AddSaleSettlementConsumptionMovement.cs" />
+    <Compile Include="Persistence/Migrations/20261216020000_AddSaleInventoryMovementSource.cs" />
+    <Compile Include="Persistence/Migrations/20261216030000_AddServiceDepositEventLedger.cs" />
+    <Compile Include="Persistence/Migrations/20261216040000_RequireServiceDepositTermsSnapshot.cs" />
+    <Compile Include="Persistence/Migrations/20261217010000_AddDailyCashClosingLedger.cs" />
+    <Compile Include="Persistence/Migrations/20261217020000_AddDailyClosingForeignKeyIndexes.cs" />
+    <Compile Include="Persistence/Migrations/20261214010000_AddServicePartConsumptionReversals.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.cs" />
+    <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261213030000_AddServicePartRequirements.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261213010000_AddQuantityTrackedShopInventory.cs" />
+    <Compile Include="Persistence/Migrations/20261213010000_AddQuantityTrackedShopInventory.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261213020000_AddServiceOrderInventoryReservations.cs" />
+    <Compile Include="Persistence/Migrations/20261213020000_AddServiceOrderInventoryReservations.Designer.cs" />
+    <Compile Include="Persistence/Entities/DeviceEntities.cs" />
+    <Compile Include="Persistence/Entities/ServiceOrderEntities.cs" />
+    <Compile Include="Persistence/Entities/ServiceOrderItemEntities.cs" />
+    <Compile Include="Persistence/Entities/ServiceOrderFaultEntities.cs" />
+    <Compile Include="Persistence/Entities/ServiceOrderHistoryEntities.cs" />
+    <Compile Include="Persistence/Entities/ServiceOrderEventEntities.cs" />
+    <Compile Include="Persistence/Entities/ServiceDepositEntities.cs" />
+    <Compile Include="Persistence/Entities/PaymentMethodEntities.cs" />
+    <Compile Include="Persistence/Entities/CashClosingEntities.cs" />
+    <Compile Include="Persistence/Entities/PaymentTransactionEntities.cs" />
+    <Compile Include="Persistence/Entities/SalesEntities.cs" />
+    <Compile Include="Persistence/Entities/ServiceOrderTransferEntities.cs" />
+    <Compile Include="Persistence/Migrations/20261112005610_AuthenticationFoundationInitial.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261112005610_AuthenticationFoundationInitial.cs" />
+    <Compile Include="Persistence/Migrations/20261113004053_EmployeeAdministration.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261113004053_EmployeeAdministration.cs" />
+    <Compile Include="Persistence/Migrations/20261113010857_DeploymentOperatorEmployeeBootstrap.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261113010857_DeploymentOperatorEmployeeBootstrap.cs" />
+    <Compile Include="Persistence/Migrations/20261114013424_CustomerAndCatalogueFoundation.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261114013424_CustomerAndCatalogueFoundation.cs" />
+    <Compile Include="Persistence/Migrations/20261114024313_CatalogueShopSessionAudit.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261114024313_CatalogueShopSessionAudit.cs" />
+    <Compile Include="Persistence/Migrations/20261121153000_RemoveEmployeeActionAuthorization.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261121153000_RemoveEmployeeActionAuthorization.cs" />
+    <Compile Include="Persistence/Migrations/20261124212526_AddShopServiceOrderDisplayCounter.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261124212526_AddShopServiceOrderDisplayCounter.cs" />
+    <Compile Include="Persistence/Migrations/20261124223000_AddDeviceFoundation.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261124223000_AddDeviceFoundation.cs" />
+    <Compile Include="Persistence/Migrations/20261124233000_AddServiceOrderFoundation.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261124233000_AddServiceOrderFoundation.cs" />
+    <Compile Include="Persistence/Migrations/PcHouseStoreDbContextModelSnapshot.cs" />
+    <Compile Include="Persistence/PcHouseStoreDbContext.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderCreationRepository.cs" />
+    <Compile Include="Persistence/Repositories/SaleCreationRepository.cs" />
+    <Compile Include="Persistence/Repositories/SaleListRepository.cs" />
+    <Compile Include="Persistence/Repositories/SaleStockReservationRepository.cs" />
+    <Compile Include="Persistence/Repositories/SaleDeliveryRepository.cs" />
+    <Compile Include="Persistence/Repositories/SaleCancellationStockConsumer.cs" />
+    <Compile Include="Persistence/Repositories/SaleCancellationRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderStartWorkRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderDiagnosisRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderMarkNotFixedRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderPartsLifecycleRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderListRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderFinancialDetailsRepository.cs" />
+    <Compile Include="Persistence/Repositories/PartsToBuyRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServicePartRequirementRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderPickupRepository.cs" />
+    <Compile Include="Persistence/Repositories/ManualPartsToBuyEntryRepository.cs" />
+    <Compile Include="Persistence/PcHouseStoreDesignTimeDbContextFactory.cs" />
+    <Compile Include="Persistence/Migrations/20261203021153_AddServiceOrderHistoryPersistence.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261203021153_AddServiceOrderHistoryPersistence.cs" />
+    <Compile Include="Persistence/Migrations/20261208015751_AddServiceOrderHistoryPaymentSourceIndex.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261208015751_AddServiceOrderHistoryPaymentSourceIndex.cs" />
+    <Compile Include="Persistence/Migrations/20261208090000_DisableNewServiceOrderHistoryCorrections.cs" />
+    <Compile Include="Persistence/Migrations/20261209013307_ServiceOrderCreationWorkflow.cs" />
+    <Compile Include="Persistence/Migrations/20261209013307_ServiceOrderCreationWorkflow.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261209183527_AlignServiceOrderCreationResponse.cs" />
+    <Compile Include="Persistence/Migrations/20261209183527_AlignServiceOrderCreationResponse.Designer.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PcHouseStore.Application\PcHouseStore.Application.csproj" />
+    <ProjectReference Include="..\PcHouseStore.Domain\PcHouseStore.Domain.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.14" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.8.0" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.14" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+</Project>

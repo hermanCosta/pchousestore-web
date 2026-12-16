@@ -1,0 +1,80 @@
+using PcHouseStore.Application.ServiceOrders.Pickup;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.Listing;
+using PcHouseStore.Application.ServiceOrders.FinancialDetails;
+using PcHouseStore.Application.ServiceOrders.StartWork;
+using PcHouseStore.Application.ServiceOrders.Diagnosis;
+using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
+using PcHouseStore.Application.PartsToBuy;
+using PcHouseStore.Application.ServiceOrders.Parts;
+using PcHouseStore.Application.Sales.Creation;
+using PcHouseStore.Application.Sales.Listing;
+using PcHouseStore.Application.Sales.Stock;
+using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Stock.Settlement;
+using PcHouseStore.Application.Sales.Delivery;
+using PcHouseStore.Application.Sales.Cancellation;
+using PcHouseStore.Application.Finance.ServiceDeposits;
+using PcHouseStore.Application.Finance.CashClosing;
+using PcHouseStore.Application.Finance.Refunds;
+using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Queries;
+using PcHouseStore.Infrastructure.Persistence.Repositories;
+
+namespace PcHouseStore.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var connectionString = configuration.GetConnectionString("PcHouseStore");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            throw new InvalidOperationException("ConnectionStrings:PcHouseStore is required.");
+
+        services.AddDbContext<PcHouseStoreDbContext>(options =>
+            options.UseNpgsql(connectionString).UseOpenIddict());
+        services.AddDataProtection();
+        services.AddSingleton(provider => new ServiceOrderHistoryCursor(
+            provider.GetRequiredService<IDataProtectionProvider>()));
+        services.AddScoped<ServiceOrderHistoryRepository>();
+        services.AddScoped<IServiceOrderHistoryCommitter, ServiceOrderHistoryCommitter>();
+        services.AddScoped<PaymentBalanceProjection>();
+        services.AddScoped<IServiceOrderHistoryRepository>(provider =>
+            provider.GetRequiredService<ServiceOrderHistoryRepository>());
+        services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
+        services.AddScoped<ISaleCreationRepository, SaleCreationRepository>();
+        services.AddScoped<IPaymentReceiptRepository, PaymentReceiptRepository>();
+        services.AddScoped<IServiceDepositRepository, ServiceDepositRepository>();
+        services.AddScoped<ICashClosingRepository, CashClosingRepository>();
+        services.AddScoped<IPaymentRefundRepository, PaymentRefundRepository>();
+        services.AddScoped<IServiceOrderSettlementStockConsumer, ServiceOrderSettlementStockConsumer>();
+        services.AddScoped<ISaleSettlementStockConsumer, SaleSettlementStockConsumer>();
+        services.AddScoped<ISaleListRepository, SaleListRepository>();
+        services.AddScoped<ISaleStockReservationRepository, SaleStockReservationRepository>();
+        services.AddScoped<ISaleDeliveryRepository, SaleDeliveryRepository>();
+        services.AddScoped<ISaleCancellationRepository, SaleCancellationRepository>();
+        services.AddScoped<ISaleCancellationStockConsumer, SaleCancellationStockConsumer>();
+        services.AddScoped<IServiceOrderStartWorkRepository, ServiceOrderStartWorkRepository>();
+        services.AddScoped<IServiceOrderDiagnosisRepository, ServiceOrderDiagnosisRepository>();
+        services.AddScoped<IServiceOrderMarkNotFixedRepository, ServiceOrderMarkNotFixedRepository>();
+        services.AddScoped<IServiceOrderPartsLifecycleRepository, ServiceOrderPartsLifecycleRepository>();
+        services.AddScoped<IServiceOrderPickupRepository, ServiceOrderPickupRepository>();
+        services.AddScoped<IServiceOrderPickupPreviewRepository>(provider =>
+            provider.GetRequiredService<IServiceOrderPickupRepository>() as IServiceOrderPickupPreviewRepository
+            ?? throw new InvalidOperationException("The pickup repository does not implement its preview contract."));
+        services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
+        services.AddScoped<IServiceOrderFinancialDetailsRepository, ServiceOrderFinancialDetailsRepository>();
+        services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
+        services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();
+        services.AddScoped<IServicePartRequirementRepository, ServicePartRequirementRepository>();
+        return services;
+    }
+}

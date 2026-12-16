@@ -1,0 +1,43 @@
+sequenceDiagram
+    autonumber
+    actor Operador
+    participant Web as React SPA
+    participant AS as OpenIddict Authorization Server
+    participant API as ASP.NET Core API (JWT Bearer)
+    participant DB as PostgreSQL
+
+    Operador->>Web: Seleciona a loja e inicia login
+    Web->>AS: Authorization Request (code + PKCE S256 + state + nonce)
+    AS-->>Web: Tela de autenticação da loja
+    Operador->>AS: Código e senha da loja
+    AS->>DB: Validar ShopAccessCredential e Shop ativo
+    DB-->>AS: Shop + Company válidos
+    AS->>DB: Criar/retomar ShopSession sem EmployeeId
+    AS-->>Web: Redirect URI exata + authorization code
+    Web->>AS: Token Request (code + code_verifier)
+    AS->>DB: Validar código, PKCE, client e sessão da loja
+    AS-->>Web: ID token (Shop) + access token (JWT)
+    Note over Web,AS: Token representa somente o contexto da loja; nenhum EmployeeId/role é emitido.
+
+    loop Cada chamada protegida da API
+        Web->>API: HTTP + Authorization: Bearer access_token
+        API->>API: Validar assinatura, iss, aud, exp, nbf, jti e scope shop.api
+        API->>DB: Confirmar ShopSession ativa e resolver CompanyId/ShopId
+        API-->>Web: 401/403 se token, sessão ou escopo forem inválidos
+    end
+
+    loop Cada operação de negócio protegida pela feature SPEC
+        Operador->>Web: Informa identificador e senha individual do funcionário
+        Web->>API: Comando + credencial pontual do funcionário + Bearer token da loja
+        API->>DB: Validar EmployeeCredential, funcionário ativo, Company e perfil autorizado
+        API->>API: Executar comando somente após validação bem-sucedida
+        API->>DB: Persistir operação e snapshot do nome do funcionário em Notes, quando aplicável
+        DB-->>API: Operação gravada
+        API-->>Web: Resultado
+        Note over Web,API: A próxima operação protegida exige nova validação; nenhuma autenticação do funcionário é reutilizada.
+    end
+
+    Operador->>Web: Sair da loja
+    Web->>AS: End-session / revoke Shop session
+    AS->>DB: Revogar ShopSession e autorização/token state da Shop
+    Note over AS,DB: API rejeita chamadas vinculadas à ShopSession revogada.
