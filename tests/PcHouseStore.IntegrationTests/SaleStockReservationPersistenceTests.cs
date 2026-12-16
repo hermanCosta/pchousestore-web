@@ -159,10 +159,13 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Empty(await context.InventoryMovements
                 .Where(movement => movement.MovementKind == "SALE_CONSUMPTION").ToListAsync());
 
+            var deliveryCommand = new RecordSaleDeliveryCommand(
+                seed.SaleId,
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid());
             var deliveryRepository = new SaleDeliveryRepository(context, session, TimeProvider.System);
             var partialDelivery = await Assert.ThrowsAsync<SaleDeliveryException>(() =>
-                deliveryRepository.DeliverAsync(
-                    new RecordSaleDeliveryCommand(seed.SaleId, null, Guid.NewGuid()), actor));
+                deliveryRepository.DeliverAsync(deliveryCommand, actor));
             Assert.Equal("sale_balance_due", partialDelivery.Code);
             Assert.Equal(409, partialDelivery.StatusCode);
 
@@ -202,19 +205,35 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal("sale_already_settled", reserveAfterSettlement.Code);
             Assert.Equal(409, reserveAfterSettlement.StatusCode);
 
-            var deliveryCommand = new RecordSaleDeliveryCommand(
-                seed.SaleId,
-                new EmployeeCredentialChallenge("employee", "secret"),
-                Guid.NewGuid());
-            var delivered = await deliveryRepository.DeliverAsync(deliveryCommand, actor);
+            var connectionString = context.Database.GetConnectionString()!;
+            var deliveryOptions = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+            await using var deliveryContextOne = new PcHouseStoreDbContext(deliveryOptions);
+            await using var deliveryContextTwo = new PcHouseStoreDbContext(deliveryOptions);
+            var deliveryRepositoryOne = new SaleDeliveryRepository(
+                deliveryContextOne, session, TimeProvider.System);
+            var deliveryRepositoryTwo = new SaleDeliveryRepository(
+                deliveryContextTwo, session, TimeProvider.System);
+            var concurrentDeliveries = await Task.WhenAll(
+                deliveryRepositoryOne.DeliverAsync(deliveryCommand, actor),
+                deliveryRepositoryTwo.DeliverAsync(deliveryCommand, actor));
+            var delivered = concurrentDeliveries[0];
+            Assert.Equal(delivered, concurrentDeliveries[1]);
             Assert.Equal(seed.SaleId.ToString(), delivered.SaleId);
             Assert.Equal("DELIVERED", delivered.Status);
             Assert.Equal(actor.EmployeeId, delivered.DeliveredByEmployeeId);
+
+            context.ChangeTracker.Clear();
             Assert.Equal("DELIVERED", await context.Sales
                 .Where(sale => sale.Id == seed.SaleId).Select(sale => sale.Status).SingleAsync());
             Assert.Equal(3, await context.SaleEvents.CountAsync());
+            var deliveryEvent = await context.SaleEvents
+                .SingleAsync(saleEvent => saleEvent.EventType == "SALE_DELIVERED");
+            Assert.Equal(actor.EmployeeId, deliveryEvent.EmployeeId);
+            Assert.Equal(delivered.DeliveredAtUtc, deliveryEvent.OccurredAt);
 
-            var deliveryReplay = await deliveryRepository.DeliverAsync(deliveryCommand, actor);
+            var deliveryReplay = await deliveryRepositoryOne.DeliverAsync(deliveryCommand, actor);
             Assert.Equal(delivered, deliveryReplay);
             Assert.Equal(3, await context.SaleEvents.CountAsync());
 
