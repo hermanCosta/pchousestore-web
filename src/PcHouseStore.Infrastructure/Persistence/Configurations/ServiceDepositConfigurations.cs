@@ -51,6 +51,7 @@ public sealed class ServiceDepositRecordConfiguration : IEntityTypeConfiguration
         builder.HasOne<ServiceOrderRecord>().WithMany()
             .HasForeignKey(x => new { x.ServiceOrderId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_service_deposit_event_order_company")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<ShopRecord>().WithMany()
@@ -61,6 +62,7 @@ public sealed class ServiceDepositRecordConfiguration : IEntityTypeConfiguration
         builder.HasOne<ShopRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_service_deposit_event_shop_company")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<EmployeeRecord>().WithMany()
@@ -116,6 +118,7 @@ public sealed class DepositApplicationRecordConfiguration : IEntityTypeConfigura
         builder.HasOne<ServiceDepositRecord>().WithMany()
             .HasForeignKey(x => new { x.ServiceDepositId, x.ServiceOrderId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ServiceOrderId, x.CompanyId })
+            .HasConstraintName("fk_service_deposit_event_deposit_scope")
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<ServiceOrderRecord>().WithMany()
@@ -136,6 +139,7 @@ public sealed class DepositApplicationRecordConfiguration : IEntityTypeConfigura
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.EmployeeId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_service_deposit_event_employee_company")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
@@ -228,12 +232,14 @@ public sealed class ServiceDepositEventRecordConfiguration : IEntityTypeConfigur
         builder.HasOne<PaymentTransactionRecord>().WithMany()
             .HasForeignKey(x => new { x.PaymentTransactionId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_service_deposit_event_payment_company")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<DepositApplicationRecord>().WithMany()
             .HasForeignKey(x => new
                 { x.DepositApplicationId, x.ServiceDepositId, x.ServiceOrderId, x.CompanyId, x.ShopId })
             .HasPrincipalKey(x => new
                 { x.Id, x.ServiceDepositId, x.ServiceOrderId, x.CompanyId, x.ShopId })
+            .HasConstraintName("fk_service_deposit_event_application_scope")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }
