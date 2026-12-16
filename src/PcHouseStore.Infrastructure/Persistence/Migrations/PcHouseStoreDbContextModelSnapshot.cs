@@ -1267,6 +1267,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<string>("Kind").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)").HasColumnName("kind");
                     b.Property<long?>("OriginalTransactionId").HasColumnType("bigint").HasColumnName("original_transaction_id");
                     b.Property<string>("ProviderReference").HasMaxLength(200).HasColumnType("character varying(200)").HasColumnName("provider_reference");
+                    b.Property<string>("Reason").HasColumnType("text").HasColumnName("reason");
                     b.Property<long?>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
                     b.Property<DateTime?>("SettledAt").HasColumnType("timestamp with time zone").HasColumnName("settled_at");
                     b.Property<long?>("ServiceDepositId").HasColumnType("bigint").HasColumnName("service_deposit_id");
@@ -1293,6 +1294,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_payment_transaction_target_xor", "num_nonnulls(sale_id, service_order_id, service_deposit_id) = 1");
                             t.HasCheckConstraint("ck_payment_transaction_kind_target", "((kind IN ('PAYMENT', 'REFUND') AND num_nonnulls(sale_id, service_order_id) = 1 AND service_deposit_id IS NULL) OR (kind IN ('DEPOSIT_RECEIPT', 'DEPOSIT_REFUND') AND service_deposit_id IS NOT NULL AND sale_id IS NULL AND service_order_id IS NULL))");
                             t.HasCheckConstraint("ck_payment_transaction_original_kind", "((kind IN ('PAYMENT', 'DEPOSIT_RECEIPT') AND original_transaction_id IS NULL) OR (kind IN ('REFUND', 'DEPOSIT_REFUND') AND original_transaction_id IS NOT NULL))");
+                            t.HasCheckConstraint("ck_payment_transaction_refund_reason", "kind NOT IN ('REFUND', 'DEPOSIT_REFUND') OR COALESCE(length(btrim(reason)), 0) > 0");
                             t.HasCheckConstraint("ck_payment_transaction_settled_at", "((status IN ('SETTLED', 'REVERSED') AND settled_at IS NOT NULL) OR (status IN ('PENDING', 'FAILED', 'VOIDED') AND settled_at IS NULL))");
                         });
                 });
