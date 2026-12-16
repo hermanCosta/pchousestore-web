@@ -22,8 +22,6 @@ public sealed class ServiceDepositValidator(TimeProvider timeProvider)
             errors.Add(new("Amount", "invalid_amount", "Forfeiture amount must be positive and have at most two decimal places."));
         if (string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Trim().Length > 2000)
             errors.Add(new("Reason", "invalid_reason", "A reason of at most 2,000 characters is required."));
-        if (string.IsNullOrWhiteSpace(command.TermsSnapshot) || command.TermsSnapshot.Trim().Length > 8000)
-            errors.Add(new("TermsSnapshot", "invalid_terms_snapshot", "A non-empty terms snapshot of at most 8,000 characters is required."));
         if (string.IsNullOrWhiteSpace(command.EvidenceReference) || command.EvidenceReference.Trim().Length > 1000)
             errors.Add(new("EvidenceReference", "invalid_evidence_reference", "A documented evidence reference of at most 1,000 characters is required."));
         if (command.EmployeeCredentials is null ||
