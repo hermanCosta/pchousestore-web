@@ -37,6 +37,29 @@ public sealed record RecordServiceDepositReceiptCommand(
     EmployeeCredentialChallenge? EmployeeCredentials,
     Guid IdempotencyKey);
 
+public sealed record ForfeitServiceDepositCommand(
+    long ServiceOrderId,
+    long ServiceDepositId,
+    decimal Amount,
+    string Reason,
+    string TermsSnapshot,
+    string EvidenceReference,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
+public sealed record DepositForfeitureDto(
+    string EventId,
+    string ServiceDepositId,
+    decimal Amount,
+    decimal AvailableHeld,
+    string DepositStatus,
+    string Reason,
+    string TermsSnapshot,
+    string EvidenceReference,
+    DateTime OccurredAtUtc,
+    long EmployeeId,
+    string EmployeeNameSnapshot);
+
 public sealed record ApplyServiceDepositCommand(
     long ServiceOrderId,
     long ServiceDepositId,
@@ -100,6 +123,10 @@ public interface IServiceDepositRepository
         ApplyServiceDepositCommand command,
         ValidatedEmployee actor,
         CancellationToken cancellationToken = default);
+    Task<DepositForfeitureDto> ForfeitAsync(
+        ForfeitServiceDepositCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default);
 }
 
 public interface IServiceDepositCommandHandler
@@ -112,5 +139,8 @@ public interface IServiceDepositCommandHandler
         CancellationToken cancellationToken = default);
     Task<DepositApplicationDto> ApplyAsync(
         ApplyServiceDepositCommand command,
+        CancellationToken cancellationToken = default);
+    Task<DepositForfeitureDto> ForfeitAsync(
+        ForfeitServiceDepositCommand command,
         CancellationToken cancellationToken = default);
 }
