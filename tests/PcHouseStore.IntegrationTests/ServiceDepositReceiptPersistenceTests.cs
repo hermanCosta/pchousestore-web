@@ -182,6 +182,88 @@ public sealed class ServiceDepositReceiptPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task RecordServiceOrderPaymentAsync_PersistsSettledCashCardPaymentsAndCanonicalReplay()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_service_order_payment_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var history = new ServiceOrderHistoryRepository(
+                context,
+                new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+            var repository = new PaymentReceiptRepository(
+                context,
+                session,
+                history,
+                new ServiceOrderSettlementStockConsumer(context),
+                new SaleSettlementStockConsumer(context),
+                TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Payment Actor", "EMPLOYEE");
+
+            var cashCommand = new RecordServiceOrderPaymentCommand(
+                seed.ServiceOrderId,
+                [new PaymentReceiptAllocation("CASH", 40m, 40m, 0m)],
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid());
+            var cash = await repository.RecordServiceOrderPaymentAsync(cashCommand, actor);
+            var cashReplay = await repository.RecordServiceOrderPaymentAsync(cashCommand, actor);
+
+            Assert.Equal(cash.PaymentTransactionId, cashReplay.PaymentTransactionId);
+            Assert.Equal(40m, cash.AmountApplied);
+            Assert.Equal(60m, cash.BalanceDue);
+            Assert.Equal(1, await context.PaymentTransactions.CountAsync());
+            Assert.Equal(1, await context.PaymentAllocations.CountAsync());
+            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync());
+
+            var cardCommand = new RecordServiceOrderPaymentCommand(
+                seed.ServiceOrderId,
+                [new PaymentReceiptAllocation("CARD", 60m, ProviderReference: "terminal-payment-100")],
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid());
+            var card = await repository.RecordServiceOrderPaymentAsync(cardCommand, actor);
+
+            Assert.Equal(60m, card.AmountApplied);
+            Assert.Equal(0m, card.BalanceDue);
+            Assert.Equal(2, await context.PaymentTransactions.CountAsync());
+            Assert.Equal(2, await context.PaymentAllocations.CountAsync());
+            Assert.Equal(2, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(0m, await context.ServiceOrders.Select(order => order.BalanceDue).SingleAsync());
+
+            var persistedPayments = await context.PaymentTransactions.OrderBy(payment => payment.Id).ToListAsync();
+            Assert.All(persistedPayments, payment =>
+            {
+                Assert.Equal("PAYMENT", payment.Kind);
+                Assert.Equal("SETTLED", payment.Status);
+                Assert.Equal(seed.ServiceOrderId, payment.ServiceOrderId);
+                Assert.Equal(seed.EmployeeId, payment.EmployeeId);
+                Assert.Null(payment.ServiceDepositId);
+            });
+            Assert.Equal("terminal-payment-100", await context.PaymentAllocations
+                .Where(allocation => allocation.PaymentTransactionId == persistedPayments[1].Id)
+                .Select(allocation => allocation.ProviderReference)
+                .SingleAsync());
+            Assert.Equal(2, await context.ServiceOrderHistory.CountAsync(entry => entry.EntryType == "PAYMENT_RECEIVED"));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
     {
         var now = DateTime.UtcNow;
