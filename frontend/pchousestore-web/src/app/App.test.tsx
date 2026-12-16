@@ -50,7 +50,9 @@ vi.mock("../sales/Sales", () => ({
 }));
 
 vi.mock("../cashClosing/CashClosing", () => ({
-  default: () => <div data-testid="cash-closing-workspace">Cash closing workspace</div>,
+  default: () => (
+    <div data-testid="cash-closing-workspace">Cash closing workspace</div>
+  ),
 }));
 
 const shopSession = {
@@ -203,7 +205,9 @@ describe("Application shell navigation", () => {
     expect(
       screen.getByRole("button", { name: "Cash closing" }),
     ).toHaveAttribute("aria-current", "page");
-    expect(screen.getByTestId("cash-closing-workspace")).toBeInTheDocument();
+    expect(
+      screen.getByTestId("cash-closing-workspace"),
+    ).toBeInTheDocument();
   });
 
   it("navigates to the Parts to Buy workspace", async () => {

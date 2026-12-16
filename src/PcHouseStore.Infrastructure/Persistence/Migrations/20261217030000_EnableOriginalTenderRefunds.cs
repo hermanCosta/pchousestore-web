@@ -377,11 +377,15 @@ public partial class EnableOriginalTenderRefunds : Migration
                                 USING ERRCODE = 'check_violation';
                         END IF;
                     ELSE
-                        IF NOT allocation_row.shop_enabled
-                           OR allocation_row.original_payment_allocation_id IS NOT NULL
+                        IF NOT allocation_row.shop_enabled THEN
+                            RAISE EXCEPTION 'payment_method_not_enabled_for_shop'
+                                USING ERRCODE = 'check_violation';
+                        END IF;
+
+                        IF allocation_row.original_payment_allocation_id IS NOT NULL
                            OR allocation_row.cash_paid_out IS NOT NULL
                            OR allocation_row.card_refunded_amount IS NOT NULL THEN
-                            RAISE EXCEPTION 'payment_method_not_enabled_or_invalid_payment_allocation'
+                            RAISE EXCEPTION 'invalid_payment_allocation_shape'
                                 USING ERRCODE = 'check_violation';
                         END IF;
 
