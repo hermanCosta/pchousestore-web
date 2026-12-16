@@ -432,8 +432,8 @@ public sealed class CashClosingRepository(
             where payment.CompanyId == closing.CompanyId &&
                   payment.ShopId == closing.ShopId &&
                   payment.Status == "SETTLED" &&
-                  payment.CreatedAt >= utcStart &&
-                  payment.CreatedAt < utcEnd &&
+                  payment.SettledAt >= utcStart &&
+                  payment.SettledAt < utcEnd &&
                   method.Code == "CASH" &&
                   (payment.Kind == "PAYMENT" ||
                    payment.Kind == "DEPOSIT_RECEIPT" ||
