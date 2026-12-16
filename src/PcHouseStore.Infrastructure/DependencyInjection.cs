@@ -18,6 +18,7 @@ using PcHouseStore.Application.Sales.Stock;
 using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Stock.Settlement;
 using PcHouseStore.Application.Sales.Delivery;
+using PcHouseStore.Application.Sales.Cancellation;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
@@ -51,6 +52,8 @@ public static class DependencyInjection
         services.AddScoped<ISaleListRepository, SaleListRepository>();
         services.AddScoped<ISaleStockReservationRepository, SaleStockReservationRepository>();
         services.AddScoped<ISaleDeliveryRepository, SaleDeliveryRepository>();
+        services.AddScoped<ISaleCancellationRepository, SaleCancellationRepository>();
+        services.AddScoped<ISaleCancellationStockConsumer, SaleCancellationStockConsumer>();
         services.AddScoped<IServiceOrderStartWorkRepository, ServiceOrderStartWorkRepository>();
         services.AddScoped<IServiceOrderDiagnosisRepository, ServiceOrderDiagnosisRepository>();
         services.AddScoped<IServiceOrderMarkNotFixedRepository, ServiceOrderMarkNotFixedRepository>();
