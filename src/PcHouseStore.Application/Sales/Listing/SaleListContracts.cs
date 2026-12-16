@@ -1,3 +1,5 @@
+using PcHouseStore.Application.Finance.Refunds;
+
 namespace PcHouseStore.Application.Sales.Listing;
 
 public sealed record SaleListQuery(
@@ -74,7 +76,8 @@ public sealed record SaleDetailsDto(
     string? CancellationReason,
     int? ReleasedReservationQuantity,
     IReadOnlyList<SaleDetailsLineDto> Lines,
-    IReadOnlyList<SalePaymentDto> Payments);
+    IReadOnlyList<SalePaymentDto> Payments,
+    IReadOnlyList<PaymentRefundDto> Refunds);
 
 public sealed class SaleDetailsNotFoundException()
     : Exception("The Sale was not found in the active Shop.");

@@ -194,6 +194,65 @@ public sealed class SaleListRepository(
                         reservedRefundAmounts.GetValueOrDefault(allocation.Id), 0m),
                     allocation.ProviderReference))
                 .ToArray())).ToArray();
+
+        var refundTransactions = await dbContext.PaymentTransactions.AsNoTracking()
+            .Where(payment => payment.CompanyId == companyId && payment.ShopId == shopId &&
+                              payment.SaleId == sale.Id && payment.Kind == "REFUND")
+            .OrderByDescending(payment => payment.CreatedAt)
+            .ThenByDescending(payment => payment.Id)
+            .Select(payment => new
+            {
+                payment.Id,
+                payment.OriginalTransactionId,
+                payment.Status,
+                payment.AmountApplied,
+                payment.CurrencyCode,
+                payment.Reason,
+                payment.CreatedAt,
+                payment.SettledAt
+            })
+            .ToArrayAsync(cancellationToken);
+        var refundIds = refundTransactions.Select(refund => refund.Id).ToArray();
+        var refundAllocations = await (from allocation in dbContext.PaymentAllocations.AsNoTracking()
+                                       join paymentMethod in dbContext.PaymentMethods.AsNoTracking()
+                                           on allocation.PaymentMethodId equals paymentMethod.Id
+                                       where refundIds.Contains(allocation.PaymentTransactionId)
+                                       orderby allocation.Id
+                                       select new
+                                       {
+                                           allocation.Id,
+                                           allocation.PaymentTransactionId,
+                                           allocation.OriginalPaymentAllocationId,
+                                           PaymentMethodCode = paymentMethod.Code,
+                                           allocation.AmountApplied,
+                                           allocation.CashPaidOut,
+                                           allocation.CardRefundedAmount,
+                                           allocation.ProviderReference
+                                       }).ToArrayAsync(cancellationToken);
+        var refunds = refundTransactions.Select(refund => new PaymentRefundDto(
+            refund.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "SALE",
+            sale.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            refund.OriginalTransactionId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+            "REFUND",
+            refund.Status,
+            refund.AmountApplied,
+            refund.CurrencyCode,
+            refund.Reason ?? string.Empty,
+            refund.CreatedAt,
+            refund.SettledAt,
+            refundAllocations
+                .Where(allocation => allocation.PaymentTransactionId == refund.Id)
+                .Select(allocation => new PaymentRefundAllocationDto(
+                    allocation.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    allocation.OriginalPaymentAllocationId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                    allocation.PaymentMethodCode,
+                    allocation.AmountApplied,
+                    allocation.CashPaidOut,
+                    allocation.CardRefundedAmount,
+                    allocation.ProviderReference))
+                .ToArray())).ToArray();
+
         var deliveryEvent = await dbContext.SaleEvents.AsNoTracking()
             .Where(saleEvent => saleEvent.CompanyId == companyId &&
                                 saleEvent.SaleId == sale.Id &&
@@ -320,7 +379,8 @@ public sealed class SaleListRepository(
             cancellationReason,
             releasedReservationQuantity,
             lines,
-            payments);
+            payments,
+            refunds);
     }
 
 }
