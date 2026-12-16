@@ -30,6 +30,8 @@ public sealed class PaymentReceiptValidator
                 {
                     if (allocation.AmountTendered is null || allocation.ChangeAmount is null ||
                         allocation.AmountTendered < allocation.AmountApplied || allocation.ChangeAmount < 0m ||
+                        decimal.Round(allocation.AmountTendered ?? 0m, 2) != allocation.AmountTendered ||
+                        decimal.Round(allocation.ChangeAmount ?? 0m, 2) != allocation.ChangeAmount ||
                         allocation.ChangeAmount > allocation.AmountTendered ||
                         allocation.AmountTendered - allocation.ChangeAmount != allocation.AmountApplied)
                         errors.Add(new($"{field}.cash", "invalid_cash_tender", "CASH requires tendered amount and change, where tendered minus change equals applied amount."));
