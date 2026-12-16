@@ -96,8 +96,7 @@ export default function Sales() {
   const [cancellationConfirmationOpen, setCancellationConfirmationOpen] =
     useState(false);
   const [cancellationReason, setCancellationReason] = useState("");
-  const [cancellationEmployeeCode, setCancellationEmployeeCode] =
-    useState("");
+  const [cancellationEmployeeCode, setCancellationEmployeeCode] = useState("");
   const [cancellationEmployeePassword, setCancellationEmployeePassword] =
     useState("");
   const [cancellationBusy, setCancellationBusy] = useState(false);
@@ -937,9 +936,9 @@ export default function Sales() {
                   saleDetails.amountPaid > 0 &&
                   saleDetails.balanceDue > 0 && (
                     <p className="sales-cancellation-blocked">
-                      Cancellation is unavailable because this Sale has
-                      settled payments. A separate refund workflow is
-                      required; cancellation does not reverse payments.
+                      Cancellation is unavailable because this Sale has settled
+                      payments. A separate refund workflow is required;
+                      cancellation does not reverse payments.
                     </p>
                   )}
 
