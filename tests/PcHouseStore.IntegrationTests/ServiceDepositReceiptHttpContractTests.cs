@@ -65,6 +65,72 @@ public sealed class ServiceDepositReceiptHttpContractTests
         Assert.Equal("deposit_target_exceeded", json.RootElement.GetProperty("code").GetString());
     }
 
+    [Fact]
+    public async Task ApplicationEndpoint_MapsOptionalItemAndReturnsUpdatedBalances()
+    {
+        var handler = new StubDepositHandler();
+        var context = CreateContext();
+        var request = new ApplyServiceDepositHttpRequest("4501", 25m, "EMP001", "employee-secret");
+
+        await ExecuteApplicationAsync(context, 1201, 350, request, Guid.NewGuid().ToString(), handler);
+
+        Assert.Equal(201, context.Response.StatusCode);
+        Assert.NotNull(handler.ApplicationCommand);
+        Assert.Equal(1201, handler.ApplicationCommand.ServiceOrderId);
+        Assert.Equal(350, handler.ApplicationCommand.ServiceDepositId);
+        Assert.Equal(4501, handler.ApplicationCommand.ServiceOrderItemId);
+        Assert.Equal(25m, handler.ApplicationCommand.AmountApplied);
+        Assert.Equal("EMP001", handler.ApplicationCommand.EmployeeCredentials!.EmployeeCode);
+        context.Response.Body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal("702", json.RootElement.GetProperty("id").GetString());
+        Assert.Equal(25m, json.RootElement.GetProperty("availableHeld").GetDecimal());
+        Assert.Equal(75m, json.RootElement.GetProperty("balanceDue").GetDecimal());
+    }
+
+    [Fact]
+    public async Task ApplicationEndpoint_RejectsMalformedOptionalItemIdBeforeCallingHandler()
+    {
+        var handler = new StubDepositHandler();
+        var context = CreateContext();
+
+        await ExecuteApplicationAsync(
+            context, 1201, 350,
+            new ApplyServiceDepositHttpRequest("not-an-id", 25m, "EMP001", "employee-secret"),
+            Guid.NewGuid().ToString(),
+            handler);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.ApplicationCommand);
+    }
+
+    private static async Task ExecuteApplicationAsync(
+        DefaultHttpContext context,
+        long serviceOrderId,
+        long serviceDepositId,
+        ApplyServiceDepositHttpRequest request,
+        string idempotencyKey,
+        IServiceDepositCommandHandler handler)
+    {
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var method = typeof(ServiceOrderEndpoints).GetMethod(
+            "ApplyDepositAsync",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(method!.Invoke(null,
+        [
+            serviceOrderId,
+            serviceDepositId,
+            request,
+            idempotencyKey,
+            handler,
+            context,
+            loggerFactory,
+            CancellationToken.None
+        ]));
+        await (await pending).ExecuteAsync(context);
+    }
+
     private static DefaultHttpContext CreateContext()
     {
         var context = new DefaultHttpContext();
@@ -106,11 +172,25 @@ public sealed class ServiceDepositReceiptHttpContractTests
     private sealed class StubDepositHandler(Exception? exception = null) : IServiceDepositCommandHandler
     {
         public RecordServiceDepositReceiptCommand? ReceiptCommand { get; private set; }
+        public ApplyServiceDepositCommand? ApplicationCommand { get; private set; }
 
         public Task<ServiceDepositDto> CreateAsync(
             CreateServiceDepositCommand command,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<DepositApplicationDto> ApplyAsync(
+            ApplyServiceDepositCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            ApplicationCommand = command;
+            if (exception is not null)
+                return Task.FromException<DepositApplicationDto>(exception);
+            return Task.FromResult(new DepositApplicationDto(
+                "702", "350", "1201", command.ServiceOrderItemId?.ToString(),
+                command.AmountApplied, 25m, "PARTIALLY_DISPOSED", 75m,
+                DateTime.UtcNow, 91, "Snapshot Employee"));
+        }
 
         public Task<ServiceDepositReceiptDto> RecordReceiptAsync(
             RecordServiceDepositReceiptCommand command,
