@@ -568,18 +568,18 @@ public sealed class CashClosingRepository(
             .OrderByDescending(item => item.Denomination)
             .Select(item => new CashCountDenominationDto(item.Denomination, item.Quantity, item.Subtotal))
             .ToArrayAsync(cancellationToken);
-        var corrections = await db.DailyClosingCorrections.AsNoTracking()
+        var correctionRecords = await db.DailyClosingCorrections.AsNoTracking()
             .Where(item => item.DailyClosingId == closing.Id)
             .OrderBy(item => item.CreatedAt)
             .ThenBy(item => item.Id)
-            .Select(item => new DailyClosingCorrectionDto(
-                item.Id.ToString(CultureInfo.InvariantCulture),
-                closing.Id.ToString(CultureInfo.InvariantCulture),
-                item.SignedAmount,
-                item.Reason,
-                item.CreatedAt,
-                item.EmployeeId))
             .ToArrayAsync(cancellationToken);
+        var corrections = correctionRecords.Select(item => new DailyClosingCorrectionDto(
+            item.Id.ToString(CultureInfo.InvariantCulture),
+            closing.Id.ToString(CultureInfo.InvariantCulture),
+            item.SignedAmount,
+            item.Reason,
+            item.CreatedAt,
+            item.EmployeeId)).ToArray();
         return new DailyClosingDto(
             closing.Id.ToString(CultureInfo.InvariantCulture),
             closing.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
