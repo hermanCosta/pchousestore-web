@@ -254,15 +254,9 @@ describe("Sales workspace", () => {
     await user.click(screen.getByRole("button", { name: "View details" }));
     await screen.findByText("Sale #1001");
 
-    await user.type(
-      screen.getByLabelText("Amount applied (€)"),
-      "30",
-    );
+    await user.type(screen.getByLabelText("Amount applied (€)"), "30");
     await user.type(screen.getByLabelText("Cash received (€)"), "30");
-    await user.type(
-      screen.getByLabelText("Employee code for payment"),
-      "EMP001",
-    );
+    await user.type(screen.getByLabelText("Employee code for payment"), "EMP001");
     await user.type(
       screen.getByLabelText("Employee password for payment"),
       "secret",
@@ -307,10 +301,7 @@ describe("Sales workspace", () => {
         "Take payment on the external card terminal first. Record it here only after approval.",
       ),
     ).toBeInTheDocument();
-    await user.type(
-      screen.getByLabelText("Amount applied (€)"),
-      "20",
-    );
+    await user.type(screen.getByLabelText("Amount applied (€)"), "20");
     await user.type(
       screen.getByLabelText("Terminal approval reference"),
       "terminal-approved-123",
@@ -383,10 +374,7 @@ describe("Sales workspace", () => {
     await screen.findByText("#1001");
     await user.click(screen.getByRole("button", { name: "View details" }));
     await screen.findByText("Sale #1001");
-    await user.type(
-      screen.getByLabelText("Amount applied (€)"),
-      "100",
-    );
+    await user.type(screen.getByLabelText("Amount applied (€)"), "100");
     await user.type(screen.getByLabelText("Cash received (€)"), "100");
     await user.type(
       screen.getByLabelText("Employee code for payment"),
