@@ -1401,6 +1401,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasColumnName("valid_until");
 
                     b.Property<string>("TermsSnapshot")
+                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("terms_snapshot");
 
