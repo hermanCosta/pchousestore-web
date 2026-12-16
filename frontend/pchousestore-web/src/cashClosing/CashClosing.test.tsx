@@ -141,7 +141,9 @@ describe("Cash closing workspace", () => {
     ).toBeInTheDocument();
   });
 
-  it("records employee-attributed cash movements and refreshes the drawer", async () => {
+  it(
+    "records employee-attributed cash movements and refreshes the drawer",
+    async () => {
     const user = userEvent.setup();
     vi.mocked(getCurrentDailyClosing)
       .mockResolvedValueOnce(openClosing)
@@ -165,7 +167,9 @@ describe("Cash closing workspace", () => {
     await user.click(screen.getByRole("button", { name: "Record movement" }));
 
     expect(screen.getByRole("dialog")).toHaveTextContent("Employee");
-    await user.click(screen.getByRole("button", { name: "Confirm credentials" }));
+    await user.click(
+      screen.getByRole("button", { name: "Confirm credentials" }),
+    );
 
     await waitFor(() =>
       expect(recordCashMovement).toHaveBeenCalledWith(
@@ -190,7 +194,9 @@ describe("Cash closing workspace", () => {
     expect(screen.getByText("€115.00")).toBeInTheDocument();
   });
 
-  it("shows post-close corrections without changing the original snapshot", async () => {
+  it(
+    "shows post-close corrections without changing the original snapshot",
+    async () => {
     const user = userEvent.setup();
     vi.mocked(getCurrentDailyClosing).mockResolvedValue(closedClosing);
     vi.mocked(createDailyClosingCorrection).mockResolvedValue(
@@ -206,7 +212,9 @@ describe("Cash closing workspace", () => {
     await user.type(screen.getByLabelText("Signed amount (€)"), "-1");
     await user.type(screen.getByLabelText("Reason"), "Additional correction");
     await user.click(screen.getByRole("button", { name: "Add correction" }));
-    await user.click(screen.getByRole("button", { name: "Confirm credentials" }));
+    await user.click(
+      screen.getByRole("button", { name: "Confirm credentials" }),
+    );
 
     await waitFor(() =>
       expect(createDailyClosingCorrection).toHaveBeenCalledWith(
