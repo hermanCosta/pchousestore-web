@@ -11,6 +11,7 @@ using NpgsqlTypes;
 using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.Stock.Settlement;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
@@ -20,6 +21,7 @@ public sealed class PaymentReceiptRepository(
     PcHouseStoreDbContext db,
     IShopSessionContext shopSession,
     IServiceOrderHistoryRepository historyRepository,
+    IServiceOrderSettlementStockConsumer stockConsumer,
     TimeProvider timeProvider) : IPaymentReceiptRepository
 {
     private const string OperationCode = "SERVICE_ORDER_PAYMENT_RECEIPT";
@@ -150,7 +152,8 @@ public sealed class PaymentReceiptRepository(
             await db.SaveChangesAsync(cancellationToken);
 
             if (order.BalanceDue == 0m && order.Status == "FIXED")
-                await ConsumeFixedOrderReservationsAsync(order, companyId, shopId, actor.EmployeeId, now, cancellationToken);
+                await stockConsumer.ConsumeFixedServiceOrderReservationsAsync(
+                    order.Id, companyId, shopId, actor.EmployeeId, order.DisplayNumber, now, cancellationToken);
 
             historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
                 companyId, order.Id, shopId, actor.EmployeeId, actor.EmployeeNameSnapshot,
@@ -194,66 +197,6 @@ public sealed class PaymentReceiptRepository(
             db.ChangeTracker.Clear();
             throw;
         }
-    }
-
-    private async Task ConsumeFixedOrderReservationsAsync(
-        ServiceOrderRecord order, long companyId, long shopId, long employeeId, DateTime now,
-        CancellationToken cancellationToken)
-    {
-        var lines = await db.InventoryReservationLines
-            .FromSqlInterpolated($"""
-                SELECT * FROM inventory_reservation_line
-                WHERE service_order_id = {order.Id}
-                  AND company_id = {companyId}
-                  AND shop_id = {shopId}
-                ORDER BY id
-                FOR UPDATE
-                """)
-            .ToListAsync(cancellationToken);
-
-        var activeLines = lines.Select(line => new
-        {
-            Line = line,
-            Quantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased
-        }).Where(x => x.Quantity > 0).ToArray();
-        var inventoryIds = activeLines.Select(x => x.Line.ShopInventoryId).Distinct().OrderBy(id => id).ToArray();
-        var inventories = await db.ShopInventories
-            .FromSqlInterpolated($"""
-                SELECT * FROM shop_inventory
-                WHERE id = ANY({inventoryIds})
-                  AND shop_id = {shopId}
-                  AND company_id = {companyId}
-                ORDER BY id
-                FOR UPDATE
-                """)
-            .ToDictionaryAsync(x => x.Id, cancellationToken);
-
-        foreach (var reservation in activeLines)
-        {
-            var line = reservation.Line;
-            var activeQuantity = reservation.Quantity;
-            if (!inventories.TryGetValue(line.ShopInventoryId, out var inventory) ||
-                inventory.ProductCatalogItemId != line.ProductCatalogItemId ||
-                inventory.QuantityOnHand < activeQuantity)
-                throw new PaymentReceiptException("stock_balance_insufficient",
-                    "A reserved inventory balance is unavailable for final ServiceOrder settlement.", 409);
-            line.QuantityConsumed = checked(line.QuantityConsumed + activeQuantity);
-            inventory.QuantityOnHand = checked(inventory.QuantityOnHand - activeQuantity);
-            db.InventoryMovements.Add(new InventoryMovementRecord
-            {
-                CompanyId = companyId,
-                ShopId = shopId,
-                ProductCatalogItemId = line.ProductCatalogItemId,
-                ShopInventoryId = inventory.Id,
-                QuantityDelta = -activeQuantity,
-                MovementKind = "SERVICE_CONSUMPTION",
-                EmployeeId = employeeId,
-                OccurredAt = now,
-                Reason = $"Service order {order.DisplayNumber} full financial settlement.",
-                InventoryReservationLineId = line.Id
-            });
-        }
-        await db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<IdempotencyClaim> ClaimIdempotencyAsync(
