@@ -36,7 +36,6 @@ public sealed class CashClosingRepository(
         closing ??= await db.DailyClosings.AsNoTracking()
             .Where(item => item.CompanyId == shopSession.CompanyId &&
                            item.ShopId == shopSession.ShopId &&
-                           item.Status == "OPEN" &&
                            item.BusinessDate < businessDate)
             .OrderByDescending(item => item.BusinessDate)
             .FirstOrDefaultAsync(cancellationToken);
