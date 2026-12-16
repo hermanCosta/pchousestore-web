@@ -1237,3 +1237,10 @@ The authoritative financial projection is exposed independently of the aggregate
 - Deposit `availableHeld`, `receiptsSettled`, `applicationsTotal`, `refundsSettled` and `forfeituresTotal` are distinct projections. Do not treat a held deposit as an applied payment or combine these values into a second balance.
 - The frontend client uses the authenticated Shop access token, supports request cancellation, and exposes API status/code/message errors. It does not implement financial writes; receipts, deposit applications, refunds and forfeitures remain the responsibility of their existing FIN-01 commands.
 - This endpoint is not a substitute for the complete ServiceOrder detail projection in section 7.1 and does not authorize access to any other Shop's financial data.
+
+### FIN-01 financial details in the ServiceOrder list
+
+- Each ServiceOrder row may expand a read-only financial details panel using the FIN-01 financial details endpoint.
+- The panel presents the server-provided order total, settled payments, applied deposits, settled refunds and balance due. The client must not derive or reconcile the balance locally.
+- Payment transactions and their tender allocations are displayed separately from deposits. Deposit held amounts, settled receipts, applications, settled refunds and forfeitures remain distinct values.
+- The panel is loaded on demand, supports cancellation when closed/unmounted, and offers retry after a read failure. It introduces no payment, deposit, refund or stock mutation.
