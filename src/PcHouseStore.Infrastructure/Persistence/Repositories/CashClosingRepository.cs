@@ -338,6 +338,96 @@ public sealed class CashClosingRepository(
         }
     }
 
+    public async Task<DailyClosingCorrectionDto> CreateCorrectionAsync(
+        CreateDailyClosingCorrectionCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            await SetTransactionTimeoutsAsync(cancellationToken);
+            await GetActiveShopAsync(cancellationToken);
+            var closing = await db.DailyClosings
+                .FromSqlInterpolated($"""
+                    SELECT * FROM daily_closing
+                    WHERE id = {command.DailyClosingId}
+                      AND shop_id = {shopSession.ShopId}
+                      AND company_id = {shopSession.CompanyId}
+                    FOR UPDATE
+                    """)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (closing is null)
+                throw new CashClosingException(
+                    "daily_closing_not_found",
+                    "The daily closing was not found in the active Shop.",
+                    404);
+
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var reason = command.Reason.Trim();
+            var hash = CalculateRequestHash(new { closing.Id, command.SignedAmount, reason });
+            var claim = await ClaimIdempotencyAsync(
+                shopSession.ShopId, "DAILY_CASH_CORRECTION", "DailyClosing", closing.Id,
+                command.IdempotencyKey, hash, now, cancellationToken);
+            if (claim is IdempotencyReplay replay)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return JsonSerializer.Deserialize<DailyClosingCorrectionDto>(replay.ResponseBody, JsonOptions)
+                    ?? throw new InvalidOperationException("The stored daily cash correction response is invalid.");
+            }
+            if (closing.Status != "CLOSED")
+                throw new CashClosingException(
+                    "daily_closing_not_closed",
+                    "A correction can only reference a CLOSED daily cash snapshot.",
+                    409);
+
+            var correction = new DailyClosingCorrectionRecord
+            {
+                CompanyId = shopSession.CompanyId,
+                ShopId = shopSession.ShopId,
+                DailyClosingId = closing.Id,
+                EmployeeId = actor.EmployeeId,
+                SignedAmount = command.SignedAmount,
+                Reason = reason,
+                CreatedAt = now
+            };
+            db.DailyClosingCorrections.Add(correction);
+            await db.SaveChangesAsync(cancellationToken);
+
+            var response = new DailyClosingCorrectionDto(
+                correction.Id.ToString(CultureInfo.InvariantCulture),
+                closing.Id.ToString(CultureInfo.InvariantCulture),
+                correction.SignedAmount,
+                correction.Reason,
+                correction.CreatedAt,
+                actor.EmployeeId);
+            await CompleteIdempotencyAsync(
+                shopSession.ShopId, "DAILY_CASH_CORRECTION", "DailyClosing", closing.Id,
+                command.IdempotencyKey, JsonSerializer.Serialize(response, JsonOptions), now, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return response;
+        }
+        catch (CashClosingException)
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+        catch (PostgresException exception) when (exception.SqlState is "55P03" or "57014")
+        {
+            db.ChangeTracker.Clear();
+            throw new CashClosingException(
+                "daily_closing_conflict",
+                "The daily closing is being changed by another request. Refresh and retry with the same Idempotency-Key.",
+                409,
+                innerException: exception);
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
     private async Task<DailyClosingRecord> LockCurrentClosingAsync(
         DateOnly businessDate,
         CancellationToken cancellationToken,
@@ -478,6 +568,18 @@ public sealed class CashClosingRepository(
             .OrderByDescending(item => item.Denomination)
             .Select(item => new CashCountDenominationDto(item.Denomination, item.Quantity, item.Subtotal))
             .ToArrayAsync(cancellationToken);
+        var corrections = await db.DailyClosingCorrections.AsNoTracking()
+            .Where(item => item.DailyClosingId == closing.Id)
+            .OrderBy(item => item.CreatedAt)
+            .ThenBy(item => item.Id)
+            .Select(item => new DailyClosingCorrectionDto(
+                item.Id.ToString(CultureInfo.InvariantCulture),
+                closing.Id.ToString(CultureInfo.InvariantCulture),
+                item.SignedAmount,
+                item.Reason,
+                item.CreatedAt,
+                item.EmployeeId))
+            .ToArrayAsync(cancellationToken);
         return new DailyClosingDto(
             closing.Id.ToString(CultureInfo.InvariantCulture),
             closing.BusinessDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -491,7 +593,8 @@ public sealed class CashClosingRepository(
             closing.OpenedByEmployeeId,
             closing.ClosedAt,
             closing.ClosedByEmployeeId,
-            counts);
+            counts,
+            corrections);
     }
 
     private async Task SetTransactionTimeoutsAsync(CancellationToken cancellationToken) =>
