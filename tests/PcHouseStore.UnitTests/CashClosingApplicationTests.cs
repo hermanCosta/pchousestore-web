@@ -14,6 +14,15 @@ public sealed class CashClosingApplicationTests
     public void DailyCashPermission_AllowsOnlyManagerAndAdmin(string? profile, bool expected) =>
         Assert.Equal(expected, DailyCashPermission.IsAllowedProfile(profile));
 
+    [Theory]
+    [InlineData("EMPLOYEE", true)]
+    [InlineData("MANAGER", true)]
+    [InlineData("ADMIN", true)]
+    [InlineData("TECHNICIAN", false)]
+    [InlineData(null, false)]
+    public void CashMovementPermission_AllowsAllActiveEmployeeProfiles(string? profile, bool expected) =>
+        Assert.Equal(expected, CashMovementPermission.IsAllowedProfile(profile));
+
     [Fact]
     public void OpenValidator_AcceptsZeroOpeningFloatAndRejectsInvalidMoney()
     {
