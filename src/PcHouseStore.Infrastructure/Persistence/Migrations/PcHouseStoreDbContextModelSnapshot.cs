@@ -3815,6 +3815,9 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                     b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_daily_closing_id_shop_company");
                     b.HasIndex("ShopId", "BusinessDate").IsUnique().HasDatabaseName("uq_daily_closing_shop_business_date");
                     b.HasIndex("CompanyId", "BusinessDate", "Status").HasDatabaseName("ix_daily_closing_company_business_date_status");
+                    b.HasIndex("ShopId", "CompanyId").HasDatabaseName("ix_daily_closing_shop_company");
+                    b.HasIndex("OpenedByEmployeeId", "CompanyId").HasDatabaseName("ix_daily_closing_opened_by_employee_company");
+                    b.HasIndex("ClosedByEmployeeId", "CompanyId").HasDatabaseName("ix_daily_closing_closed_by_employee_company");
                     b.ToTable("daily_closing", null, t =>
                         {
                             t.HasCheckConstraint("ck_daily_closing_status_snapshot", "(status = 'OPEN' AND expected_cash IS NULL AND counted_cash IS NULL AND cash_variance IS NULL AND variance_reason IS NULL AND closed_by_employee_id IS NULL AND closed_at IS NULL) OR (status = 'CLOSED' AND expected_cash IS NOT NULL AND counted_cash IS NOT NULL AND cash_variance IS NOT NULL AND closed_by_employee_id IS NOT NULL AND closed_at IS NOT NULL AND cash_variance = counted_cash - expected_cash AND (cash_variance = 0 OR COALESCE(length(btrim(variance_reason)), 0) > 0))");
@@ -3837,6 +3840,7 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                     b.Property<decimal>("Subtotal").HasColumnType("numeric(19,2)").HasColumnName("subtotal");
                     b.HasKey("Id");
                     b.HasIndex("DailyClosingId", "Denomination").IsUnique().HasDatabaseName("uq_daily_closing_cash_count_denomination");
+                    b.HasIndex("DailyClosingId", "ShopId", "CompanyId").HasDatabaseName("ix_daily_closing_cash_count_closing_scope");
                     b.ToTable("daily_closing_cash_count", null, t =>
                         {
                             t.HasCheckConstraint("ck_daily_closing_cash_count_denomination", "denomination IN (500, 200, 100, 50, 20, 10, 5, 2, 1, 0.50, 0.20, 0.10, 0.05, 0.02, 0.01)");
@@ -3859,6 +3863,8 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                     b.Property<DateTime>("OccurredAt").HasColumnType("timestamp with time zone").HasColumnName("occurred_at");
                     b.HasKey("Id");
                     b.HasIndex("DailyClosingId", "OccurredAt", "Id").HasDatabaseName("ix_cash_movement_closing_occurred");
+                    b.HasIndex("DailyClosingId", "ShopId", "CompanyId").HasDatabaseName("ix_cash_movement_closing_scope");
+                    b.HasIndex("EmployeeId", "CompanyId").HasDatabaseName("ix_cash_movement_employee_company");
                     b.ToTable("cash_movement", null, t =>
                         {
                             t.HasCheckConstraint("ck_cash_movement_type", "movement_type IN ('CASH_IN', 'CASH_OUT', 'SAFE_DROP')");
@@ -3880,6 +3886,8 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                     b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
                     b.HasKey("Id");
                     b.HasIndex("DailyClosingId", "CreatedAt", "Id").HasDatabaseName("ix_daily_closing_correction_closing_created");
+                    b.HasIndex("DailyClosingId", "ShopId", "CompanyId").HasDatabaseName("ix_daily_closing_correction_closing_scope");
+                    b.HasIndex("EmployeeId", "CompanyId").HasDatabaseName("ix_daily_closing_correction_employee_company");
                     b.ToTable("daily_closing_correction", null, t =>
                         {
                             t.HasCheckConstraint("ck_daily_closing_correction_amount", "signed_amount <> 0");
