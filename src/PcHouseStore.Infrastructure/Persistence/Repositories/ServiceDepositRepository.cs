@@ -618,7 +618,7 @@ public sealed class ServiceDepositRepository(
                 EventType = "FORFEITED",
                 Amount = command.Amount,
                 Reason = reason,
-                TermsSnapshot = termsSnapshot,
+                TermsSnapshot = deposit.TermsSnapshot,
                 EvidenceReference = evidenceReference,
                 OccurredAt = now
             };
