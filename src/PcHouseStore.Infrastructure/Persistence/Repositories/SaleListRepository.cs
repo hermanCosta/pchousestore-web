@@ -123,6 +123,12 @@ public sealed class SaleListRepository(
                 CustomerPhone = row.PhoneE164
             }).SingleAsync(cancellationToken);
 
+        var amountPaid = await dbContext.PaymentTransactions.AsNoTracking()
+            .Where(payment => payment.CompanyId == companyId && payment.SaleId == sale.Id &&
+                              payment.Kind == "PAYMENT" && payment.Status == "SETTLED")
+            .SumAsync(payment => (decimal?)payment.AmountApplied, cancellationToken) ?? 0m;
+        var balanceDue = sale.Total - amountPaid;
+
         var saleItems = await dbContext.SaleItems.AsNoTracking()
             .Where(item => item.SaleId == sale.Id && item.CompanyId == companyId)
             .OrderBy(item => item.Id)
@@ -161,7 +167,8 @@ public sealed class SaleListRepository(
 
         var lines = saleItems.Select(item =>
         {
-            var canReserve = item.ItemKindSnapshot == "PRODUCT" &&
+            var canReserve = sale.Status == "OPEN" && balanceDue > 0m &&
+                             item.ItemKindSnapshot == "PRODUCT" &&
                              catalogue.TryGetValue(item.CatalogItemId, out var catalogueItem) &&
                              catalogueItem.InventoryTrackingMode == "QUANTITY";
             var activeReserved = canReserve && reservations.TryGetValue(item.Id, out var quantity)
@@ -198,6 +205,8 @@ public sealed class SaleListRepository(
             customer.CustomerPhone,
             sale.CurrencyCode,
             sale.Total,
+            amountPaid,
+            balanceDue,
             lines);
     }
 
