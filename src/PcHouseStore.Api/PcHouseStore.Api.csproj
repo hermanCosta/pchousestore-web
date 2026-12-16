@@ -25,6 +25,7 @@
     <Compile Include="SaleStockReservationEndpoints.cs" />
     <Compile Include="PartsToBuyEndpoints.cs" />
     <Compile Include="ServicePartRequirementEndpoints.cs" />
+    <Compile Include="CashClosingEndpoints.cs" />
   </ItemGroup>
 
   <ItemGroup>
