@@ -50,6 +50,14 @@ public sealed class InventoryReservationPersistenceTests
         Assert.True(movement!.FindProperty(nameof(InventoryMovementRecord.InventoryReservationLineId))!.IsNullable);
         Assert.Contains(movement.GetForeignKeys(), foreignKey =>
             foreignKey.PrincipalEntityType.ClrType == typeof(InventoryReservationLineRecord));
+        Assert.Contains(movement.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(SaleRecord) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "SaleId", "ShopId", "CompanyId" }));
+        Assert.Contains(movement.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(SaleItemRecord) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "SaleItemId", "SaleId", "CompanyId" }));
 
         var orderItem = context.Model.FindEntityType(typeof(ServiceOrderItemRecord));
         Assert.Contains(orderItem!.GetKeys(), key =>
