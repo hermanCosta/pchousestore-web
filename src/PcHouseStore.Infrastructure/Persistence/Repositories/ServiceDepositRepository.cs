@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
 using PcHouseStore.Application.Finance.ServiceDeposits;
+using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Infrastructure.Persistence;
