@@ -6,7 +6,6 @@ using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Stock.Settlement;
 using PcHouseStore.Application.Sales.Delivery;
 using PcHouseStore.Application.Sales.Cancellation;
-using PcHouseStore.Application.Sales.Stock;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -631,6 +630,25 @@ public sealed class SaleStockReservationPersistenceTests
     {
         public long CompanyId { get; } = companyId;
         public long ShopId { get; } = shopId;
+    }
+
+
+    private static async Task CreateSchemaAsync(string baseConnectionString, string schema)
+    {
+        await using var connection = new NpgsqlConnection(baseConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $\"CREATE SCHEMA \\\"{schema}\\\"\";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task DropSchemaAsync(string baseConnectionString, string schema)
+    {
+        await using var connection = new NpgsqlConnection(baseConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $\"DROP SCHEMA IF EXISTS \\\"{schema}\\\" CASCADE\";
+        await command.ExecuteNonQueryAsync();
     }
 
     private sealed record Seed(
