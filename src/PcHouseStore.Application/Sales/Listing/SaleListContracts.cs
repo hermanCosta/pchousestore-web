@@ -53,6 +53,8 @@ public sealed record SaleDetailsDto(
     decimal Total,
     decimal AmountPaid,
     decimal BalanceDue,
+    DateTime? DeliveredAtUtc,
+    string? DeliveredByEmployeeNameSnapshot,
     IReadOnlyList<SaleDetailsLineDto> Lines);
 
 public sealed class SaleDetailsNotFoundException()
