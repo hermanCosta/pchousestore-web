@@ -13,6 +13,7 @@ public static class CashClosingEndpoints
         cash.MapPost("/daily-closing/openings", OpenAsync);
         cash.MapPost("/daily-closing/movements", RecordMovementAsync);
         cash.MapPost("/daily-closing/close", CloseAsync);
+        cash.MapPost("/daily-closing/{dailyClosingId:long}/corrections", CreateCorrectionAsync);
         return routes;
     }
 
@@ -167,6 +168,48 @@ public static class CashClosingEndpoints
         }
     }
 
+    private static async Task<IResult> CreateCorrectionAsync(
+        long dailyClosingId,
+        CreateDailyClosingCorrectionHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        ICashClosingCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Results.Json(new { code = "invalid_request", message = "A request body is required." }, statusCode: 400);
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Results.Json(new { code = "invalid_request", message = "A valid UUID Idempotency-Key header is required." }, statusCode: 400);
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.CreateCorrectionAsync(new CreateDailyClosingCorrectionCommand(
+                dailyClosingId,
+                request.SignedAmount,
+                request.Reason ?? string.Empty,
+                credentials,
+                key), cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (CashClosingException exception)
+        {
+            return Error(exception);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("CashClosing").LogError(exception,
+                "Daily cash correction failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Results.Json(new { code = "internal_error", message = "The cash correction could not be recorded.", traceId = context.TraceIdentifier }, statusCode: 500);
+        }
+    }
+
     private static IResult Error(CashClosingException exception)
     {
         var body = new Dictionary<string, object?>
@@ -204,3 +247,9 @@ public sealed record CloseDailyClosingHttpRequest(
     string? EmployeePassword);
 
 public sealed record CashCountDenominationHttpRequest(decimal Denomination, int Quantity);
+
+public sealed record CreateDailyClosingCorrectionHttpRequest(
+    decimal SignedAmount,
+    string? Reason,
+    string? EmployeeCode,
+    string? EmployeePassword);
