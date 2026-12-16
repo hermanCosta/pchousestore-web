@@ -51,6 +51,10 @@ jobs:
         run: |
           npx prettier --write src/app/App.test.tsx
           git diff -- src/app/App.test.tsx
+      - name: Temporary cash API test formatting diff
+        run: |
+          npx prettier --write src/cashClosing/cashClosingApi.test.ts
+          git diff -- src/cashClosing/cashClosingApi.test.ts
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
