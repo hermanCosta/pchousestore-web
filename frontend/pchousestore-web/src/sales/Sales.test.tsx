@@ -394,7 +394,9 @@ describe("Sales workspace", () => {
     await screen.findByText("#1001");
     await user.click(screen.getByRole("button", { name: "View details" }));
     await screen.findByText("Sale #1001");
-    await user.click(screen.getByRole("button", { name: "Cancel unpaid Sale" }));
+    await user.click(
+      screen.getByRole("button", { name: "Cancel unpaid Sale" }),
+    );
 
     expect(cancelSale).not.toHaveBeenCalled();
     await user.type(
@@ -409,7 +411,9 @@ describe("Sales workspace", () => {
       screen.getByLabelText("Employee password for cancellation"),
       "secret",
     );
-    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+    await user.click(
+      screen.getByRole("button", { name: "Confirm cancellation" }),
+    );
 
     await waitFor(() =>
       expect(cancelSale).toHaveBeenCalledWith(
@@ -423,7 +427,9 @@ describe("Sales workspace", () => {
     expect(
       screen.getByText(/Cancelled by Cancellation Employee at/),
     ).toBeInTheDocument();
-    expect(screen.getByText("Reason: Customer changed mind")).toBeInTheDocument();
+    expect(
+      screen.getByText("Reason: Customer changed mind"),
+    ).toBeInTheDocument();
     expect(
       screen.getByText("Stock reservation quantity released: 2"),
     ).toBeInTheDocument();
