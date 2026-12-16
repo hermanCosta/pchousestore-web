@@ -48,7 +48,7 @@ public sealed class SaleListApplicationTests
         var handler = new SaleDetailsQueryHandler(repository, new TestShopSession(71, 82));
         var details = new SaleDetailsDto(
             "1001", "OPEN", DateTime.UtcNow, "20", "Test Customer", "+353000000000",
-            "EUR", 50m, 10m, 40m, []);
+            "EUR", 50m, 10m, 40m, null, null, []);
 
         repository.Details = details;
 
