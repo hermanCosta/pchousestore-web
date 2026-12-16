@@ -336,9 +336,11 @@ public partial class EnableOriginalTenderRefunds : Migration
                             RAISE EXCEPTION 'unsupported_refund_payment_method'
                                 USING ERRCODE = 'check_violation';
                         END IF;
-                        refundable_amount := allocation_row.method_code = 'CASH'
-                            ? original_allocation.amount_tendered - original_allocation.change_amount
-                            : original_allocation.amount_applied;
+                        refundable_amount := CASE
+                            WHEN allocation_row.method_code = 'CASH'
+                                THEN original_allocation.amount_tendered - original_allocation.change_amount
+                            ELSE original_allocation.amount_applied
+                        END;
 
                         IF payment_row.status IN ('PENDING', 'FAILED', 'VOIDED') THEN
                             IF allocation_row.cash_paid_out IS NOT NULL
