@@ -14,7 +14,7 @@ public sealed class ServiceDepositRecord
     public DateTime? ValidUntil { get; set; }
     public string Status { get; set; } = "OPEN";
     public bool ReviewRequired { get; set; }
-    public string? TermsSnapshot { get; set; }
+    public string TermsSnapshot { get; set; } = string.Empty;
     public string? Notes { get; set; }
     public long CreatedByEmployeeId { get; set; }
 }
