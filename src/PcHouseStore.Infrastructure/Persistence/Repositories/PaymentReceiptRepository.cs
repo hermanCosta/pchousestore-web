@@ -59,14 +59,6 @@ public sealed class PaymentReceiptRepository(
                     providerReference = x.ProviderReference
                 }).ToArray()
             });
-            var claim = await ClaimIdempotencyAsync(shopId, command.ServiceOrderId, command.IdempotencyKey, requestHash, cancellationToken);
-            if (claim is IdempotencyReplay replay)
-            {
-                await transaction.CommitAsync(cancellationToken);
-                return JsonSerializer.Deserialize<PaymentReceiptDto>(replay.ResponseBody, JsonOptions)
-                    ?? throw new InvalidOperationException("The stored payment receipt response is invalid.");
-            }
-
             var order = await db.ServiceOrders
                 .FromSqlInterpolated($"""
                     SELECT * FROM service_order
@@ -82,6 +74,15 @@ public sealed class PaymentReceiptRepository(
                 throw new PaymentReceiptException("service_order_not_payable", "The ServiceOrder has no outstanding payable balance.", 409);
             if (order.CurrencyCode != "EUR")
                 throw new PaymentReceiptException("unsupported_currency", "Payment receipts are currently restricted to EUR.", 422);
+
+            // The ServiceOrder row is always the first lock for financial mutations.
+            var claim = await ClaimIdempotencyAsync(shopId, command.ServiceOrderId, command.IdempotencyKey, requestHash, cancellationToken);
+            if (claim is IdempotencyReplay replay)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return JsonSerializer.Deserialize<PaymentReceiptDto>(replay.ResponseBody, JsonOptions)
+                    ?? throw new InvalidOperationException("The stored payment receipt response is invalid.");
+            }
 
             var settledTotal = await db.PaymentTransactions.AsNoTracking()
                 .Where(x => x.CompanyId == companyId && x.ServiceOrderId == order.Id &&
