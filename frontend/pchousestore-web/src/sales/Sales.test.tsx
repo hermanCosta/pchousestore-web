@@ -86,12 +86,14 @@ describe("Sales workspace", () => {
       createdAtUtc: "2026-12-16T10:00:00Z",
       settledAtUtc: "2026-12-16T10:00:00Z",
       balanceDue: 70,
-      allocations: [{
-        paymentMethodCode: "CASH",
-        amountApplied: 30,
-        amountTendered: 30,
-        changeAmount: 0,
-      }],
+      allocations: [
+        {
+          paymentMethodCode: "CASH",
+          amountApplied: 30,
+          amountTendered: 30,
+          changeAmount: 0,
+        },
+      ],
     });
     vi.mocked(reserveSaleStock).mockReset().mockResolvedValue({
       saleId: "1001",
@@ -401,7 +403,9 @@ describe("Sales workspace", () => {
         "Fully settled. This Sale is awaiting customer delivery.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Reserve" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reserve" }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Record payment" }),
     ).not.toBeInTheDocument();
