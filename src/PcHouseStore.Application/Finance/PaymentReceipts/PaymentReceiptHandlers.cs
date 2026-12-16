@@ -28,12 +28,12 @@ public sealed class PaymentReceiptValidator
                 catch (OverflowException) { errors.Add(new("allocations", "amount_out_of_range", "Allocation total is outside the supported range.")); }
                 if (method == "CASH")
                 {
-                    if (allocation.AmountTendered is null || allocation.ChangeAmount is null ||
-                        allocation.AmountTendered < allocation.AmountApplied || allocation.ChangeAmount < 0m ||
-                        decimal.Round(allocation.AmountTendered ?? 0m, 2) != allocation.AmountTendered ||
-                        decimal.Round(allocation.ChangeAmount ?? 0m, 2) != allocation.ChangeAmount ||
-                        allocation.ChangeAmount > allocation.AmountTendered ||
-                        allocation.AmountTendered - allocation.ChangeAmount != allocation.AmountApplied)
+                    if (allocation.AmountTendered is not decimal tendered ||
+                        allocation.ChangeAmount is not decimal change ||
+                        tendered < allocation.AmountApplied || change < 0m ||
+                        decimal.Round(tendered, 2) != tendered ||
+                        decimal.Round(change, 2) != change ||
+                        change > tendered || tendered - change != allocation.AmountApplied)
                         errors.Add(new($"{field}.cash", "invalid_cash_tender", "CASH requires tendered amount and change, where tendered minus change equals applied amount."));
                     if (allocation.ProviderReference is not null)
                         errors.Add(new($"{field}.providerReference", "not_supported_for_cash", "Provider reference is only supported for CARD."));
