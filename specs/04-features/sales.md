@@ -72,7 +72,7 @@ Exact routes and DTOs are to be implemented alongside the owning command slices.
 - Read/list Sale: `GET /api/v1/sales`. Shop-scoped; never accept CompanyId/ShopId as authority from the client. Supports search, status, created-date range and bounded page/pageSize. All three profiles are permitted. The financial balance projection remains FIN-01-owned and is not duplicated in this response.
 - Initial UI: the authenticated Sales workspace exposes Shop-scoped listing, Sale creation and expandable Sale details. Quantity-tracked Product lines expose explicit reserve/release controls with fresh employee challenge and idempotency; other line types do not. Payment, delivery and cancellation controls remain hidden until their owning workflows are implemented.
 - Reserve/release: STOCK-owned commands reference the exact SaleItem through `POST /api/v1/sales/{saleId}/items/{saleItemId}/reservations` and `POST /api/v1/sales/{saleId}/items/{saleItemId}/reservation-releases`. Both require a fresh employee challenge and `Idempotency-Key`; Company/Shop and employee identity are backend-derived. All three profiles are permitted. Reservation is partial up to currently available stock and the uncommitted SaleItem quantity; release cannot exceed remaining active reservation. Both operations use the shared reservation ledger/counter and append a SaleEvent. They do not change on-hand quantity or create inventory movements.
-- Record payment/settlement: FIN-01-owned command; no Sale-specific payment table.
+- Record payment/settlement: `POST /api/v1/sales/{saleId}/payments`; FIN-01-owned command, shared CASH/CARD allocations, fresh employee challenge, Shop-enabled tender validation and `Idempotency-Key`. The canonical balance is calculated from settled shared-ledger PAYMENT transactions. Full settlement consumes all quantity-tracked Product stock atomically through the Stock-owned consumer, consuming active reservations first and recording permitted negative quantity-stock balances. No Sale-specific payment table.
 - Deliver: fresh employee challenge, idempotency key, zero-balance guard, concurrency-safe atomic event and delivery timestamp. All three profiles are permitted.
 - Cancel: all three profiles may cancel an unpaid Sale, releasing active reservations atomically. Cancellation after any settled payment remains a separate unresolved business flow and must not be inferred.
 - Refund/return: FIN-01 and STOCK-owned commands respectively. Refund authorization remains governed by FIN-01 (MANAGER/ADMIN); this SALES-01 permission decision does not override it.
@@ -86,10 +86,10 @@ Common Sale workspace: create Sale, select/search Customer and catalogue entries
 - [x] AC-01: Sale creation derives Company/Shop from ShopSession and rejects cross-Company customer/catalogue references.
 - [x] AC-02: Sale creation persists Sale and SaleItems atomically with immutable price/description snapshots.
 - [x] AC-03: Creating a Sale does not reserve or consume stock.
-- [ ] AC-04: Partial payments are recorded through FIN-01 and do not consume stock or permit delivery.
+- [x] AC-04: Partial payments are recorded through FIN-01 and do not consume stock or permit delivery.
 - [x] AC-11: SaleItem reserve/release commands use the shared STOCK ledger, require fresh employee challenge and idempotency, preserve SaleItem quantity limits, and do not change on-hand stock or create movements.
 - [x] AC-12: Shop-scoped Sale details expose SaleItem identifiers and current stock reservation availability; the Sales UI allows explicit reserve/release for quantity-tracked Products only.
-- [ ] AC-05: Full settlement consumes Product stock exactly once, atomically with settlement; active reservations are consumed first.
+- [x] AC-05: Full settlement consumes Product stock exactly once, atomically with settlement; active reservations are consumed first. Quantity-tracked deficits may become negative and are represented in the inventory movement ledger.
 - [ ] AC-06: Delivery is rejected while balance is positive, including concurrent/stale requests.
 - [ ] AC-07: Successful delivery is a separate employee-attributed, idempotent event and cannot be duplicated.
 - [ ] AC-08: Refunds do not automatically restock; physical returns use STOCK's selected inspection workflow.
