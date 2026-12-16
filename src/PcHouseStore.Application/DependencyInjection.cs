@@ -17,6 +17,7 @@ using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Sales.Delivery;
 using PcHouseStore.Application.Sales.Cancellation;
 using PcHouseStore.Application.Finance.ServiceDeposits;
+using PcHouseStore.Application.Finance.CashClosing;
 
 namespace PcHouseStore.Application;
 
@@ -37,6 +38,8 @@ public static class DependencyInjection
         services.TryAddScoped<IPaymentReceiptCommandHandler, PaymentReceiptCommandHandler>();
         services.TryAddSingleton<ServiceDepositValidator>();
         services.TryAddScoped<IServiceDepositCommandHandler, ServiceDepositCommandHandler>();
+        services.TryAddSingleton<CashClosingValidator>();
+        services.TryAddScoped<ICashClosingCommandHandler, CashClosingCommandHandler>();
         services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
         services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();
         services.TryAddScoped<ISaleDetailsQueryHandler, SaleDetailsQueryHandler>();
