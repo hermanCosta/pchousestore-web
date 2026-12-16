@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Sales from "./Sales";
-import { createPaymentRefund } from "./paymentRefundsApi";
+import { createPaymentRefund, settlePaymentRefund } from "./paymentRefundsApi";
 import {
   cancelSale,
   createSale,
@@ -18,6 +18,7 @@ import {
 
 vi.mock("./paymentRefundsApi", () => ({
   createPaymentRefund: vi.fn(),
+  settlePaymentRefund: vi.fn(),
 }));
 
 vi.mock("./salesApi", () => ({
@@ -108,18 +109,16 @@ describe("Sales workspace", () => {
       employeeNameSnapshot: "Delivery Employee",
     });
     vi.mocked(createPaymentRefund).mockReset().mockResolvedValue({
-      transactionId: "9001",
-      targetKind: "SALE",
-      targetId: "1001",
-      originalTransactionId: "7001",
-      kind: "REFUND",
-      status: "PENDING",
-      amountApplied: 15,
-      currencyCode: "EUR",
-      reason: "Customer returned item",
-      createdAtUtc: "2026-12-16T12:00:00Z",
-      settledAtUtc: null,
-      allocations: [],
+      transactionId: "9001", targetKind: "SALE", targetId: "1001", originalTransactionId: "7001",
+      kind: "REFUND", status: "PENDING", amountApplied: 15, currencyCode: "EUR",
+      reason: "Customer returned item", createdAtUtc: "2026-12-16T12:00:00Z", settledAtUtc: null,
+      allocations: [{ id: "9101", originalPaymentAllocationId: "7101", paymentMethodCode: "CARD", amountApplied: 15, cashPaidOut: null, cardRefundedAmount: null, providerReference: null }],
+    });
+    vi.mocked(settlePaymentRefund).mockReset().mockResolvedValue({
+      transactionId: "9001", targetKind: "SALE", targetId: "1001", originalTransactionId: "7001",
+      kind: "REFUND", status: "SETTLED", amountApplied: 15, currencyCode: "EUR",
+      reason: "Customer returned item", createdAtUtc: "2026-12-16T12:00:00Z", settledAtUtc: "2026-12-16T12:05:00Z",
+      allocations: [{ id: "9101", originalPaymentAllocationId: "7101", paymentMethodCode: "CARD", amountApplied: 15, cashPaidOut: null, cardRefundedAmount: 15, providerReference: "terminal-refund-123" }],
     });
     vi.mocked(recordSalePayment)
       .mockReset()
@@ -323,10 +322,21 @@ describe("Sales workspace", () => {
         "Refund request #9001 created and awaiting settlement.",
       ),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText("Refund request #9001 is pending settlement."),
-    ).toBeInTheDocument();
-    expect(getSaleDetails).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("region", { name: "Settle pending refund" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Card terminal refund approval reference"), "terminal-refund-123");
+    await user.type(screen.getByLabelText("Manager or administrator code for settlement"), "MGR001");
+    await user.type(screen.getByLabelText("Manager or administrator password for settlement"), "secret");
+    await user.click(screen.getByLabelText("I confirm the card terminal refund has been approved and completed."));
+    await user.click(screen.getByRole("button", { name: "Confirm refund settlement" }));
+    await waitFor(() => expect(settlePaymentRefund).toHaveBeenCalledWith(
+      "9001",
+      [{ refundAllocationId: "9101", cashPaidOut: null, cardRefundedAmount: 15, providerReference: "terminal-refund-123" }],
+      { employeeCode: "MGR001", password: "secret" },
+      "idempotency-key",
+    ));
+    expect(await screen.findByText("Refund #9001 settled successfully.")).toBeInTheDocument();
+    expect(screen.getByText("Refund #9001 is settled.")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Settle pending refund" })).not.toBeInTheDocument();
   });
 
   it("loads SaleItem details and reserves stock with a fresh employee challenge", async () => {
