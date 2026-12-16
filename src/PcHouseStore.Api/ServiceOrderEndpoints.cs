@@ -254,7 +254,6 @@ public static class ServiceOrderEndpoints
                     serviceDepositId,
                     request.Amount,
                     request.Reason ?? string.Empty,
-                    request.TermsSnapshot ?? string.Empty,
                     request.EvidenceReference ?? string.Empty,
                     credentials,
                     key),
@@ -1081,7 +1080,6 @@ public sealed record ApplyServiceDepositHttpRequest(
 public sealed record ForfeitServiceDepositHttpRequest(
     decimal Amount,
     string? Reason,
-    string? TermsSnapshot,
     string? EvidenceReference,
     string? EmployeeCode,
     string? EmployeePassword);
