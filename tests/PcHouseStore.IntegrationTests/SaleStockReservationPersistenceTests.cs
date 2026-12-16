@@ -632,7 +632,6 @@ public sealed class SaleStockReservationPersistenceTests
         public long ShopId { get; } = shopId;
     }
 
-
     private static async Task CreateSchemaAsync(string baseConnectionString, string schema)
     {
         await using var connection = new NpgsqlConnection(baseConnectionString);
