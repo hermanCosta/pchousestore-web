@@ -57,6 +57,22 @@ export type SaleDetailsLine = {
   canReserveStock: boolean;
 };
 
+export type SalePaymentRefundAllocation = {
+  id: string;
+  paymentMethodCode: "CASH" | "CARD";
+  amountApplied: number;
+  refundableAmountRemaining: number;
+  providerReference: string | null;
+};
+
+export type SalePaymentRecord = {
+  id: string;
+  amountApplied: number;
+  createdAtUtc: string;
+  settledAtUtc: string;
+  allocations: SalePaymentRefundAllocation[];
+};
+
 export type SaleDetails = {
   id: string;
   status: "OPEN" | "DELIVERED" | "CANCELLED";
@@ -75,6 +91,7 @@ export type SaleDetails = {
   cancellationReason: string | null;
   releasedReservationQuantity: number | null;
   lines: SaleDetailsLine[];
+  payments: SalePaymentRecord[];
 };
 
 export type SaleStockReservationResult = {

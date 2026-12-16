@@ -45,6 +45,7 @@ const saleDetails = {
   cancelledByEmployeeNameSnapshot: null,
   cancellationReason: null,
   releasedReservationQuantity: null,
+  payments: [],
   lines: [
     {
       id: "3001",
@@ -199,6 +200,41 @@ describe("Sales workspace", () => {
       page: 1,
       pageSize: 20,
     });
+  });
+
+  it("shows settled payment allocations and their remaining refundable amounts", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails).mockResolvedValueOnce({
+      ...saleDetails,
+      amountPaid: 60,
+      balanceDue: 40,
+      payments: [
+        {
+          id: "7001",
+          amountApplied: 60,
+          createdAtUtc: "2026-12-16T10:00:00Z",
+          settledAtUtc: "2026-12-16T10:00:00Z",
+          allocations: [
+            {
+              id: "7101",
+              paymentMethodCode: "CARD",
+              amountApplied: 60,
+              refundableAmountRemaining: 45,
+              providerReference: "terminal-approval-1",
+            },
+          ],
+        },
+      ],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+
+    expect(await screen.findByRole("region", { name: "Payment history" })).toBeInTheDocument();
+    expect(screen.getByText("Payment #7001")).toBeInTheDocument();
+    expect(screen.getByText(/CARD · €60.00 · Refundable: €45.00/)).toBeInTheDocument();
+    expect(screen.getByText(/terminal-approval-1/)).toBeInTheDocument();
   });
 
   it("loads SaleItem details and reserves stock with a fresh employee challenge", async () => {

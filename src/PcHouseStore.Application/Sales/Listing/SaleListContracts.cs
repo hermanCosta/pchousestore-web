@@ -42,6 +42,20 @@ public sealed record SaleDetailsLineDto(
     int? AvailableStock,
     bool CanReserveStock);
 
+public sealed record SalePaymentAllocationDto(
+    string Id,
+    string PaymentMethodCode,
+    decimal AmountApplied,
+    decimal RefundableAmountRemaining,
+    string? ProviderReference);
+
+public sealed record SalePaymentDto(
+    string Id,
+    decimal AmountApplied,
+    DateTime CreatedAtUtc,
+    DateTime SettledAtUtc,
+    IReadOnlyList<SalePaymentAllocationDto> Allocations);
+
 public sealed record SaleDetailsDto(
     string Id,
     string Status,
@@ -59,7 +73,8 @@ public sealed record SaleDetailsDto(
     string? CancelledByEmployeeNameSnapshot,
     string? CancellationReason,
     int? ReleasedReservationQuantity,
-    IReadOnlyList<SaleDetailsLineDto> Lines);
+    IReadOnlyList<SaleDetailsLineDto> Lines,
+    IReadOnlyList<SalePaymentDto> Payments);
 
 public sealed class SaleDetailsNotFoundException()
     : Exception("The Sale was not found in the active Shop.");

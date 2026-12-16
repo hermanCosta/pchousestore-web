@@ -148,7 +148,9 @@ public sealed class SaleHttpContractTests
         var details = new SaleDetailsDto(
             "1001", "OPEN", DateTime.UtcNow, "20", "Customer Name", "+353000000000",
             "EUR", 100m, 0m, 100m, null, null, null, null, null, null,
-            [new("3001", "50", "PRODUCT", "Laptop", 3, 50m, 150m, 2, 4, true)]);
+            [new("3001", "50", "PRODUCT", "Laptop", 3, 50m, 150m, 2, 4, true)],
+            [new("7001", 30m, DateTime.UtcNow, DateTime.UtcNow,
+                [new("7101", "CARD", 30m, 30m, "terminal-approval-1")])]);
         var handler = new StubSaleDetailsHandler(details);
         var context = new DefaultHttpContext();
         using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
@@ -172,6 +174,11 @@ public sealed class SaleHttpContractTests
         Assert.Equal(2, line.GetProperty("activeReservedQuantity").GetInt32());
         Assert.Equal(4, line.GetProperty("availableStock").GetInt32());
         Assert.True(line.GetProperty("canReserveStock").GetBoolean());
+        var payment = Assert.Single(json.RootElement.GetProperty("payments").EnumerateArray());
+        Assert.Equal("7001", payment.GetProperty("id").GetString());
+        var allocation = Assert.Single(payment.GetProperty("allocations").EnumerateArray());
+        Assert.Equal("7101", allocation.GetProperty("id").GetString());
+        Assert.Equal(30m, allocation.GetProperty("refundableAmountRemaining").GetDecimal());
     }
 
     [Fact]

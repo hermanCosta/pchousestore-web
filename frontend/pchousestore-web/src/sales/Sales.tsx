@@ -809,6 +809,42 @@ export default function Sales() {
                   </div>
                 </div>
 
+                {saleDetails.payments.length > 0 && (
+                  <section
+                    className="sales-payment-history"
+                    aria-label="Payment history"
+                  >
+                    <h4>Payment history</h4>
+                    {saleDetails.payments.map((payment) => (
+                      <article className="sales-payment-record" key={payment.id}>
+                        <div>
+                          <strong>Payment #{payment.id}</strong>
+                          <span>
+                            {new Intl.DateTimeFormat("en-IE", {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            }).format(new Date(payment.settledAtUtc))}
+                          </span>
+                        </div>
+                        <strong>{currency.format(payment.amountApplied)}</strong>
+                        <ul>
+                          {payment.allocations.map((allocation) => (
+                            <li key={allocation.id}>
+                              {allocation.paymentMethodCode} ·{" "}
+                              {currency.format(allocation.amountApplied)} ·{" "}
+                              Refundable:{" "}
+                              {currency.format(allocation.refundableAmountRemaining)}
+                              {allocation.providerReference
+                                ? " · Ref: " + allocation.providerReference
+                                : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </article>
+                    ))}
+                  </section>
+                )}
+
                 <div className="sales-lines">
                   {saleDetails.lines.map((line) => {
                     const quantity = stockQuantities[line.id] ?? 1;
