@@ -1,0 +1,128 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using PcHouseStore.Api;
+using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Finance.ServiceDeposits;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class ServiceDepositReceiptHttpContractTests
+{
+    [Fact]
+    public async Task ReceiptEndpoint_MapsAllocationsCredentialsAndReturnsCreatedReceipt()
+    {
+        var handler = new StubDepositHandler();
+        var context = CreateContext();
+        var request = new RecordServiceOrderPaymentHttpRequest(
+            [
+                new RecordServiceOrderPaymentAllocationHttpRequest("CASH", 10m, 10m, 0m, null),
+                new RecordServiceOrderPaymentAllocationHttpRequest("CARD", 5m, null, null, "terminal-ref-1")
+            ],
+            "EMP001",
+            "employee-secret");
+
+        await ExecuteAsync(context, 1201, 350, request, Guid.NewGuid().ToString(), handler);
+
+        Assert.Equal(201, context.Response.StatusCode);
+        Assert.NotNull(handler.ReceiptCommand);
+        Assert.Equal(1201, handler.ReceiptCommand.ServiceOrderId);
+        Assert.Equal(350, handler.ReceiptCommand.ServiceDepositId);
+        Assert.Equal("EMP001", handler.ReceiptCommand.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal(2, handler.ReceiptCommand.Allocations!.Count);
+        Assert.Equal("CARD", handler.ReceiptCommand.Allocations[1].PaymentMethodCode);
+        context.Response.Body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal("901", json.RootElement.GetProperty("paymentTransactionId").GetString());
+        Assert.Equal("350", json.RootElement.GetProperty("serviceDepositId").GetString());
+        Assert.Equal(15m, json.RootElement.GetProperty("amountApplied").GetDecimal());
+        Assert.Equal(25m, json.RootElement.GetProperty("availableHeld").GetDecimal());
+    }
+
+    [Fact]
+    public async Task ReceiptEndpoint_MapsDepositBusinessErrors()
+    {
+        var handler = new StubDepositHandler(new ServiceDepositException(
+            "deposit_target_exceeded",
+            "The receipt would exceed the deposit target amount.",
+            422));
+        var context = CreateContext();
+
+        await ExecuteAsync(
+            context,
+            1201,
+            350,
+            new RecordServiceOrderPaymentHttpRequest([], "EMP001", "employee-secret"),
+            Guid.NewGuid().ToString(),
+            handler);
+
+        Assert.Equal(422, context.Response.StatusCode);
+        context.Response.Body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(context.Response.Body);
+        Assert.Equal("deposit_target_exceeded", json.RootElement.GetProperty("code").GetString());
+    }
+
+    private static DefaultHttpContext CreateContext()
+    {
+        var context = new DefaultHttpContext();
+        context.RequestServices = new ServiceCollection()
+            .AddLogging()
+            .AddOptions<JsonOptions>()
+            .Services.BuildServiceProvider();
+        context.Response.Body = new MemoryStream();
+        return context;
+    }
+
+    private static async Task ExecuteAsync(
+        DefaultHttpContext context,
+        long serviceOrderId,
+        long serviceDepositId,
+        RecordServiceOrderPaymentHttpRequest request,
+        string idempotencyKey,
+        IServiceDepositCommandHandler handler)
+    {
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var method = typeof(ServiceOrderEndpoints).GetMethod(
+            "RecordDepositReceiptAsync",
+            BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(method);
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(method!.Invoke(null,
+        [
+            serviceOrderId,
+            serviceDepositId,
+            request,
+            idempotencyKey,
+            handler,
+            context,
+            loggerFactory,
+            CancellationToken.None
+        ]));
+        await (await pending).ExecuteAsync(context);
+    }
+
+    private sealed class StubDepositHandler(Exception? exception = null) : IServiceDepositCommandHandler
+    {
+        public RecordServiceDepositReceiptCommand? ReceiptCommand { get; private set; }
+
+        public Task<ServiceDepositDto> CreateAsync(
+            CreateServiceDepositCommand command,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<ServiceDepositReceiptDto> RecordReceiptAsync(
+            RecordServiceDepositReceiptCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            ReceiptCommand = command;
+            if (exception is not null)
+                return Task.FromException<ServiceDepositReceiptDto>(exception);
+            var now = DateTime.UtcNow;
+            return Task.FromResult(new ServiceDepositReceiptDto(
+                "901", "350", "DEPOSIT_RECEIPT", "SETTLED", 15m, "EUR",
+                now, now, 25m, "PARTIALLY_FUNDED", []));
+        }
+    }
+}
