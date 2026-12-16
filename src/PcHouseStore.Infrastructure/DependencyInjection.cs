@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Listing;
+using PcHouseStore.Application.ServiceOrders.FinancialDetails;
 using PcHouseStore.Application.ServiceOrders.StartWork;
 using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
@@ -70,6 +71,7 @@ public static class DependencyInjection
             provider.GetRequiredService<IServiceOrderPickupRepository>() as IServiceOrderPickupPreviewRepository
             ?? throw new InvalidOperationException("The pickup repository does not implement its preview contract."));
         services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
+        services.AddScoped<IServiceOrderFinancialDetailsRepository, ServiceOrderFinancialDetailsRepository>();
         services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
         services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();
         services.AddScoped<IServicePartRequirementRepository, ServicePartRequirementRepository>();

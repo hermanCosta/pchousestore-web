@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Listing;
+using PcHouseStore.Application.ServiceOrders.FinancialDetails;
 using PcHouseStore.Application.ServiceOrders.StartWork;
 using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
@@ -62,6 +63,7 @@ public static class DependencyInjection
         services.TryAddScoped<IManualPartsToBuyEntryCommandHandler, ManualPartsToBuyEntryCommandHandler>();
         services.TryAddScoped<IServicePartRequirementCommandHandler, ServicePartRequirementCommandHandler>();
         services.TryAddScoped<IServiceOrderListQueryHandler, ServiceOrderListQueryHandler>();
+        services.TryAddScoped<IServiceOrderFinancialDetailsQueryHandler, ServiceOrderFinancialDetailsQueryHandler>();
         return services;
     }
 }
