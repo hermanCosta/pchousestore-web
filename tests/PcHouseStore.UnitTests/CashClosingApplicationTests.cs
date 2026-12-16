@@ -135,6 +135,25 @@ public sealed class CashClosingApplicationTests
         Assert.Equal("CLOSED", result.Status);
     }
 
+    [Fact]
+    public async Task Handler_ValidatesManagerForCorrectionBeforeRepository()
+    {
+        var employeeValidator = new CapturingEmployeeValidator();
+        var repository = new CapturingRepository();
+        var handler = new CashClosingCommandHandler(
+            new CashClosingValidator(),
+            employeeValidator,
+            repository,
+            new TestShopSession(71, 82));
+
+        var result = await handler.CreateCorrectionAsync(new CreateDailyClosingCorrectionCommand(
+            101, -2m, "Documented correction", Credentials(), Guid.NewGuid()));
+
+        Assert.Equal(EmployeeProtectedOperation.DailyCashCorrection, employeeValidator.Operation);
+        Assert.Equal(91, repository.CorrectionActor!.EmployeeId);
+        Assert.Equal(-2m, result.SignedAmount);
+    }
+
     private static EmployeeCredentialChallenge Credentials() => new("manager", "password123");
 
     private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
@@ -165,6 +184,7 @@ public sealed class CashClosingApplicationTests
         public ValidatedEmployee? OpenActor { get; private set; }
         public ValidatedEmployee? MovementActor { get; private set; }
         public ValidatedEmployee? CloseActor { get; private set; }
+        public ValidatedEmployee? CorrectionActor { get; private set; }
 
         public Task<DailyClosingDto?> GetCurrentAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<DailyClosingDto?>(null);
@@ -201,10 +221,13 @@ public sealed class CashClosingApplicationTests
         public Task<DailyClosingCorrectionDto> CreateCorrectionAsync(
             CreateDailyClosingCorrectionCommand command,
             ValidatedEmployee actor,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new DailyClosingCorrectionDto(
+            CancellationToken cancellationToken = default)
+        {
+            CorrectionActor = actor;
+            return Task.FromResult(new DailyClosingCorrectionDto(
                 "301", command.DailyClosingId.ToString(), command.SignedAmount, command.Reason,
                 DateTime.UtcNow, actor.EmployeeId));
+        }
 
         private static DailyClosingDto Summary(string id, string status) => new(
             id, "2026-12-16", status, 150m, null, null, null, null,
