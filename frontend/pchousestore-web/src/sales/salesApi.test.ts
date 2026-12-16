@@ -232,12 +232,14 @@ describe("Sales API", () => {
     await expect(
       recordSalePayment(
         "1001",
-        [{
-          paymentMethodCode: "CASH",
-          amountApplied: 20,
-          amountTendered: 25,
-          changeAmount: 5,
-        }],
+        [
+          {
+            paymentMethodCode: "CASH",
+            amountApplied: 20,
+            amountTendered: 25,
+            changeAmount: 5,
+          },
+        ],
         credentials,
         idempotencyKey,
       ),
@@ -253,12 +255,14 @@ describe("Sales API", () => {
       "Idempotency-Key": idempotencyKey,
     });
     expect(JSON.parse(String(init?.body))).toEqual({
-      allocations: [{
-        paymentMethodCode: "CASH",
-        amountApplied: 20,
-        amountTendered: 25,
-        changeAmount: 5,
-      }],
+      allocations: [
+        {
+          paymentMethodCode: "CASH",
+          amountApplied: 20,
+          amountTendered: 25,
+          changeAmount: 5,
+        },
+      ],
       employeeCode: "EMP001",
       employeePassword: "secret",
     });
