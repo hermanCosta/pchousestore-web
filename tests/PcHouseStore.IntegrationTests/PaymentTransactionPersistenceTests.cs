@@ -405,6 +405,7 @@ public sealed class PaymentTransactionPersistenceTests
                 {
                     "PAYMENT_REFUND_PENDING",
                     "PAYMENT_REFUNDED",
+                    "PAYMENT_REFUND_PENDING",
                     "PAYMENT_REFUND_VOIDED",
                     "PAYMENT_REFUND_PENDING"
                 },
