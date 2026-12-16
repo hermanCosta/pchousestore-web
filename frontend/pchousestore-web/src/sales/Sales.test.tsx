@@ -241,28 +241,43 @@ describe("Sales workspace", () => {
     vi.mocked(getSaleDetails)
       .mockReset()
       .mockResolvedValueOnce(saleDetails)
-      .mockResolvedValueOnce({ ...saleDetails, amountPaid: 30, balanceDue: 70 });
+      .mockResolvedValueOnce({
+        ...saleDetails,
+        amountPaid: 30,
+        balanceDue: 70,
+      });
     render(<Sales />);
 
     await screen.findByText("#1001");
     await user.click(screen.getByRole("button", { name: "View details" }));
     await screen.findByText("Sale #1001");
 
-    await user.type(screen.getByLabelText("Amount applied (€)"), "30");
+    await user.type(
+      screen.getByLabelText("Amount applied (€)"),
+      "30",
+    );
     await user.type(screen.getByLabelText("Cash received (€)"), "30");
-    await user.type(screen.getByLabelText("Employee code for payment"), "EMP001");
-    await user.type(screen.getByLabelText("Employee password for payment"), "secret");
+    await user.type(
+      screen.getByLabelText("Employee code for payment"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for payment"),
+      "secret",
+    );
     await user.click(screen.getByRole("button", { name: "Record payment" }));
 
     await waitFor(() =>
       expect(recordSalePayment).toHaveBeenCalledWith(
         "1001",
-        [{
-          paymentMethodCode: "CASH",
-          amountApplied: 30,
-          amountTendered: 30,
-          changeAmount: 0,
-        }],
+        [
+          {
+            paymentMethodCode: "CASH",
+            amountApplied: 30,
+            amountTendered: 30,
+            changeAmount: 0,
+          },
+        ],
         { employeeCode: "EMP001", password: "secret" },
         "idempotency-key",
       ),
@@ -282,27 +297,42 @@ describe("Sales workspace", () => {
     await screen.findByText("Sale #1001");
 
     await user.selectOptions(screen.getByLabelText("Payment method"), "CARD");
-    expect(screen.queryByLabelText("Cash received (€)")).not.toBeInTheDocument();
     expect(
-      screen.getByText("Take payment on the external card terminal first. Record it here only after approval."),
+      screen.queryByLabelText("Cash received (€)"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Take payment on the external card terminal first. Record it here only after approval.",
+      ),
     ).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Amount applied (€)"), "20");
+    await user.type(
+      screen.getByLabelText("Amount applied (€)"),
+      "20",
+    );
     await user.type(
       screen.getByLabelText("Terminal approval reference"),
       "terminal-approved-123",
     );
-    await user.type(screen.getByLabelText("Employee code for payment"), "EMP001");
-    await user.type(screen.getByLabelText("Employee password for payment"), "secret");
+    await user.type(
+      screen.getByLabelText("Employee code for payment"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for payment"),
+      "secret",
+    );
     await user.click(screen.getByRole("button", { name: "Record payment" }));
 
     await waitFor(() =>
       expect(recordSalePayment).toHaveBeenCalledWith(
         "1001",
-        [{
-          paymentMethodCode: "CARD",
-          amountApplied: 20,
-          providerReference: "terminal-approved-123",
-        }],
+        [
+          {
+            paymentMethodCode: "CARD",
+            amountApplied: 20,
+            providerReference: "terminal-approved-123",
+          },
+        ],
         { employeeCode: "EMP001", password: "secret" },
         "idempotency-key",
       ),
@@ -318,7 +348,13 @@ describe("Sales workspace", () => {
         ...saleDetails,
         amountPaid: 100,
         balanceDue: 0,
-        lines: [{ ...saleDetails.lines[0]!, activeReservedQuantity: 0, canReserveStock: false }],
+        lines: [
+          {
+            ...saleDetails.lines[0]!,
+            activeReservedQuantity: 0,
+            canReserveStock: false,
+          },
+        ],
       });
     vi.mocked(recordSalePayment).mockResolvedValueOnce({
       id: "7002",
@@ -331,25 +367,40 @@ describe("Sales workspace", () => {
       createdAtUtc: "2026-12-16T10:00:00Z",
       settledAtUtc: "2026-12-16T10:00:00Z",
       balanceDue: 0,
-      allocations: [{
-        paymentMethodCode: "CASH",
-        amountApplied: 100,
-        amountTendered: 100,
-        changeAmount: 0,
-      }],
+      allocations: [
+        {
+          paymentMethodCode: "CASH",
+          amountApplied: 100,
+          amountTendered: 100,
+          changeAmount: 0,
+        },
+      ],
     });
     render(<Sales />);
 
     await screen.findByText("#1001");
     await user.click(screen.getByRole("button", { name: "View details" }));
     await screen.findByText("Sale #1001");
-    await user.type(screen.getByLabelText("Amount applied (€)"), "100");
+    await user.type(
+      screen.getByLabelText("Amount applied (€)"),
+      "100",
+    );
     await user.type(screen.getByLabelText("Cash received (€)"), "100");
-    await user.type(screen.getByLabelText("Employee code for payment"), "EMP001");
-    await user.type(screen.getByLabelText("Employee password for payment"), "secret");
+    await user.type(
+      screen.getByLabelText("Employee code for payment"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for payment"),
+      "secret",
+    );
     await user.click(screen.getByRole("button", { name: "Record payment" }));
 
-    expect(await screen.findByText("Fully settled. This Sale is awaiting customer delivery.")).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        "Fully settled. This Sale is awaiting customer delivery.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reserve" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Record payment" })).not.toBeInTheDocument();
   });
