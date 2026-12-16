@@ -92,3 +92,9 @@ public static class ServiceOrderPaymentPermission
     public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
         "EMPLOYEE" or "MANAGER" or "ADMIN";
 }
+
+public static class SalePaymentPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
