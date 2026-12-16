@@ -1390,6 +1390,16 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(19,2)")
                         .HasColumnName("target_amount");
 
+                    b.Property<decimal>("AvailableHeld")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(19,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("available_held");
+
+                    b.Property<DateTime?>("ValidUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_until");
+
                     b.Property<string>("TermsSnapshot")
                         .HasColumnType("text")
                         .HasColumnName("terms_snapshot");
@@ -1420,6 +1430,104 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_service_deposit_status", "status IN ('OPEN', 'PARTIALLY_FUNDED', 'HELD', 'PARTIALLY_DISPOSED', 'CLOSED')");
 
                             t.HasCheckConstraint("ck_service_deposit_target_amount", "target_amount >= 0");
+
+                            t.HasCheckConstraint("ck_service_deposit_available_held", "available_held >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceDepositEventRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(19,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<long>("CompanyId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("company_id");
+
+                    b.Property<long?>("DepositApplicationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("deposit_application_id");
+
+                    b.Property<string>("EvidenceReference")
+                        .HasColumnType("text")
+                        .HasColumnName("evidence_reference");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("event_type");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<long?>("PaymentTransactionId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("payment_transaction_id");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<long>("EmployeeId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("employee_id");
+
+                    b.Property<long>("ServiceDepositId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("service_deposit_id");
+
+                    b.Property<long>("ServiceOrderId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("service_order_id");
+
+                    b.Property<long>("ShopId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("shop_id");
+
+                    b.Property<string>("TermsSnapshot")
+                        .HasColumnType("text")
+                        .HasColumnName("terms_snapshot");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("Id", "ServiceDepositId", "ServiceOrderId", "CompanyId", "ShopId")
+                        .HasName("ak_service_deposit_event_id_deposit_order_company_shop");
+
+                    b.HasIndex("DepositApplicationId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_service_deposit_event_application_source")
+                        .HasFilter("deposit_application_id IS NOT NULL");
+
+                    b.HasIndex("PaymentTransactionId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_service_deposit_event_payment_source")
+                        .HasFilter("payment_transaction_id IS NOT NULL");
+
+                    b.HasIndex("ServiceDepositId", "OccurredAt", "Id")
+                        .HasDatabaseName("ix_service_deposit_event_deposit_occurred");
+
+                    b.HasIndex("ServiceOrderId", "CompanyId", "OccurredAt", "Id")
+                        .HasDatabaseName("ix_service_deposit_event_order_occurred");
+
+                    b.HasIndex("ShopId", "CompanyId", "OccurredAt")
+                        .HasDatabaseName("ix_service_deposit_event_shop_occurred");
+
+                    b.ToTable("service_deposit_event", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_service_deposit_event_type", "event_type IN ('RECEIVED', 'APPLIED', 'REFUNDED', 'FORFEITED', 'RELEASED')");
+                            t.HasCheckConstraint("ck_service_deposit_event_amount", "amount >= 0");
+                            t.HasCheckConstraint("ck_service_deposit_event_source", "((event_type IN ('RECEIVED', 'REFUNDED') AND payment_transaction_id IS NOT NULL AND deposit_application_id IS NULL AND amount > 0) OR (event_type = 'APPLIED' AND payment_transaction_id IS NULL AND deposit_application_id IS NOT NULL AND amount > 0) OR (event_type = 'FORFEITED' AND payment_transaction_id IS NULL AND deposit_application_id IS NULL AND amount > 0) OR (event_type = 'RELEASED' AND payment_transaction_id IS NULL AND deposit_application_id IS NULL AND amount = 0))");
+                            t.HasCheckConstraint("ck_service_deposit_event_forfeiture_evidence", "event_type <> 'FORFEITED' OR (COALESCE(length(btrim(reason)), 0) > 0 AND COALESCE(length(btrim(terms_snapshot)), 0) > 0 AND COALESCE(length(btrim(evidence_reference)), 0) > 0)");
                         });
                 });
 
@@ -3085,6 +3193,49 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("OriginShopId", "CompanyId")
                         .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceOrderId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ShopId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceDepositEventRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.DepositApplicationRecord", null)
+                        .WithMany()
+                        .HasForeignKey("DepositApplicationId", "ServiceDepositId", "ServiceOrderId", "CompanyId", "ShopId")
+                        .HasPrincipalKey("Id", "ServiceDepositId", "ServiceOrderId", "CompanyId", "ShopId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null)
+                        .WithMany()
+                        .HasForeignKey("EmployeeId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.PaymentTransactionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentTransactionId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceDepositRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ServiceDepositId", "ServiceOrderId", "CompanyId")
+                        .HasPrincipalKey("Id", "ServiceOrderId", "CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
