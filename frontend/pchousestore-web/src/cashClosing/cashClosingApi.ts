@@ -48,6 +48,13 @@ export type DailyClosing = {
   electronicTenderSummary: ElectronicTenderSummary[];
 };
 
+function credentialBody(credentials: EmployeeCredentials) {
+  return {
+    employeeCode: credentials.employeeCode,
+    employeePassword: credentials.password,
+  };
+}
+
 export type CashMovement = {
   id: string;
   dailyClosingId: string;
@@ -111,7 +118,7 @@ export function openDailyClosing(
   return request(
     "/api/v1/cash/daily-closing/openings",
     "POST",
-    { openingFloat, ...credentials },
+    { openingFloat, ...credentialBody(credentials) },
     window.crypto.randomUUID(),
   );
 }
@@ -125,7 +132,7 @@ export function recordCashMovement(
   return request(
     "/api/v1/cash/daily-closing/movements",
     "POST",
-    { movementType, amount, reason, ...credentials },
+    { movementType, amount, reason, ...credentialBody(credentials) },
     window.crypto.randomUUID(),
   );
 }
@@ -138,7 +145,7 @@ export function closeDailyClosing(
   return request(
     "/api/v1/cash/daily-closing/close",
     "POST",
-    { denominations, varianceReason, ...credentials },
+    { denominations, varianceReason, ...credentialBody(credentials) },
     window.crypto.randomUUID(),
   );
 }
@@ -154,7 +161,7 @@ export function createDailyClosingCorrection(
       encodeURIComponent(dailyClosingId) +
       "/corrections",
     "POST",
-    { signedAmount, reason, ...credentials },
+    { signedAmount, reason, ...credentialBody(credentials) },
     window.crypto.randomUUID(),
   );
 }
