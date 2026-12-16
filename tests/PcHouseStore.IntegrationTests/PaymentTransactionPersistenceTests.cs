@@ -1,5 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using PcHouseStore.Application.Finance.Refunds;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Infrastructure.Persistence.Repositories;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 
