@@ -236,9 +236,9 @@ public sealed class ServiceDepositEventRecordConfiguration : IEntityTypeConfigur
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<DepositApplicationRecord>().WithMany()
             .HasForeignKey(x => new
-                { x.DepositApplicationId, x.ServiceDepositId, x.ServiceOrderId, x.CompanyId, x.ShopId })
+            { x.DepositApplicationId, x.ServiceDepositId, x.ServiceOrderId, x.CompanyId, x.ShopId })
             .HasPrincipalKey(x => new
-                { x.Id, x.ServiceDepositId, x.ServiceOrderId, x.CompanyId, x.ShopId })
+            { x.Id, x.ServiceDepositId, x.ServiceOrderId, x.CompanyId, x.ShopId })
             .HasConstraintName("fk_service_deposit_event_application_scope")
             .OnDelete(DeleteBehavior.Restrict);
     }
