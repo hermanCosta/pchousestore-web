@@ -141,9 +141,7 @@ describe("Cash closing workspace", () => {
     ).toBeInTheDocument();
   });
 
-  it(
-    "records employee-attributed cash movements and refreshes the drawer",
-    async () => {
+  it("records employee-attributed cash movements and refreshes the drawer", async () => {
       const user = userEvent.setup();
       vi.mocked(getCurrentDailyClosing)
         .mockResolvedValueOnce(openClosing)
@@ -182,8 +180,7 @@ describe("Cash closing workspace", () => {
       expect(await screen.findByRole("status")).toHaveTextContent(
         "CASH IN of €20.00 recorded.",
       );
-    },
-  );
+  });
 
   it("shows electronic tender separately from the cash drawer", async () => {
     vi.mocked(getCurrentDailyClosing).mockResolvedValue(openClosing);
@@ -191,13 +188,12 @@ describe("Cash closing workspace", () => {
 
     expect(await screen.findByText("Electronic tender")).toBeInTheDocument();
     expect(screen.getByText("€125.00")).toBeInTheDocument();
-    expect(screen.getByText("€10.00")).toBeInTheDocument();
+    const cardTenderRow = screen.getByRole("row", { name: /CARD/ });
+    expect(cardTenderRow).toHaveTextContent("€10.00");
     expect(screen.getByText("€115.00")).toBeInTheDocument();
   });
 
-  it(
-    "shows post-close corrections without changing the original snapshot",
-    async () => {
+  it("shows post-close corrections without changing the original snapshot", async () => {
       const user = userEvent.setup();
       vi.mocked(getCurrentDailyClosing).mockResolvedValue(closedClosing);
       vi.mocked(createDailyClosingCorrection).mockResolvedValue(
@@ -225,6 +221,5 @@ describe("Cash closing workspace", () => {
           { employeeCode: "manager-1", password: "secret" },
         ),
       );
-    },
-  );
+  });
 });
