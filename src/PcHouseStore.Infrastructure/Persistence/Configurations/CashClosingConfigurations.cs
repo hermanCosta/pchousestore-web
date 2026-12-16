@@ -44,6 +44,12 @@ public sealed class DailyClosingRecordConfiguration : IEntityTypeConfiguration<D
             .HasDatabaseName("uq_daily_closing_shop_business_date");
         builder.HasIndex(x => new { x.CompanyId, x.BusinessDate, x.Status })
             .HasDatabaseName("ix_daily_closing_company_business_date_status");
+        builder.HasIndex(x => new { x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_daily_closing_shop_company");
+        builder.HasIndex(x => new { x.OpenedByEmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_daily_closing_opened_by_employee_company");
+        builder.HasIndex(x => new { x.ClosedByEmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_daily_closing_closed_by_employee_company");
 
         builder.HasOne<ShopRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopId, x.CompanyId })
@@ -88,6 +94,8 @@ public sealed class DailyClosingCashCountRecordConfiguration : IEntityTypeConfig
         builder.HasIndex(x => new { x.DailyClosingId, x.Denomination })
             .IsUnique()
             .HasDatabaseName("uq_daily_closing_cash_count_denomination");
+        builder.HasIndex(x => new { x.DailyClosingId, x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_daily_closing_cash_count_closing_scope");
         builder.HasOne<DailyClosingRecord>().WithMany()
             .HasForeignKey(x => new { x.DailyClosingId, x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
@@ -122,6 +130,10 @@ public sealed class CashMovementRecordConfiguration : IEntityTypeConfiguration<C
 
         builder.HasIndex(x => new { x.DailyClosingId, x.OccurredAt, x.Id })
             .HasDatabaseName("ix_cash_movement_closing_occurred");
+        builder.HasIndex(x => new { x.DailyClosingId, x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_cash_movement_closing_scope");
+        builder.HasIndex(x => new { x.EmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_cash_movement_employee_company");
         builder.HasOne<DailyClosingRecord>().WithMany()
             .HasForeignKey(x => new { x.DailyClosingId, x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
@@ -157,6 +169,10 @@ public sealed class DailyClosingCorrectionRecordConfiguration : IEntityTypeConfi
 
         builder.HasIndex(x => new { x.DailyClosingId, x.CreatedAt, x.Id })
             .HasDatabaseName("ix_daily_closing_correction_closing_created");
+        builder.HasIndex(x => new { x.DailyClosingId, x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_daily_closing_correction_closing_scope");
+        builder.HasIndex(x => new { x.EmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_daily_closing_correction_employee_company");
         builder.HasOne<DailyClosingRecord>().WithMany()
             .HasForeignKey(x => new { x.DailyClosingId, x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
