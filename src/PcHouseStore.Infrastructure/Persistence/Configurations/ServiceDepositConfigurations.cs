@@ -186,6 +186,14 @@ public sealed class ServiceDepositEventRecordConfiguration : IEntityTypeConfigur
         builder.Property(x => x.EvidenceReference).HasColumnName("evidence_reference").HasColumnType("text");
         builder.Property(x => x.OccurredAt).HasColumnName("occurred_at").HasColumnType("timestamp with time zone").IsRequired();
 
+        builder.HasIndex(x => new { x.DepositApplicationId, x.ServiceDepositId, x.ServiceOrderId, x.CompanyId, x.ShopId })
+            .HasDatabaseName("ix_service_deposit_event_application_scope");
+        builder.HasIndex(x => new { x.EmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_service_deposit_event_employee_company");
+        builder.HasIndex(x => new { x.PaymentTransactionId, x.CompanyId })
+            .HasDatabaseName("ix_service_deposit_event_payment_company");
+        builder.HasIndex(x => new { x.ServiceDepositId, x.ServiceOrderId, x.CompanyId })
+            .HasDatabaseName("ix_service_deposit_event_deposit_scope");
         builder.HasIndex(x => new { x.ServiceDepositId, x.OccurredAt, x.Id })
             .HasDatabaseName("ix_service_deposit_event_deposit_occurred");
         builder.HasIndex(x => new { x.ServiceOrderId, x.CompanyId, x.OccurredAt, x.Id })
