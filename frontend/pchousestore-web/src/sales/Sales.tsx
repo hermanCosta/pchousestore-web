@@ -7,6 +7,7 @@ import {
   type FormEvent,
 } from "react";
 import {
+  cancelSale,
   createSale,
   deliverSale,
   getSaleDetails,
@@ -92,6 +93,17 @@ export default function Sales() {
   const deliveryIdempotencyKey = useRef<{ saleId: string; key: string } | null>(
     null,
   );
+  const [cancellationConfirmationOpen, setCancellationConfirmationOpen] =
+    useState(false);
+  const [cancellationReason, setCancellationReason] = useState("");
+  const [cancellationEmployeeCode, setCancellationEmployeeCode] = useState("");
+  const [cancellationEmployeePassword, setCancellationEmployeePassword] =
+    useState("");
+  const [cancellationBusy, setCancellationBusy] = useState(false);
+  const cancellationIdempotencyKey = useRef<{
+    identity: string;
+    key: string;
+  } | null>(null);
   const stockIdempotencyKey = useRef<{ identity: string; key: string } | null>(
     null,
   );
@@ -145,6 +157,9 @@ export default function Sales() {
       setSaleDetails(null);
       setDeliveryConfirmationOpen(false);
       setDeliveryEmployeePassword("");
+      setCancellationConfirmationOpen(false);
+      setCancellationEmployeePassword("");
+      setCancellationReason("");
       return;
     }
 
@@ -152,6 +167,9 @@ export default function Sales() {
     setSaleDetails(null);
     setDeliveryConfirmationOpen(false);
     setDeliveryEmployeePassword("");
+    setCancellationConfirmationOpen(false);
+    setCancellationEmployeePassword("");
+    setCancellationReason("");
     setDetailsLoading(true);
     setError(null);
 
@@ -350,6 +368,67 @@ export default function Sales() {
     } finally {
       setPaymentEmployeePassword("");
       setPaymentBusy(false);
+    }
+  }
+
+  async function submitSaleCancellation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (cancellationBusy || !saleDetails) return;
+
+    if (saleDetails.status !== "OPEN" || saleDetails.amountPaid > 0) {
+      setError("Only an unpaid OPEN Sale can be cancelled.");
+      return;
+    }
+    const reason = cancellationReason.trim();
+    if (reason.length < 3 || reason.length > 500) {
+      setError("Enter a cancellation reason between 3 and 500 characters.");
+      return;
+    }
+    if (!cancellationEmployeeCode.trim() || !cancellationEmployeePassword) {
+      setError("Enter your employee code and password to confirm cancellation.");
+      return;
+    }
+
+    const identity = JSON.stringify([saleDetails.id, reason]);
+    if (cancellationIdempotencyKey.current?.identity !== identity) {
+      cancellationIdempotencyKey.current = {
+        identity,
+        key: crypto.randomUUID(),
+      };
+    }
+
+    setCancellationBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const receipt = await cancelSale(
+        saleDetails.id,
+        reason,
+        {
+          employeeCode: cancellationEmployeeCode.trim(),
+          password: cancellationEmployeePassword,
+        },
+        cancellationIdempotencyKey.current.key,
+      );
+      const refreshed = await getSaleDetails(saleDetails.id);
+      setSaleDetails(refreshed);
+      cancellationIdempotencyKey.current = null;
+      setCancellationConfirmationOpen(false);
+      setNotice(
+        `Sale #${receipt.saleId} cancelled by ${receipt.employeeNameSnapshot} at ${new Intl.DateTimeFormat(
+          "en-IE",
+          { dateStyle: "medium", timeStyle: "short" },
+        ).format(new Date(receipt.cancelledAtUtc))}.`,
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The Sale could not be cancelled.",
+      );
+    } finally {
+      setCancellationEmployeePassword("");
+      setCancellationBusy(false);
     }
   }
 
@@ -813,6 +892,117 @@ export default function Sales() {
                     );
                   })}
                 </div>
+
+                {saleDetails.status === "CANCELLED" &&
+                  saleDetails.cancelledAtUtc && (
+                    <section className="sales-cancellation-receipt">
+                      <h4>Sale cancelled</h4>
+                      <p>
+                        Cancelled by{" "}
+                        {saleDetails.cancelledByEmployeeNameSnapshot ??
+                          "an employee"}{" "}
+                        at{" "}
+                        {new Intl.DateTimeFormat("en-IE", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }).format(new Date(saleDetails.cancelledAtUtc))}
+                        .
+                      </p>
+                      <p>Reason: {saleDetails.cancellationReason ?? "Not recorded"}</p>
+                      <p>
+                        Stock reservation quantity released:{" "}
+                        {saleDetails.releasedReservationQuantity ?? 0}
+                      </p>
+                    </section>
+                  )}
+
+                {saleDetails.status === "OPEN" && saleDetails.amountPaid === 0 ? (
+                  cancellationConfirmationOpen ? (
+                    <form
+                      className="sales-cancellation-panel"
+                      onSubmit={submitSaleCancellation}
+                    >
+                      <h4>Confirm Sale cancellation</h4>
+                      <p className="form-help">
+                        This releases active stock reservations without changing
+                        on-hand stock. Sales with settled payments cannot be
+                        cancelled; refunds must be handled separately.
+                      </p>
+                      <label className="auth-field">
+                        Cancellation reason
+                        <textarea
+                          value={cancellationReason}
+                          onChange={(event) =>
+                            setCancellationReason(event.target.value)
+                          }
+                          maxLength={500}
+                          minLength={3}
+                          required
+                          rows={3}
+                        />
+                      </label>
+                      <div className="sales-employee-challenge">
+                        <label className="auth-field">
+                          Employee code for cancellation
+                          <input
+                            autoComplete="username"
+                            value={cancellationEmployeeCode}
+                            onChange={(event) =>
+                              setCancellationEmployeeCode(event.target.value)
+                            }
+                            required
+                          />
+                        </label>
+                        <label className="auth-field">
+                          Employee password for cancellation
+                          <input
+                            type="password"
+                            autoComplete="current-password"
+                            value={cancellationEmployeePassword}
+                            onChange={(event) =>
+                              setCancellationEmployeePassword(event.target.value)
+                            }
+                            required
+                          />
+                        </label>
+                      </div>
+                      <div className="sales-delivery-actions">
+                        <button type="submit" disabled={cancellationBusy}>
+                          {cancellationBusy
+                            ? "Cancelling Sale…"
+                            : "Confirm cancellation"}
+                        </button>
+                        <button
+                          type="button"
+                          className="sales-delivery-cancel"
+                          disabled={cancellationBusy}
+                          onClick={() => {
+                            setCancellationConfirmationOpen(false);
+                            setCancellationEmployeePassword("");
+                          }}
+                        >
+                          Keep Sale
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <section className="sales-cancellation-panel">
+                      <h4>Unpaid Sale</h4>
+                      <p className="form-help">
+                        An unpaid Sale can be cancelled. Any active stock
+                        reservations will be released without changing on-hand
+                        quantities.
+                      </p>
+                      <button
+                        type="button"
+                        className="sales-cancellation-button"
+                        onClick={() => setCancellationConfirmationOpen(true)}
+                      >
+                        Cancel unpaid Sale
+                      </button>
+                    </section>
+                  )
+                ) : null}
 
                 {saleDetails.status === "DELIVERED" &&
                   saleDetails.deliveredAtUtc && (
