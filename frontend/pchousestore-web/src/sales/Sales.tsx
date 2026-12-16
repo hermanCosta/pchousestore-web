@@ -96,7 +96,8 @@ export default function Sales() {
   const [cancellationConfirmationOpen, setCancellationConfirmationOpen] =
     useState(false);
   const [cancellationReason, setCancellationReason] = useState("");
-  const [cancellationEmployeeCode, setCancellationEmployeeCode] = useState("");
+  const [cancellationEmployeeCode, setCancellationEmployeeCode] =
+    useState("");
   const [cancellationEmployeePassword, setCancellationEmployeePassword] =
     useState("");
   const [cancellationBusy, setCancellationBusy] = useState(false);
