@@ -1,4 +1,5 @@
 using System.Data;
+using System.Globalization;
 using System.Data.Common;
 using System.Security.Cryptography;
 using System.Text;
@@ -267,10 +268,6 @@ public sealed class ServiceDepositRepository(
             if (serviceOrder is null)
                 throw new ServiceDepositException(
                     "service_order_not_found", "The ServiceOrder was not found in the active Shop.", 404);
-            if (serviceOrder.Status is "CANCELLED" or "PICKED")
-                throw new ServiceDepositException(
-                    "service_order_not_payable", "A cancelled or picked-up ServiceOrder cannot receive a deposit receipt.", 409);
-
             var deposit = await db.ServiceDeposits
                 .FromSqlInterpolated($"""
                     SELECT * FROM service_deposit
@@ -286,10 +283,6 @@ public sealed class ServiceDepositRepository(
                     "service_deposit_not_found",
                     "The ServiceDeposit was not found in the active Shop and ServiceOrder.",
                     404);
-            if (deposit.Status == "CLOSED")
-                throw new ServiceDepositException(
-                    "service_deposit_closed", "A closed ServiceDeposit cannot receive another receipt.", 409);
-
             var now = timeProvider.GetUtcNow().UtcDateTime;
             var claim = await ClaimReceiptIdempotencyAsync(
                 shopId, deposit.Id, command.IdempotencyKey, requestHash, now, cancellationToken);
@@ -299,6 +292,13 @@ public sealed class ServiceDepositRepository(
                 return JsonSerializer.Deserialize<ServiceDepositReceiptDto>(replay.ResponseBody, JsonOptions)
                     ?? throw new InvalidOperationException("The stored ServiceDeposit receipt response is invalid.");
             }
+
+            if (serviceOrder.Status is "CANCELLED" or "PICKED")
+                throw new ServiceDepositException(
+                    "service_order_not_payable", "A cancelled or picked-up ServiceOrder cannot receive a deposit receipt.", 409);
+            if (deposit.Status == "CLOSED")
+                throw new ServiceDepositException(
+                    "service_deposit_closed", "A closed ServiceDeposit cannot receive another receipt.", 409);
 
             var receivedTotal = await db.PaymentTransactions.AsNoTracking()
                 .Where(payment => payment.CompanyId == companyId &&
