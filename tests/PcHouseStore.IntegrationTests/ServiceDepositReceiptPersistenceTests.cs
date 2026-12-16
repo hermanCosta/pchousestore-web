@@ -235,7 +235,9 @@ public sealed class ServiceDepositReceiptPersistenceTests
                 new EmployeeCredentialChallenge("employee", "secret"),
                 Guid.NewGuid());
             var card = await repository.RecordServiceOrderPaymentAsync(cardCommand, actor);
+            var cardReplay = await repository.RecordServiceOrderPaymentAsync(cardCommand, actor);
 
+            Assert.Equal(card.Id, cardReplay.Id);
             Assert.Equal(60m, card.AmountApplied);
             Assert.Equal(0m, card.BalanceDue);
             Assert.Equal(2, await context.PaymentTransactions.CountAsync());
