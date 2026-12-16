@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PcHouseStore.Application.Sales.Stock;
+using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Stock.Settlement;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -96,6 +98,88 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal(422, overRelease.StatusCode);
             Assert.Equal(1, await ScalarIntAsync(context,
                 $"SELECT quantity_reserved FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task SalePaymentReceipt_PartialThenFullSettlementConsumesStockOnceAndReplaysCanonicalResponse()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_sale_payment_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connectionString).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var cash = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
+            context.ShopPaymentMethods.Add(new ShopPaymentMethodRecord
+            {
+                ShopId = seed.ShopId,
+                PaymentMethodId = cash.Id,
+                Enabled = true
+            });
+            await context.SaveChangesAsync();
+
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var repository = new PaymentReceiptRepository(
+                context,
+                session,
+                null!,
+                new ServiceOrderSettlementStockConsumer(context),
+                new SaleSettlementStockConsumer(context),
+                TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Sale Payment Employee", "EMPLOYEE");
+            var partialCommand = new RecordSalePaymentCommand(
+                seed.SaleId,
+                [new PaymentReceiptAllocation("CASH", 20m, 20m, 0m)],
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid());
+
+            var partial = await repository.RecordSalePaymentAsync(partialCommand, actor);
+            Assert.Equal(30m, partial.BalanceDue);
+            Assert.Empty(await context.InventoryMovements
+                .Where(movement => movement.MovementKind == "SALE_CONSUMPTION").ToListAsync());
+
+            var finalCommand = new RecordSalePaymentCommand(
+                seed.SaleId,
+                [new PaymentReceiptAllocation("CASH", 30m, 30m, 0m)],
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid());
+            var settled = await repository.RecordSalePaymentAsync(finalCommand, actor);
+            Assert.Equal(0m, settled.BalanceDue);
+            Assert.Equal("SETTLED", settled.Status);
+            Assert.Equal(-2, await ScalarIntAsync(context,
+                $"SELECT quantity_on_hand FROM shop_inventory WHERE id = {seed.ShopInventoryId}"));
+            Assert.Equal(1, await context.InventoryMovements
+                .CountAsync(movement => movement.MovementKind == "SALE_CONSUMPTION"));
+            Assert.Equal(-5, await context.InventoryMovements
+                .Where(movement => movement.MovementKind == "SALE_CONSUMPTION")
+                .SumAsync(movement => movement.QuantityDelta));
+
+            var replay = await repository.RecordSalePaymentAsync(finalCommand, actor);
+            Assert.Equal(settled, replay);
+            Assert.Equal(2, await context.PaymentTransactions.CountAsync());
+            Assert.Equal(1, await context.InventoryMovements
+                .CountAsync(movement => movement.MovementKind == "SALE_CONSUMPTION"));
+            Assert.Equal(2, await context.SaleEvents.CountAsync());
         }
         finally
         {
