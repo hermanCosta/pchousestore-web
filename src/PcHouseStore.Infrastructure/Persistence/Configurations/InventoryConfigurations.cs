@@ -92,10 +92,8 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
             .HasFilter("reversal_of_inventory_movement_id IS NOT NULL")
             .HasDatabaseName("ix_inventory_movement_reversal_source");
         builder.HasIndex(x => new { x.SaleId, x.ShopId, x.CompanyId })
-            .HasFilter("sale_id IS NOT NULL")
             .HasDatabaseName("ix_inventory_movement_sale_scope");
         builder.HasIndex(x => new { x.SaleItemId, x.SaleId, x.CompanyId })
-            .HasFilter("sale_item_id IS NOT NULL")
             .HasDatabaseName("ix_inventory_movement_sale_item_scope");
 
         builder.HasOne<InventoryMovementRecord>().WithMany()
