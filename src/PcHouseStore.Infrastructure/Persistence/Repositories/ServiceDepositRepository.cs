@@ -112,7 +112,7 @@ public sealed class ServiceDepositRepository(
                 ValidUntil = command.ValidUntil,
                 Status = "OPEN",
                 ReviewRequired = false,
-                TermsSnapshot = deposit.TermsSnapshot,
+                TermsSnapshot = termsSnapshot,
                 Notes = notes,
                 CreatedByEmployeeId = actor.EmployeeId
             };
