@@ -396,7 +396,7 @@ public sealed class PaymentTransactionPersistenceTests
             Assert.Equal("PENDING", replacement.Status);
             Assert.Equal(3, await context.PaymentTransactions.CountAsync(item => item.Kind == "REFUND"));
             var refundEventTypes = await context.SaleEvents
-                .Where(item => item.EventType.StartsWith("PAYMENT_REFUND") )
+                .Where(item => item.EventType.StartsWith("PAYMENT_REFUND"))
                 .OrderBy(item => item.Id)
                 .Select(item => item.EventType)
                 .ToArrayAsync();
