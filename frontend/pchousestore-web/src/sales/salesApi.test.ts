@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getShopAccessToken } from "../auth/oidc";
 import {
+  cancelSale,
   createSale,
   deliverSale,
   getSaleDetails,
@@ -118,6 +119,10 @@ describe("Sales API", () => {
       balanceDue: 75,
       deliveredAtUtc: null,
       deliveredByEmployeeNameSnapshot: null,
+      cancelledAtUtc: null,
+      cancelledByEmployeeNameSnapshot: null,
+      cancellationReason: null,
+      releasedReservationQuantity: null,
       lines: [],
     };
     fetchMock.mockResolvedValue(jsonResponse(details));
@@ -206,6 +211,45 @@ describe("Sales API", () => {
     });
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+  });
+
+  it("cancels an unpaid Sale with a reason and fresh employee challenge", async () => {
+    const cancellation = {
+      saleId: "1001",
+      status: "CANCELLED",
+      cancelledAtUtc: "2026-12-16T12:00:00Z",
+      cancelledByEmployeeId: 91,
+      employeeNameSnapshot: "Cancellation Employee",
+      reason: "Customer changed mind",
+      releasedReservationQuantity: 2,
+    };
+    fetchMock.mockResolvedValue(jsonResponse(cancellation));
+
+    await expect(
+      cancelSale(
+        "1001",
+        "Customer changed mind",
+        credentials,
+        idempotencyKey,
+      ),
+    ).resolves.toEqual(cancellation);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.test/api/v1/sales/1001/cancellations");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      reason: "Customer changed mind",
+      employeeCode: "EMP001",
+      employeePassword: "secret",
+    });
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
   });
 
   it("delivers a fully settled Sale with a fresh employee challenge", async () => {
