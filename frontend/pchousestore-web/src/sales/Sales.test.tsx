@@ -324,9 +324,6 @@ describe("Sales workspace", () => {
         /Cancellation is unavailable because this Sale has settled payments/,
       ),
     ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getAllByText("CANCELLED")).toHaveLength(2),
-    );
   });
 
   it("records a card payment only with an external terminal approval reference", async () => {
@@ -451,6 +448,9 @@ describe("Sales workspace", () => {
     expect(
       screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
     ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByText("CANCELLED")).toHaveLength(2),
+    );
   });
 
   it("requires explicit final confirmation and employee credentials to deliver a Sale", async () => {
@@ -511,7 +511,6 @@ describe("Sales workspace", () => {
     expect(
       await screen.findByText(/Sale #1001 delivered by Delivery Employee at/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/DELIVERED/)).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getAllByText("DELIVERED")).toHaveLength(2),
     );
