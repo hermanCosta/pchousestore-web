@@ -231,9 +231,13 @@ describe("Sales workspace", () => {
     await screen.findByText("#1001");
     await user.click(screen.getByRole("button", { name: "View details" }));
 
-    expect(await screen.findByRole("region", { name: "Payment history" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("region", { name: "Payment history" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Payment #7001")).toBeInTheDocument();
-    expect(screen.getByText(/CARD · €60.00 · Refundable: €45.00/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/CARD · €60.00 · Refundable: €45.00/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/terminal-approval-1/)).toBeInTheDocument();
   });
 

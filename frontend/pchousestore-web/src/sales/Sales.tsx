@@ -816,7 +816,10 @@ export default function Sales() {
                   >
                     <h4>Payment history</h4>
                     {saleDetails.payments.map((payment) => (
-                      <article className="sales-payment-record" key={payment.id}>
+                      <article
+                        className="sales-payment-record"
+                        key={payment.id}
+                      >
                         <div>
                           <strong>Payment #{payment.id}</strong>
                           <span>
@@ -826,14 +829,18 @@ export default function Sales() {
                             }).format(new Date(payment.settledAtUtc))}
                           </span>
                         </div>
-                        <strong>{currency.format(payment.amountApplied)}</strong>
+                        <strong>
+                          {currency.format(payment.amountApplied)}
+                        </strong>
                         <ul>
                           {payment.allocations.map((allocation) => (
                             <li key={allocation.id}>
                               {allocation.paymentMethodCode} ·{" "}
                               {currency.format(allocation.amountApplied)} ·{" "}
                               Refundable:{" "}
-                              {currency.format(allocation.refundableAmountRemaining)}
+                              {currency.format(
+                                allocation.refundableAmountRemaining,
+                              )}
                               {allocation.providerReference
                                 ? " · Ref: " + allocation.providerReference
                                 : ""}
