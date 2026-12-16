@@ -4,6 +4,8 @@ using PcHouseStore.Application.Sales.Stock;
 using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Stock.Settlement;
 using PcHouseStore.Application.Sales.Delivery;
+using PcHouseStore.Application.Sales.Cancellation;
+using PcHouseStore.Application.Sales.Stock;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -370,6 +372,89 @@ public sealed class SaleStockReservationPersistenceTests
             await using var drop = admin.CreateCommand();
             drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
             await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task SaleCancellation_ReleasesActiveReservationsWithoutStockMovementAndReplays()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_sale_cancellation_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Cancellation Employee", "EMPLOYEE");
+            var stockRepository = new SaleStockReservationRepository(
+                context, session, TimeProvider.System);
+            var reservation = await stockRepository.ReserveAsync(
+                new ReserveSaleStockCommand(
+                    seed.SaleId, seed.SaleItemId, 2, null, Guid.NewGuid()),
+                actor);
+            Assert.Equal(2, reservation.ReservedQuantity);
+            var movementCountBeforeCancellation = await context.InventoryMovements.CountAsync();
+
+            var command = new CancelSaleCommand(
+                seed.SaleId, "Customer changed mind", null, Guid.NewGuid());
+            var cancellationRepository = new SaleCancellationRepository(
+                context, session, new SaleCancellationStockConsumer(context), TimeProvider.System);
+            var cancelled = await cancellationRepository.CancelAsync(command, actor);
+
+            Assert.Equal(seed.SaleId.ToString(), cancelled.SaleId);
+            Assert.Equal("CANCELLED", cancelled.Status);
+            Assert.Equal(actor.EmployeeId, cancelled.CancelledByEmployeeId);
+            Assert.Equal("Customer changed mind", cancelled.Reason);
+            Assert.Equal(2, cancelled.ReleasedReservationQuantity);
+
+            var sale = await context.Sales.SingleAsync(row => row.Id == seed.SaleId);
+            Assert.Equal("CANCELLED", sale.Status);
+            Assert.Equal(actor.EmployeeId, sale.CancelledByEmployeeId);
+            Assert.NotNull(sale.CancelledAt);
+            var reservationLine = await context.InventoryReservationLines.SingleAsync(
+                line => line.SaleId == seed.SaleId);
+            Assert.Equal(2, reservationLine.QuantityReserved);
+            Assert.Equal(2, reservationLine.QuantityReleased);
+            Assert.Equal(0, reservationLine.QuantityConsumed);
+            var inventory = await context.ShopInventories.SingleAsync(
+                row => row.Id == seed.ShopInventoryId);
+            Assert.Equal(0, inventory.QuantityReserved);
+            Assert.Equal(3, inventory.QuantityOnHand);
+            Assert.Equal(movementCountBeforeCancellation, await context.InventoryMovements.CountAsync());
+
+            Assert.Equal(2, await context.SaleEvents.CountAsync());
+            var cancellationEvent = await context.SaleEvents.SingleAsync(
+                saleEvent => saleEvent.EventType == "SALE_CANCELLED");
+            Assert.Equal(actor.EmployeeId, cancellationEvent.EmployeeId);
+            using var payload = JsonDocument.Parse(cancellationEvent.PayloadJson);
+            Assert.Equal("Customer changed mind",
+                payload.RootElement.GetProperty("reason").GetString());
+            Assert.Equal(2,
+                payload.RootElement.GetProperty("releasedReservationQuantity").GetInt32());
+
+            var replay = await cancellationRepository.CancelAsync(command, actor);
+            Assert.Equal(cancelled, replay);
+            Assert.Equal(2, await context.SaleEvents.CountAsync());
+
+            var duplicate = await Assert.ThrowsAsync<SaleCancellationException>(() =>
+                cancellationRepository.CancelAsync(
+                    command with { IdempotencyKey = Guid.NewGuid() }, actor));
+            Assert.Equal("sale_not_cancellable", duplicate.Code);
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
         }
     }
 
