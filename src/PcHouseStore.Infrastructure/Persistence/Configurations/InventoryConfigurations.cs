@@ -102,10 +102,12 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         builder.HasOne<SaleRecord>().WithMany()
             .HasForeignKey(x => new { x.SaleId, x.ShopId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
+            .HasConstraintName("FK_inventory_movement_sale_scope")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<SaleItemRecord>().WithMany()
             .HasForeignKey(x => new { x.SaleItemId, x.SaleId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.SaleId, x.CompanyId })
+            .HasConstraintName("FK_inventory_movement_sale_item_scope")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ShopInventoryRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
