@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Sales from "./Sales";
 import {
   createSale,
+  deliverSale,
   getSaleDetails,
   listSales,
   recordSalePayment,
@@ -15,6 +16,7 @@ import {
 
 vi.mock("./salesApi", () => ({
   createSale: vi.fn(),
+  deliverSale: vi.fn(),
   getSaleDetails: vi.fn(),
   recordSalePayment: vi.fn(),
   listSales: vi.fn(),
@@ -75,6 +77,13 @@ describe("Sales workspace", () => {
   beforeEach(() => {
     vi.mocked(listSales).mockReset().mockResolvedValue(salePage);
     vi.mocked(getSaleDetails).mockReset().mockResolvedValue(saleDetails);
+    vi.mocked(deliverSale).mockReset().mockResolvedValue({
+      saleId: "1001",
+      status: "DELIVERED",
+      deliveredAtUtc: "2026-12-16T11:00:00Z",
+      deliveredByEmployeeId: 91,
+      employeeNameSnapshot: "Delivery Employee",
+    });
     vi.mocked(recordSalePayment)
       .mockReset()
       .mockResolvedValue({
@@ -337,6 +346,55 @@ describe("Sales workspace", () => {
     );
   });
 
+  it("requires explicit final confirmation and employee credentials to deliver a Sale", async () => {
+    const user = userEvent.setup();
+    const settledSale = {
+      ...saleDetails,
+      amountPaid: 100,
+      balanceDue: 0,
+      lines: [
+        {
+          ...saleDetails.lines[0]!,
+          activeReservedQuantity: 0,
+          canReserveStock: false,
+        },
+      ],
+    };
+    vi.mocked(getSaleDetails)
+      .mockReset()
+      .mockResolvedValueOnce(settledSale)
+      .mockResolvedValueOnce({ ...settledSale, status: "DELIVERED" });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+    await user.click(screen.getByRole("button", { name: "Mark as delivered" }));
+
+    expect(deliverSale).not.toHaveBeenCalled();
+    await user.type(
+      screen.getByLabelText("Employee code for delivery"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for delivery"),
+      "secret",
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm delivery" }));
+
+    await waitFor(() =>
+      expect(deliverSale).toHaveBeenCalledWith(
+        "1001",
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(
+      await screen.findByText(/Sale #1001 delivered by Delivery Employee at/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/DELIVERED/)).toBeInTheDocument();
+  });
+
   it("hides payment and stock reservation actions after full settlement", async () => {
     const user = userEvent.setup();
     vi.mocked(getSaleDetails)
@@ -402,6 +460,9 @@ describe("Sales workspace", () => {
     expect(
       screen.queryByRole("button", { name: "Record payment" }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Mark as delivered" }),
+    ).toBeInTheDocument();
   });
 
   it("creates a Sale with employee challenge and an idempotency key", async () => {
