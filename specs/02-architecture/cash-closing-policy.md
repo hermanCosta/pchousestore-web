@@ -118,6 +118,20 @@ Card receipts of €300.00 and bank transfers of €80.00 are listed in electron
 8. Closing one Shop does not include transactions or cash movements from another Shop.
 9. A closed snapshot cannot be edited; a manager correction is appended and remains separately visible.
 
-## 10. Deferred finance work
+## 10. Implemented API baseline
+
+The first operational API slice is implemented on `phase4/fin-01-payment-receipts`:
+
+- `GET /api/v1/cash/daily-closing/current` returns the current Shop business-date snapshot, or no content when the drawer has not been opened.
+- `POST /api/v1/cash/daily-closing/openings` records the opening float. Only MANAGER/ADMIN may open, using fresh credentials.
+- `POST /api/v1/cash/daily-closing/movements` records CASH_IN, CASH_OUT or SAFE_DROP with a reason and fresh employee credentials. CASH_OUT/SAFE_DROP cannot exceed the ledger-derived available drawer cash.
+- `POST /api/v1/cash/daily-closing/close` records denomination counts, calculates expected cash and variance, requires a reason for non-zero variance, and performs the one-way OPEN → CLOSED transition. Only MANAGER/ADMIN may close.
+- All write operations require an Idempotency-Key and store the canonical response with the cash ledger operation.
+- Business dates and UTC query boundaries are derived from the Shop's configured time zone. A prior business date must be closed before opening the next one.
+- Cash count rows are inserted while the closing is still OPEN and the snapshot is closed afterward in the same PostgreSQL transaction, satisfying the database's cash-count and immutable-close triggers.
+
+The initial API slice does not yet expose post-close corrections, electronic tender summaries, cash-close UI or a reconciliation report.
+
+## 11. Deferred finance work
 
 The formula, opening-float model, immutable close and correction-only recovery are approved v1 operational rules. Refunds are restricted to `MANAGER` and `ADMIN` and require fresh employee credentials; they return to original tender. There is no amount threshold or second Manager approver. Deposits do not expire or forfeit automatically; 90 days without customer response triggers review/contact only. Final customer-facing deposit wording requires Irish consumer-law review. Provider fees/settlement and chargebacks, accounting chart/VAT posting, cash-rounding posting account and future multi-till support remain outside this approval. No drawer may be reopened or overwritten after close; use an append-only correction with reason and authorization.
