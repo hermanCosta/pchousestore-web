@@ -10,6 +10,7 @@ import {
   createSale,
   getSaleDetails,
   listSales,
+  recordSalePayment,
   releaseSaleStock,
   reserveSaleStock,
   searchSaleCatalogue,
@@ -17,6 +18,7 @@ import {
   type SaleCreated,
   type SaleDetails,
   type SaleListItem,
+  type SalePaymentAllocation,
 } from "./salesApi";
 
 type Customer = {
@@ -69,6 +71,17 @@ export default function Sales() {
   >({});
   const [stockEmployeeCode, setStockEmployeeCode] = useState("");
   const [stockEmployeePassword, setStockEmployeePassword] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"CASH" | "CARD">("CASH");
+  const [paymentAmountApplied, setPaymentAmountApplied] = useState("");
+  const [cashTendered, setCashTendered] = useState("");
+  const [cashChange, setCashChange] = useState("0");
+  const [cardProviderReference, setCardProviderReference] = useState("");
+  const [paymentEmployeeCode, setPaymentEmployeeCode] = useState("");
+  const [paymentEmployeePassword, setPaymentEmployeePassword] = useState("");
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const paymentIdempotencyKey = useRef<{ identity: string; key: string } | null>(
+    null,
+  );
   const stockIdempotencyKey = useRef<{ identity: string; key: string } | null>(
     null,
   );
@@ -209,6 +222,114 @@ export default function Sales() {
     } finally {
       setStockEmployeePassword("");
       setStockBusy(false);
+    }
+  }
+
+  const invalidatePaymentIdempotency = () => {
+    paymentIdempotencyKey.current = null;
+  };
+
+  async function submitSalePayment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (paymentBusy || !saleDetails) return;
+
+    if (saleDetails.status !== "OPEN" || saleDetails.balanceDue <= 0) {
+      setError("This Sale has no outstanding balance to receive.");
+      return;
+    }
+
+    const amountApplied = Number(paymentAmountApplied);
+    if (
+      !Number.isFinite(amountApplied) ||
+      amountApplied <= 0 ||
+      Number(amountApplied.toFixed(2)) !== amountApplied ||
+      amountApplied > saleDetails.balanceDue
+    ) {
+      setError("Enter a positive payment amount with at most two decimals, not exceeding the balance due.");
+      return;
+    }
+
+    let allocation: SalePaymentAllocation;
+    if (paymentMethod === "CASH") {
+      const amountTendered = Number(cashTendered);
+      const changeAmount = Number(cashChange);
+      if (
+        !Number.isFinite(amountTendered) ||
+        !Number.isFinite(changeAmount) ||
+        amountTendered < amountApplied ||
+        changeAmount < 0 ||
+        Number((amountTendered - changeAmount).toFixed(2)) !== amountApplied ||
+        Number(amountTendered.toFixed(2)) !== amountTendered ||
+        Number(changeAmount.toFixed(2)) !== changeAmount
+      ) {
+        setError("Cash received minus change must equal the amount applied.");
+        return;
+      }
+      allocation = {
+        paymentMethodCode: "CASH",
+        amountApplied,
+        amountTendered,
+        changeAmount,
+      };
+    } else {
+      if (!cardProviderReference.trim()) {
+        setError("Enter the terminal approval reference after the card terminal approves the payment.");
+        return;
+      }
+      allocation = {
+        paymentMethodCode: "CARD",
+        amountApplied,
+        providerReference: cardProviderReference.trim(),
+      };
+    }
+
+    if (!paymentEmployeeCode.trim() || !paymentEmployeePassword) {
+      setError("Enter your employee code and password to authorize this payment.");
+      return;
+    }
+
+    const identity = JSON.stringify([saleDetails.id, allocation]);
+    if (paymentIdempotencyKey.current?.identity !== identity) {
+      paymentIdempotencyKey.current = {
+        identity,
+        key: crypto.randomUUID(),
+      };
+    }
+
+    setPaymentBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const receipt = await recordSalePayment(
+        saleDetails.id,
+        [allocation],
+        {
+          employeeCode: paymentEmployeeCode.trim(),
+          password: paymentEmployeePassword,
+        },
+        paymentIdempotencyKey.current.key,
+      );
+      paymentIdempotencyKey.current = null;
+      const refreshed = await getSaleDetails(saleDetails.id);
+      setSaleDetails(refreshed);
+      setPaymentAmountApplied("");
+      setCashTendered("");
+      setCashChange("0");
+      setCardProviderReference("");
+      setNotice(
+        receipt.balanceDue === 0
+          ? `Payment recorded. Sale #${saleDetails.id} is fully settled and awaiting delivery.`
+          : `Payment recorded. Remaining balance: ${currency.format(receipt.balanceDue)}.`,
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The Sale payment could not be recorded.",
+      );
+    } finally {
+      setPaymentEmployeePassword("");
+      setPaymentBusy(false);
     }
   }
 
@@ -504,6 +625,12 @@ export default function Sales() {
               </p>
             ) : saleDetails ? (
               <>
+                <div className="sales-financial-summary" aria-label="Sale balance">
+                  <div><span>Total</span><strong>{currency.format(saleDetails.total)}</strong></div>
+                  <div><span>Paid</span><strong>{currency.format(saleDetails.amountPaid)}</strong></div>
+                  <div><span>Balance due</span><strong>{currency.format(saleDetails.balanceDue)}</strong></div>
+                </div>
+
                 <div className="sales-lines">
                   {saleDetails.lines.map((line) => {
                     const quantity = stockQuantities[line.id] ?? 1;
@@ -600,6 +727,126 @@ export default function Sales() {
                     );
                   })}
                 </div>
+
+                {saleDetails.status === "OPEN" && saleDetails.balanceDue > 0 ? (
+                  <form className="sales-payment-panel" onSubmit={submitSalePayment}>
+                    <h4>Receive payment</h4>
+                    <p className="form-help">
+                      Partial payments do not consume stock. Stock is consumed when the Sale is fully settled.
+                    </p>
+                    <div className="sales-payment-fields">
+                      <label className="auth-field">
+                        Payment method
+                        <select
+                          value={paymentMethod}
+                          onChange={(event) => {
+                            invalidatePaymentIdempotency();
+                            setPaymentMethod(event.target.value as "CASH" | "CARD");
+                          }}
+                        >
+                          <option value="CASH">Cash</option>
+                          <option value="CARD">Card</option>
+                        </select>
+                      </label>
+                      <label className="auth-field">
+                        Amount applied (€)
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          max={saleDetails.balanceDue}
+                          value={paymentAmountApplied}
+                          onChange={(event) => {
+                            invalidatePaymentIdempotency();
+                            setPaymentAmountApplied(event.target.value);
+                          }}
+                          required
+                        />
+                      </label>
+                      {paymentMethod === "CASH" ? (
+                        <>
+                          <label className="auth-field">
+                            Cash received (€)
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={cashTendered}
+                              onChange={(event) => {
+                                invalidatePaymentIdempotency();
+                                setCashTendered(event.target.value);
+                              }}
+                              required
+                            />
+                          </label>
+                          <label className="auth-field">
+                            Change (€)
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={cashChange}
+                              onChange={(event) => {
+                                invalidatePaymentIdempotency();
+                                setCashChange(event.target.value);
+                              }}
+                              required
+                            />
+                          </label>
+                        </>
+                      ) : (
+                        <label className="auth-field">
+                          Terminal approval reference
+                          <input
+                            value={cardProviderReference}
+                            onChange={(event) => {
+                              invalidatePaymentIdempotency();
+                              setCardProviderReference(event.target.value);
+                            }}
+                            maxLength={200}
+                            required
+                          />
+                        </label>
+                      )}
+                    </div>
+                    {paymentMethod === "CARD" && (
+                      <p className="form-help">
+                        Take payment on the external card terminal first. Record it here only after approval.
+                      </p>
+                    )}
+                    <div className="sales-employee-challenge">
+                      <label className="auth-field">
+                        Employee code for payment
+                        <input
+                          autoComplete="username"
+                          value={paymentEmployeeCode}
+                          onChange={(event) => {
+                            invalidatePaymentIdempotency();
+                            setPaymentEmployeeCode(event.target.value);
+                          }}
+                          required
+                        />
+                      </label>
+                      <label className="auth-field">
+                        Employee password for payment
+                        <input
+                          type="password"
+                          autoComplete="current-password"
+                          value={paymentEmployeePassword}
+                          onChange={(event) => setPaymentEmployeePassword(event.target.value)}
+                          required
+                        />
+                      </label>
+                    </div>
+                    <button type="submit" disabled={paymentBusy}>
+                      {paymentBusy ? "Recording payment…" : "Record payment"}
+                    </button>
+                  </form>
+                ) : saleDetails.status === "OPEN" && saleDetails.balanceDue === 0 ? (
+                  <p className="auth-notice" role="status">
+                    Fully settled. This Sale is awaiting customer delivery.
+                  </p>
+                ) : null}
 
                 {saleDetails.lines.some((line) => line.canReserveStock) && (
                   <div className="sales-employee-challenge">
