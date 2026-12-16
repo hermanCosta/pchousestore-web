@@ -222,6 +222,9 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(0m, await context.ServiceDeposits
                 .Select(item => item.AvailableHeld)
                 .SingleAsync());
+            Assert.Equal("CLOSED", await context.ServiceDeposits
+                .Select(item => item.Status)
+                .SingleAsync());
             Assert.Contains(await context.ServiceDepositEvents
                 .Where(item => item.ServiceDepositId == seed.ServiceDepositId)
                 .ToListAsync(), item => item.EventType == "REFUNDED" && item.Amount == 10m);
