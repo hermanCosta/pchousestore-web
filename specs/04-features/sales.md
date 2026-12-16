@@ -108,7 +108,6 @@ Frontend tests: Sale creation validation, line editing, payment/balance projecti
 
 - [ ] Cancellation after any settled payment or delivery remains blocked until separately approved refund/return commands exist; do not infer automatic reversal.
 - [ ] Exact treatment of Service catalogue lines on a Sale (billing-only is assumed; no stock effect) and any service-specific tax snapshot details require final technical reconciliation.
-- [ ] Cancellation after any settled payment or delivery remains blocked until separately approved refund/return commands exist; do not infer automatic reversal.
 
 ## 12. Approval
 
