@@ -8,6 +8,7 @@ using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Application.ServiceOrders.StartWork;
 using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Finance.ServiceDeposits;
 using PcHouseStore.Application.Security;
 using System.Globalization;
 
@@ -21,6 +22,7 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapGet("", ListAsync);
         serviceOrders.MapPost("", CreateAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/payments", RecordPaymentAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/deposits", CreateDepositAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/pickup", PickUpAsync);
@@ -31,6 +33,64 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("/{serviceOrderId:long}/notes", AddHistoryNoteAsync);
         serviceOrders.MapGet("/{serviceOrderId:long}/history", GetHistoryAsync);
         return routes;
+    }
+
+    private static async Task<IResult> CreateDepositAsync(
+        long serviceOrderId,
+        CreateServiceDepositHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceDepositCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.CreateAsync(
+                new CreateServiceDepositCommand(
+                    serviceOrderId,
+                    request.Purpose ?? string.Empty,
+                    request.TargetAmount,
+                    request.TermsSnapshot ?? string.Empty,
+                    request.Notes,
+                    request.ValidUntil,
+                    credentials,
+                    key),
+                cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (ServiceDepositException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceDeposit").LogError(exception,
+                "ServiceDeposit creation failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The ServiceDeposit could not be created.");
+        }
     }
 
     private static async Task<IResult> RecordPaymentAsync(
@@ -808,3 +868,12 @@ public sealed record RecordServiceOrderPaymentAllocationHttpRequest(
     decimal? AmountTendered,
     decimal? ChangeAmount,
     string? ProviderReference);
+
+public sealed record CreateServiceDepositHttpRequest(
+    string? Purpose,
+    decimal TargetAmount,
+    string? TermsSnapshot,
+    string? Notes,
+    DateTime? ValidUntil,
+    string? EmployeeCode,
+    string? EmployeePassword);
