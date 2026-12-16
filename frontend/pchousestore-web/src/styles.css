@@ -1901,6 +1901,27 @@ button:disabled {
   color: var(--app-text);
   font-size: 1.05rem;
 }
+.sales-delivery-panel {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.6rem;
+}
+.sales-delivery-panel h4 {
+  margin: 0;
+}
+.sales-delivery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.sales-delivery-cancel {
+  border: 1px solid var(--app-border);
+  background: transparent;
+  color: var(--app-text);
+}
 .sales-payment-panel {
   display: grid;
   gap: 0.85rem;
