@@ -34,6 +34,20 @@ public sealed class CashClosingApplicationTests
     }
 
     [Fact]
+    public void CorrectionValidator_RequiresNonZeroSignedAmountAndReason()
+    {
+        var errors = new CashClosingValidator().Validate(new CreateDailyClosingCorrectionCommand(
+            10,
+            0m,
+            " ",
+            Credentials(),
+            Guid.NewGuid()));
+
+        Assert.Contains(errors, error => error.Field == "SignedAmount");
+        Assert.Contains(errors, error => error.Field == "Reason");
+    }
+
+    [Fact]
     public void MovementValidator_RequiresSupportedTypePositiveAmountAndReason()
     {
         var errors = new CashClosingValidator().Validate(new RecordCashMovementCommand(
@@ -184,9 +198,17 @@ public sealed class CashClosingApplicationTests
             return Task.FromResult(Summary("101", "CLOSED"));
         }
 
+        public Task<DailyClosingCorrectionDto> CreateCorrectionAsync(
+            CreateDailyClosingCorrectionCommand command,
+            ValidatedEmployee actor,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(new DailyClosingCorrectionDto(
+                "301", command.DailyClosingId.ToString(), command.SignedAmount, command.Reason,
+                DateTime.UtcNow, actor.EmployeeId));
+
         private static DailyClosingDto Summary(string id, string status) => new(
             id, "2026-12-16", status, 150m, null, null, null, null,
             DateTime.UtcNow, 91, status == "CLOSED" ? DateTime.UtcNow : null,
-            status == "CLOSED" ? 91 : null, []);
+            status == "CLOSED" ? 91 : null, [], []);
     }
 }
