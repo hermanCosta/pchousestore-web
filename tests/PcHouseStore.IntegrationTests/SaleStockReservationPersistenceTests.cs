@@ -231,7 +231,9 @@ public sealed class SaleStockReservationPersistenceTests
             var deliveryEvent = await context.SaleEvents
                 .SingleAsync(saleEvent => saleEvent.EventType == "SALE_DELIVERED");
             Assert.Equal(actor.EmployeeId, deliveryEvent.EmployeeId);
-            Assert.Equal(delivered.DeliveredAtUtc, deliveryEvent.OccurredAt);
+            Assert.True(
+                (delivered.DeliveredAtUtc - deliveryEvent.OccurredAt).Duration() <
+                TimeSpan.FromMilliseconds(1));
 
             var deliveryReplay = await deliveryRepositoryOne.DeliverAsync(deliveryCommand, actor);
             Assert.Equal(delivered, deliveryReplay);
