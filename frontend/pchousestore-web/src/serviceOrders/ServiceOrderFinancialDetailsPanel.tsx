@@ -98,8 +98,8 @@ export default function ServiceOrderFinancialDetailsPanel({
         </div>
       </div>
 
-      <section aria-labelledby={\`financial-transactions-\${serviceOrderId}\`}>
-        <h4 id={\`financial-transactions-\${serviceOrderId}\`}>Transactions</h4>
+      <section aria-labelledby={`financial-transactions-${serviceOrderId}`}>
+        <h4 id={`financial-transactions-${serviceOrderId}`}>Transactions</h4>
         {details.transactions.length === 0 ? (
           <p>No financial transactions recorded.</p>
         ) : (
@@ -115,7 +115,7 @@ export default function ServiceOrderFinancialDetailsPanel({
                 <p>
                   {formatLabel(transaction.targetKind)} · {formatDate(transaction.createdAtUtc)}
                   {transaction.settledAtUtc
-                    ? \` · Settled \${formatDate(transaction.settledAtUtc)}\`
+                    ? ` · Settled ${formatDate(transaction.settledAtUtc)}`
                     : ""}
                 </p>
                 {transaction.reason && <p>Reason: {transaction.reason}</p>}
@@ -150,8 +150,8 @@ export default function ServiceOrderFinancialDetailsPanel({
         )}
       </section>
 
-      <section aria-labelledby={\`financial-deposits-\${serviceOrderId}\`}>
-        <h4 id={\`financial-deposits-\${serviceOrderId}\`}>Deposits</h4>
+      <section aria-labelledby={`financial-deposits-${serviceOrderId}`}>
+        <h4 id={`financial-deposits-${serviceOrderId}`}>Deposits</h4>
         {details.deposits.length === 0 ? (
           <p>No deposits recorded.</p>
         ) : (

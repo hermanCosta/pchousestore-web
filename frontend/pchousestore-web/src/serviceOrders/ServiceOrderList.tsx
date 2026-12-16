@@ -409,7 +409,7 @@ function ServiceOrderRow({
   startWorkDisabled: boolean;
 }) {
   const [financialDetailsOpen, setFinancialDetailsOpen] = useState(false);
-  const financialDetailsId = \`service-order-financial-\${item.id}\`;
+  const financialDetailsId = `service-order-financial-${item.id}`;
 
   return (
     <>
