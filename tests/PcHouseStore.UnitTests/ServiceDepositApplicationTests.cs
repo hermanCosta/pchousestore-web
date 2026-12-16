@@ -17,6 +17,17 @@ public sealed class ServiceDepositApplicationTests
         Assert.Equal(expected, ServiceDepositReceiptPermission.IsAllowedProfile(profile));
     }
 
+    [Theory]
+    [InlineData("EMPLOYEE", true)]
+    [InlineData("MANAGER", true)]
+    [InlineData("ADMIN", true)]
+    [InlineData("TECHNICIAN", false)]
+    [InlineData(null, false)]
+    public void ApplicationPermission_AllowsOnlySupportedEmployeeProfiles(string? profile, bool expected)
+    {
+        Assert.Equal(expected, ServiceDepositApplyPermission.IsAllowedProfile(profile));
+    }
+
     [Fact]
     public void ApplicationValidator_AcceptsValidAmountAndOptionalServiceOrderItem()
     {
