@@ -62,6 +62,21 @@ public sealed class CashClosingValidator
         return errors;
     }
 
+    public IReadOnlyList<CashClosingValidationError> Validate(CreateDailyClosingCorrectionCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var errors = new List<CashClosingValidationError>();
+        if (command.DailyClosingId <= 0)
+            errors.Add(new("DailyClosingId", "must_be_positive", "DailyClosingId must be positive."));
+        if (!IsMoney(Math.Abs(command.SignedAmount)) || command.SignedAmount == 0m)
+            errors.Add(new("SignedAmount", "invalid_signed_amount", "Correction amount must be non-zero and have at most two decimal places."));
+        if (string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Trim().Length > 2000)
+            errors.Add(new("Reason", "invalid_reason", "A reason of at most 2,000 characters is required."));
+        ValidateManagerCredentials(command.EmployeeCredentials, errors);
+        ValidateIdempotency(command.IdempotencyKey, errors);
+        return errors;
+    }
+
     private static bool IsMoney(decimal amount) =>
         amount >= 0m && amount < 100000000000000000m && decimal.Round(amount, 2) == amount;
 
@@ -132,6 +147,17 @@ public sealed class CashClosingCommandHandler(
             throw new CashClosingException("invalid_request", "The daily cash closing request is invalid.", 400, errors);
         var actor = await ValidateManagerAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.DailyCashClose, cancellationToken);
         return await repository.CloseAsync(command, actor, cancellationToken);
+    }
+
+    public async Task<DailyClosingCorrectionDto> CreateCorrectionAsync(
+        CreateDailyClosingCorrectionCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var errors = validator.Validate(command);
+        if (errors.Count > 0)
+            throw new CashClosingException("invalid_request", "The daily cash correction request is invalid.", 400, errors);
+        var actor = await ValidateManagerAsync(command.EmployeeCredentials!, EmployeeProtectedOperation.DailyCashCorrection, cancellationToken);
+        return await repository.CreateCorrectionAsync(command, actor, cancellationToken);
     }
 
     private async Task<ValidatedEmployee> ValidateManagerAsync(
