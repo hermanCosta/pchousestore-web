@@ -293,9 +293,7 @@ describe("Sales workspace", () => {
     await screen.findByText("Sale #1001");
 
     await user.selectOptions(screen.getByLabelText("Payment method"), "CARD");
-    expect(
-      screen.queryByLabelText("Cash received (€)"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Cash received (€)")).not.toBeInTheDocument();
     expect(
       screen.getByText(
         "Take payment on the external card terminal first. Record it here only after approval.",
