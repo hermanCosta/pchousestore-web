@@ -68,6 +68,8 @@ export type SaleDetails = {
   total: number;
   amountPaid: number;
   balanceDue: number;
+  deliveredAtUtc: string | null;
+  deliveredByEmployeeNameSnapshot: string | null;
   lines: SaleDetailsLine[];
 };
 
