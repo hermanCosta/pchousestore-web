@@ -47,10 +47,10 @@ jobs:
           cache-dependency-path: frontend/pchousestore-web/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - name: Temporary App test Prettier diff
+      - name: Temporary cash workspace Prettier diff
         run: |
-          npx prettier --write src/app/App.test.tsx
-          git diff -- src/app/App.test.tsx
+          npx prettier --write src/app/App.test.tsx src/cashClosing/CashClosing.test.tsx src/cashClosing/CashClosing.tsx src/cashClosing/cashClosingApi.test.ts
+          git diff -- src/app/App.test.tsx src/cashClosing/CashClosing.test.tsx src/cashClosing/CashClosing.tsx src/cashClosing/cashClosingApi.test.ts
       - name: Temporary cash API test formatting diff
         run: |
           npx prettier --write src/cashClosing/cashClosingApi.test.ts
