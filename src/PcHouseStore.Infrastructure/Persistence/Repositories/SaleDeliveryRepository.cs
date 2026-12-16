@@ -111,7 +111,11 @@ public sealed class SaleDeliveryRepository(
             await db.SaveChangesAsync(cancellationToken);
 
             var response = new SaleDeliveryDto(
-                 sale.Id.ToString(CultureInfo.InvariantCulture), sale.Status, now, actor.EmployeeId, actor.EmployeeNameSnapshot);
+                sale.Id.ToString(CultureInfo.InvariantCulture),
+                sale.Status,
+                now,
+                actor.EmployeeId,
+                actor.EmployeeNameSnapshot);
             await CompleteIdempotencyAsync(
                 shopId, sale.Id, command.IdempotencyKey,
                 JsonSerializer.Serialize(response, JsonOptions), now, cancellationToken);
