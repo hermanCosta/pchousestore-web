@@ -15,6 +15,7 @@ using PcHouseStore.Application.Sales.Listing;
 using PcHouseStore.Application.Sales.Stock;
 using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Sales.Delivery;
+using PcHouseStore.Application.Sales.Cancellation;
 
 namespace PcHouseStore.Application;
 
@@ -39,6 +40,8 @@ public static class DependencyInjection
         services.TryAddScoped<ISaleStockReservationCommandHandler, SaleStockReservationCommandHandler>();
         services.TryAddSingleton<SaleDeliveryValidator>();
         services.TryAddScoped<ISaleDeliveryCommandHandler, SaleDeliveryCommandHandler>();
+        services.TryAddSingleton<SaleCancellationValidator>();
+        services.TryAddScoped<ISaleCancellationCommandHandler, SaleCancellationCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
