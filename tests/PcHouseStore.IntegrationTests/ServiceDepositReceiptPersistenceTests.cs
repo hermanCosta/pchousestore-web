@@ -1,0 +1,256 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Finance.ServiceDeposits;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Entities;
+using PcHouseStore.Infrastructure.Persistence.Queries;
+using PcHouseStore.Infrastructure.Persistence.Repositories;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class ServiceDepositReceiptPersistenceTests
+{
+    [PostgreSqlFact]
+    public async Task RecordReceiptAsync_PersistsSharedLedgerHeldBalanceHistoryAndIdempotentReplay()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_deposit_receipt_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var history = new ServiceOrderHistoryRepository(
+                context,
+                new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+            var repository = new ServiceDepositRepository(context, session, history, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Deposit Actor", "EMPLOYEE");
+            var key = Guid.NewGuid();
+            var command = new RecordServiceDepositReceiptCommand(
+                seed.ServiceOrderId,
+                seed.ServiceDepositId,
+                [new PaymentReceiptAllocation("CASH", 20m, 20m, 0m)],
+                new EmployeeCredentialChallenge("employee", "secret"),
+                key);
+
+            var first = await repository.RecordReceiptAsync(command, actor);
+            var replay = await repository.RecordReceiptAsync(command, actor);
+
+            Assert.Equal(first.PaymentTransactionId, replay.PaymentTransactionId);
+            Assert.Equal(20m, first.AmountApplied);
+            Assert.Equal(20m, first.AvailableHeld);
+            Assert.Equal("PARTIALLY_FUNDED", first.DepositStatus);
+            Assert.Equal(1, await context.PaymentTransactions.CountAsync());
+            Assert.Equal(1, await context.PaymentAllocations.CountAsync());
+            Assert.Equal(1, await context.ServiceDepositEvents.CountAsync());
+            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync());
+
+            var payment = await context.PaymentTransactions.SingleAsync();
+            Assert.Equal("DEPOSIT_RECEIPT", payment.Kind);
+            Assert.Equal("SETTLED", payment.Status);
+            Assert.Equal(seed.ServiceDepositId, payment.ServiceDepositId);
+            Assert.Null(payment.ServiceOrderId);
+            Assert.Equal(seed.ShopId, payment.ShopId);
+            Assert.Equal(seed.EmployeeId, payment.EmployeeId);
+
+            var allocation = await context.PaymentAllocations.SingleAsync();
+            Assert.Equal(20m, allocation.AmountApplied);
+            Assert.Equal(20m, allocation.AmountTendered);
+            Assert.Equal(0m, allocation.ChangeAmount);
+
+            var deposit = await context.ServiceDeposits.SingleAsync();
+            Assert.Equal(20m, deposit.AvailableHeld);
+            Assert.Equal("PARTIALLY_FUNDED", deposit.Status);
+
+            var depositEvent = await context.ServiceDepositEvents.SingleAsync();
+            Assert.Equal("RECEIVED", depositEvent.EventType);
+            Assert.Equal(payment.Id, depositEvent.PaymentTransactionId);
+            Assert.Equal(seed.ServiceDepositId, depositEvent.ServiceDepositId);
+            Assert.Equal(20m, depositEvent.Amount);
+
+            var historyEntry = await context.ServiceOrderHistory.SingleAsync();
+            Assert.Equal("DEPOSIT_RECEIVED", historyEntry.EntryType);
+            Assert.Equal(payment.Id, historyEntry.PaymentTransactionId);
+            Assert.Equal("Verified Deposit Actor", historyEntry.EmployeeNameSnapshot);
+
+            var second = await repository.RecordReceiptAsync(
+                command with
+                {
+                    Allocations = [new PaymentReceiptAllocation("CASH", 30m, 30m, 0m)],
+                    IdempotencyKey = Guid.NewGuid()
+                },
+                actor);
+            Assert.Equal(30m, second.AmountApplied);
+            Assert.Equal(50m, second.AvailableHeld);
+            Assert.Equal("HELD", second.DepositStatus);
+            Assert.Equal(2, await context.PaymentTransactions.CountAsync());
+            Assert.Equal(2, await context.ServiceDepositEvents.CountAsync());
+            Assert.Equal(2, await context.ServiceOrderHistory.CountAsync());
+
+            var overTarget = await Assert.ThrowsAsync<ServiceDepositException>(() =>
+                repository.RecordReceiptAsync(
+                    command with
+                    {
+                        Allocations = [new PaymentReceiptAllocation("CASH", 1m, 1m, 0m)],
+                        IdempotencyKey = Guid.NewGuid()
+                    },
+                    actor));
+            Assert.Equal(422, overTarget.StatusCode);
+            Assert.Equal("deposit_target_exceeded", overTarget.Code);
+            Assert.Equal(2, await context.PaymentTransactions.CountAsync());
+            Assert.Equal(50m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
+    {
+        var now = DateTime.UtcNow;
+        var company = new CompanyRecord
+        {
+            Name = "Deposit Receipt Test",
+            Address = "Test",
+            ContactOne = "Test",
+            IsActive = true
+        };
+        context.Companies.Add(company);
+        await context.SaveChangesAsync();
+
+        var shop = new ShopRecord
+        {
+            CompanyId = company.Id,
+            Code = "DEPOSIT",
+            Name = "Deposit Shop",
+            IsActive = true
+        };
+        var person = new PersonRecord
+        {
+            CompanyId = company.Id,
+            FirstName = "Deposit",
+            LastName = "Customer",
+            ContactNo = "+353000000002"
+        };
+        var employee = new EmployeeRecord
+        {
+            CompanyId = company.Id,
+            EmployeeCode = "employee",
+            PasswordHash = "unused",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.AddRange(shop, person, employee);
+        await context.SaveChangesAsync();
+
+        var customer = new CustomerRecord
+        {
+            CompanyId = company.Id,
+            PersonId = person.Id,
+            PhoneE164 = "+353000000002",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var device = new DeviceRecord
+        {
+            CompanyId = company.Id,
+            Brand = "Test",
+            Model = "Laptop",
+            SerialNumber = "DEPOSIT-DEVICE",
+            IsActive = true
+        };
+        context.AddRange(customer, device);
+        await context.SaveChangesAsync();
+
+        var order = new ServiceOrderRecord
+        {
+            CompanyId = company.Id,
+            OriginShopId = shop.Id,
+            ShopId = shop.Id,
+            DisplayNumber = 1,
+            CustomerId = customer.Id,
+            DeviceId = device.Id,
+            CreatedAt = now,
+            CreatedByEmployeeId = employee.Id,
+            Status = "CREATED",
+            CurrencyCode = "EUR",
+            Subtotal = 100m,
+            TaxTotal = 0m,
+            Total = 100m,
+            BalanceDue = 100m
+        };
+        context.ServiceOrders.Add(order);
+        await context.SaveChangesAsync();
+
+        var deposit = new ServiceDepositRecord
+        {
+            CompanyId = company.Id,
+            OriginShopId = shop.Id,
+            ShopId = shop.Id,
+            ServiceOrderId = order.Id,
+            Purpose = "BOOKING_ADVANCE",
+            CurrencyCode = "EUR",
+            TargetAmount = 50m,
+            AvailableHeld = 0m,
+            Status = "OPEN",
+            TermsSnapshot = "Customer accepted the booking advance terms.",
+            CreatedByEmployeeId = employee.Id
+        };
+        context.ServiceDeposits.Add(deposit);
+        await context.SaveChangesAsync();
+
+        var cash = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
+        context.ShopPaymentMethods.Add(new ShopPaymentMethodRecord
+        {
+            ShopId = shop.Id,
+            PaymentMethodId = cash.Id,
+            Enabled = true
+        });
+        await context.SaveChangesAsync();
+
+        return new Seed(company.Id, shop.Id, employee.Id, order.Id, deposit.Id);
+    }
+
+    private static async Task CreateSchemaAsync(string connectionString, string schema)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"CREATE SCHEMA \"{schema}\"";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task DropSchemaAsync(string connectionString, string schema)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed record Seed(long CompanyId, long ShopId, long EmployeeId, long ServiceOrderId, long ServiceDepositId);
+
+    private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
+    {
+        public long CompanyId { get; } = companyId;
+        public long ShopId { get; } = shopId;
+    }
+}
