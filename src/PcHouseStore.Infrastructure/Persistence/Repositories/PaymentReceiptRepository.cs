@@ -152,8 +152,15 @@ public sealed class PaymentReceiptRepository(
             await db.SaveChangesAsync(cancellationToken);
 
             if (order.BalanceDue == 0m && order.Status == "FIXED")
-                await stockConsumer.ConsumeFixedServiceOrderReservationsAsync(
-                    order.Id, companyId, shopId, actor.EmployeeId, order.DisplayNumber, now, cancellationToken);
+                try
+                {
+                    await stockConsumer.ConsumeFixedServiceOrderReservationsAsync(
+                        order.Id, companyId, shopId, actor.EmployeeId, order.DisplayNumber, now, cancellationToken);
+                }
+                catch (StockSettlementException exception)
+                {
+                    throw new PaymentReceiptException(exception.Code, exception.Message, exception.StatusCode, innerException: exception);
+                }
 
             historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
                 companyId, order.Id, shopId, actor.EmployeeId, actor.EmployeeNameSnapshot,
