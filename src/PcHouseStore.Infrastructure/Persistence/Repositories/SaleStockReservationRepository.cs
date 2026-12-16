@@ -245,6 +245,14 @@ public sealed class SaleStockReservationRepository(
             if (sale.Status != "OPEN")
                 throw Conflict("sale_not_reservable", "Stock reservations can only be changed for an OPEN Sale.");
 
+            var settledPayments = await dbContext.PaymentTransactions.AsNoTracking()
+                .Where(payment => payment.CompanyId == companyId && payment.SaleId == sale.Id &&
+                                  payment.Kind == "PAYMENT" && payment.Status == "SETTLED")
+                .SumAsync(payment => (decimal?)payment.AmountApplied, cancellationToken) ?? 0m;
+            if (settledPayments >= sale.Total)
+                throw Conflict("sale_already_settled",
+                    "Stock reservations cannot be changed after the Sale has been fully settled.");
+
             var now = timeProvider.GetUtcNow().UtcDateTime;
             var result = await operation(sale, companyId, shopId, now);
             var response = JsonSerializer.Serialize(result, JsonOptions);
