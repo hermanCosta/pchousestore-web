@@ -84,7 +84,11 @@ public sealed class PaymentRefundRepository(
                         422);
 
                 var reserved = await GetReservedRefundAmountAsync(originalAllocation.Id, cancellationToken);
-                var remaining = originalAllocation.AmountApplied - reserved;
+                var methodCode = paymentMethods[originalAllocation.PaymentMethodId];
+                var refundableAmount = methodCode == "CASH"
+                    ? originalAllocation.AmountTendered!.Value - originalAllocation.ChangeAmount!.Value
+                    : originalAllocation.AmountApplied;
+                var remaining = refundableAmount - reserved;
                 if (request.AmountApplied > remaining)
                     throw new PaymentRefundException(
                         "refund_exceeds_original_allocation",
