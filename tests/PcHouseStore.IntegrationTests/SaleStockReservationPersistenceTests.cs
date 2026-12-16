@@ -205,9 +205,9 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal("sale_already_settled", reserveAfterSettlement.Code);
             Assert.Equal(409, reserveAfterSettlement.StatusCode);
 
-            var connectionString = context.Database.GetConnectionString()!;
+            var deliveryConnectionString = context.Database.GetConnectionString()!;
             var deliveryOptions = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
-                .UseNpgsql(connectionString)
+                .UseNpgsql(deliveryConnectionString)
                 .Options;
             await using var deliveryContextOne = new PcHouseStoreDbContext(deliveryOptions);
             await using var deliveryContextTwo = new PcHouseStoreDbContext(deliveryOptions);
