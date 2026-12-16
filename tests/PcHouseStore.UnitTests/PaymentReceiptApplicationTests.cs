@@ -80,6 +80,56 @@ public sealed class PaymentReceiptApplicationTests
         Assert.Null(repository.Command);
     }
 
+    [Fact]
+    public void Validator_AcceptsSalePaymentUsingTheSharedTenderRules()
+    {
+        var command = new RecordSalePaymentCommand(
+            2001,
+            [new PaymentReceiptAllocation("CASH", 12m, 15m, 3m)],
+            new EmployeeCredentialChallenge("employee", "secret"),
+            Guid.NewGuid());
+
+        Assert.Empty(new PaymentReceiptValidator().Validate(command));
+    }
+
+    [Fact]
+    public async Task Handler_ValidatesEmployeeForSalePaymentBeforeRepository()
+    {
+        var employeeValidator = new CapturingEmployeeValidator();
+        var repository = new CapturingRepository();
+        var handler = new PaymentReceiptCommandHandler(
+            new PaymentReceiptValidator(), employeeValidator, repository, new TestShopSession(71, 82));
+
+        var result = await handler.HandleSaleAsync(new RecordSalePaymentCommand(
+            2001,
+            [new PaymentReceiptAllocation("CARD", 15m, ProviderReference: "terminal-approval-2")],
+            new EmployeeCredentialChallenge("employee", "secret"),
+            Guid.NewGuid()));
+
+        Assert.Equal(EmployeeProtectedOperation.SalePayment, employeeValidator.Operation);
+        Assert.Equal(71, employeeValidator.CompanyId);
+        Assert.Equal(91, repository.Actor!.EmployeeId);
+        Assert.Equal("SALE", result.TargetType);
+        Assert.Equal("2001", result.TargetId);
+    }
+
+    [Fact]
+    public async Task Handler_RejectsInvalidSalePaymentBeforeCredentialValidationOrPersistence()
+    {
+        var employeeValidator = new CapturingEmployeeValidator();
+        var repository = new CapturingRepository();
+        var handler = new PaymentReceiptCommandHandler(
+            new PaymentReceiptValidator(), employeeValidator, repository, new TestShopSession(71, 82));
+
+        var exception = await Assert.ThrowsAsync<PaymentReceiptException>(() =>
+            handler.HandleSaleAsync(new RecordSalePaymentCommand(2001, [],
+                new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid())));
+
+        Assert.Equal(400, exception.StatusCode);
+        Assert.False(employeeValidator.Called);
+        Assert.Null(repository.SaleCommand);
+    }
+
     private static RecordServiceOrderPaymentCommand ValidCommand() => new(
         1001,
         [
@@ -117,7 +167,20 @@ public sealed class PaymentReceiptApplicationTests
     private sealed class CapturingRepository : IPaymentReceiptRepository
     {
         public RecordServiceOrderPaymentCommand? Command { get; private set; }
+        public RecordSalePaymentCommand? SaleCommand { get; private set; }
         public ValidatedEmployee? Actor { get; private set; }
+
+        public Task<PaymentReceiptDto> RecordSalePaymentAsync(
+            RecordSalePaymentCommand command,
+            ValidatedEmployee actor,
+            CancellationToken cancellationToken = default)
+        {
+            SaleCommand = command;
+            Actor = actor;
+            return Task.FromResult(new PaymentReceiptDto(
+                "502", "SALE", command.SaleId.ToString(), "PAYMENT", "SETTLED", 15m, "EUR",
+                DateTime.UtcNow, DateTime.UtcNow, 0m, []));
+        }
 
         public Task<PaymentReceiptDto> RecordServiceOrderPaymentAsync(
             RecordServiceOrderPaymentCommand command,
