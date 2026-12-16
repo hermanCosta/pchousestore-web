@@ -147,7 +147,7 @@ public sealed class SaleHttpContractTests
     {
         var details = new SaleDetailsDto(
             "1001", "OPEN", DateTime.UtcNow, "20", "Customer Name", "+353000000000",
-            "EUR", 100m, 0m, 100m, null, null,
+            "EUR", 100m, 0m, 100m, null, null, null, null, null, null,
             [new("3001", "50", "PRODUCT", "Laptop", 3, 50m, 150m, 2, 4, true)]);
         var handler = new StubSaleDetailsHandler(details);
         var context = new DefaultHttpContext();
