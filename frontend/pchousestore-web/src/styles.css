@@ -1912,6 +1912,11 @@ button:disabled {
 .sales-delivery-panel h4 {
   margin: 0;
 }
+.sales-cancellation-blocked {
+  margin: 1rem 0;
+  color: var(--app-text-muted);
+  line-height: 1.5;
+}
 .sales-cancellation-panel,
 .sales-cancellation-receipt {
   display: grid;
