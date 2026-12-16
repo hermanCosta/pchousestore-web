@@ -168,7 +168,7 @@ public sealed class ServiceDepositEventRecordConfiguration : IEntityTypeConfigur
 
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new
-            { x.Id, x.ServiceDepositId, x.ServiceOrderId, x.CompanyId, x.ShopId })
+        { x.Id, x.ServiceDepositId, x.ServiceOrderId, x.CompanyId, x.ShopId })
             .HasName("ak_service_deposit_event_id_deposit_order_company_shop");
 
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
