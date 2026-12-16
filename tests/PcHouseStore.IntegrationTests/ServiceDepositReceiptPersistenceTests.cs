@@ -5,6 +5,7 @@ using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Finance.ServiceDeposits;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.Stock.Settlement;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 using PcHouseStore.Infrastructure.Persistence.Queries;
@@ -37,7 +38,9 @@ public sealed class ServiceDepositReceiptPersistenceTests
             var history = new ServiceOrderHistoryRepository(
                 context,
                 new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
-            var repository = new ServiceDepositRepository(context, session, history, TimeProvider.System);
+            var stockConsumer = new CapturingServiceOrderSettlementStockConsumer();
+            var repository = new ServiceDepositRepository(
+                context, session, history, stockConsumer, TimeProvider.System);
             var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Deposit Actor", "EMPLOYEE");
             var key = Guid.NewGuid();
             var command = new RecordServiceDepositReceiptCommand(
@@ -175,6 +178,48 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal("deposit_target_exceeded", overTarget.Code);
             Assert.Equal(2, await context.PaymentTransactions.CountAsync());
             Assert.Equal(10m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
+
+            var order = await context.ServiceOrders.SingleAsync();
+            order.Status = "FIXED";
+            await context.SaveChangesAsync();
+
+            var finalDeposit = await repository.CreateAsync(
+                new CreateServiceDepositCommand(
+                    seed.ServiceOrderId,
+                    "BOOKING_ADVANCE",
+                    70m,
+                    "Customer accepted the final settlement deposit terms.",
+                    null,
+                    null,
+                    new EmployeeCredentialChallenge("employee", "secret"),
+                    Guid.NewGuid()),
+                actor);
+            var finalReceipt = await repository.RecordReceiptAsync(
+                new RecordServiceDepositReceiptCommand(
+                    seed.ServiceOrderId,
+                    long.Parse(finalDeposit.Id),
+                    [new PaymentReceiptAllocation("CASH", 70m, 70m, 0m)],
+                    new EmployeeCredentialChallenge("employee", "secret"),
+                    Guid.NewGuid()),
+                actor);
+            Assert.Equal(70m, finalReceipt.AvailableHeld);
+
+            var finalApplication = await repository.ApplyAsync(
+                new ApplyServiceDepositCommand(
+                    seed.ServiceOrderId,
+                    long.Parse(finalDeposit.Id),
+                    null,
+                    70m,
+                    new EmployeeCredentialChallenge("employee", "secret"),
+                    Guid.NewGuid()),
+                actor);
+
+            Assert.Equal(0m, finalApplication.BalanceDue);
+            Assert.Equal(1, stockConsumer.Calls);
+            Assert.Equal(seed.ServiceOrderId, stockConsumer.ServiceOrderId);
+            Assert.Equal(seed.CompanyId, stockConsumer.CompanyId);
+            Assert.Equal(seed.ShopId, stockConsumer.ShopId);
+            Assert.Equal(seed.EmployeeId, stockConsumer.EmployeeId);
         }
         finally
         {
@@ -398,6 +443,33 @@ public sealed class ServiceDepositReceiptPersistenceTests
         await using var command = connection.CreateCommand();
         command.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
         await command.ExecuteNonQueryAsync();
+    }
+
+    private sealed class CapturingServiceOrderSettlementStockConsumer
+        : IServiceOrderSettlementStockConsumer
+    {
+        public int Calls { get; private set; }
+        public long ServiceOrderId { get; private set; }
+        public long CompanyId { get; private set; }
+        public long ShopId { get; private set; }
+        public long EmployeeId { get; private set; }
+
+        public Task ConsumeFixedServiceOrderReservationsAsync(
+            long serviceOrderId,
+            long companyId,
+            long shopId,
+            long employeeId,
+            long displayNumber,
+            DateTime occurredAtUtc,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            ServiceOrderId = serviceOrderId;
+            CompanyId = companyId;
+            ShopId = shopId;
+            EmployeeId = employeeId;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed record Seed(long CompanyId, long ShopId, long EmployeeId, long ServiceOrderId, long ServiceDepositId);
