@@ -501,18 +501,22 @@ public sealed class ServiceOrderCreationPersistenceTests
                 ServiceOrderId = long.Parse(otherOrder.Resource.Id), Kind = "PAYMENT", AmountApplied = 30m,
                 CurrencyCode = "EUR", Status = "PENDING", CreatedAt = DateTime.UtcNow
             };
-            context.PaymentTransactions.AddRange(firstPayment, otherPayment);
-            await context.SaveChangesAsync();
-            context.PaymentAllocations.AddRange(
-                new PaymentAllocationRecord { PaymentTransactionId = firstPayment.Id, PaymentMethodId = cashMethod.Id, AmountApplied = 20m, AmountTendered = 20m, ChangeAmount = 0m },
-                new PaymentAllocationRecord { PaymentTransactionId = otherPayment.Id, PaymentMethodId = cashMethod.Id, AmountApplied = 30m, AmountTendered = 30m, ChangeAmount = 0m });
-            await context.SaveChangesAsync();
+            await using (var paymentUnitOfWork = await context.Database.BeginTransactionAsync())
+            {
+                context.PaymentTransactions.AddRange(firstPayment, otherPayment);
+                await context.SaveChangesAsync();
+                context.PaymentAllocations.AddRange(
+                    new PaymentAllocationRecord { PaymentTransactionId = firstPayment.Id, PaymentMethodId = cashMethod.Id, AmountApplied = 20m, AmountTendered = 20m, ChangeAmount = 0m },
+                    new PaymentAllocationRecord { PaymentTransactionId = otherPayment.Id, PaymentMethodId = cashMethod.Id, AmountApplied = 30m, AmountTendered = 30m, ChangeAmount = 0m });
+                await context.SaveChangesAsync();
 
-            firstPayment.Status = "SETTLED";
-            firstPayment.SettledAt = DateTime.UtcNow;
-            otherPayment.Status = "SETTLED";
-            otherPayment.SettledAt = DateTime.UtcNow;
-            await context.SaveChangesAsync();
+                firstPayment.Status = "SETTLED";
+                firstPayment.SettledAt = DateTime.UtcNow;
+                otherPayment.Status = "SETTLED";
+                otherPayment.SettledAt = DateTime.UtcNow;
+                await context.SaveChangesAsync();
+                await paymentUnitOfWork.CommitAsync();
+            }
             context.ChangeTracker.Clear();
 
             var repository = new ServiceOrderFinancialDetailsRepository(context);
