@@ -226,16 +226,13 @@ describe("Sales API", () => {
     fetchMock.mockResolvedValue(jsonResponse(cancellation));
 
     await expect(
-      cancelSale(
-        "1001",
-        "Customer changed mind",
-        credentials,
-        idempotencyKey,
-      ),
+      cancelSale("1001", "Customer changed mind", credentials, idempotencyKey),
     ).resolves.toEqual(cancellation);
 
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(String(url)).toBe("https://api.test/api/v1/sales/1001/cancellations");
+    expect(String(url)).toBe(
+      "https://api.test/api/v1/sales/1001/cancellations",
+    );
     expect(init?.method).toBe("POST");
     expect(init?.headers).toEqual({
       Accept: "application/json",
