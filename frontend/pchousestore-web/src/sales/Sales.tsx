@@ -934,6 +934,16 @@ export default function Sales() {
                   )}
 
                 {saleDetails.status === "OPEN" &&
+                  saleDetails.amountPaid > 0 &&
+                  saleDetails.balanceDue > 0 && (
+                    <p className="sales-cancellation-blocked">
+                      Cancellation is unavailable because this Sale has
+                      settled payments. A separate refund workflow is
+                      required; cancellation does not reverse payments.
+                    </p>
+                  )}
+
+                {saleDetails.status === "OPEN" &&
                 saleDetails.amountPaid === 0 ? (
                   cancellationConfirmationOpen ? (
                     <form
