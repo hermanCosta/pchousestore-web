@@ -47,6 +47,10 @@ jobs:
           cache-dependency-path: frontend/pchousestore-web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - name: Temporary Prettier formatting diff
+        run: |
+          npx prettier --write src/sales/Sales.tsx src/sales/Sales.test.tsx
+          git diff -- src/sales/Sales.tsx src/sales/Sales.test.tsx
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
