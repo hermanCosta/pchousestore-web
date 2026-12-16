@@ -79,9 +79,10 @@ export default function Sales() {
   const [paymentEmployeeCode, setPaymentEmployeeCode] = useState("");
   const [paymentEmployeePassword, setPaymentEmployeePassword] = useState("");
   const [paymentBusy, setPaymentBusy] = useState(false);
-  const paymentIdempotencyKey = useRef<{ identity: string; key: string } | null>(
-    null,
-  );
+  const paymentIdempotencyKey = useRef<{
+    identity: string;
+    key: string;
+  } | null>(null);
   const stockIdempotencyKey = useRef<{ identity: string; key: string } | null>(
     null,
   );
