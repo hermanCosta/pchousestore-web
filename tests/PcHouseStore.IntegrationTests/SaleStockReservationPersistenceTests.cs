@@ -264,7 +264,7 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal(2, await context.PaymentTransactions.CountAsync());
             Assert.Equal(1, await context.InventoryMovements
                 .CountAsync(movement => movement.MovementKind == "SALE_CONSUMPTION"));
-            Assert.Equal(2, await context.SaleEvents.CountAsync());
+            Assert.Equal(3, await context.SaleEvents.CountAsync());
         }
         finally
         {
