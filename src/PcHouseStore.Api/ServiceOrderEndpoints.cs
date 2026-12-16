@@ -7,6 +7,7 @@ using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Application.ServiceOrders.StartWork;
+using PcHouseStore.Application.Finance.PaymentReceipts;
 using System.Globalization;
 
 namespace PcHouseStore.Api;
@@ -18,6 +19,7 @@ public static class ServiceOrderEndpoints
         var serviceOrders = routes.MapGroup("/api/v1/service-orders").RequireAuthorization("ShopApi");
         serviceOrders.MapGet("", ListAsync);
         serviceOrders.MapPost("", CreateAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/payments", RecordPaymentAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/pickup", PickUpAsync);
@@ -28,6 +30,62 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("/{serviceOrderId:long}/notes", AddHistoryNoteAsync);
         serviceOrders.MapGet("/{serviceOrderId:long}/history", GetHistoryAsync);
         return routes;
+    }
+
+    private static async Task<IResult> RecordPaymentAsync(
+        long serviceOrderId,
+        RecordServiceOrderPaymentHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IPaymentReceiptCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var allocations = request.Allocations?.Select(x => x is null
+            ? null
+            : new PaymentReceiptAllocation(x.PaymentMethodCode ?? string.Empty, x.AmountApplied,
+                x.AmountTendered, x.ChangeAmount, x.ProviderReference)).ToArray();
+        if (allocations is not null && allocations.Any(x => x is null))
+            return Error(context, 400, "invalid_request", "Payment allocations cannot contain null entries.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.HandleAsync(new RecordServiceOrderPaymentCommand(
+                serviceOrderId, allocations!, credentials, key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (PaymentReceiptException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("PaymentReceipt").LogError(exception,
+                "ServiceOrder payment receipt failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The payment receipt could not be recorded.");
+        }
     }
 
     private static async Task<IResult> ListAsync(
@@ -737,3 +795,15 @@ public sealed record MarkServiceOrderNotFixedHttpRequest(string? EmployeeCode, s
 
 
 public sealed record ServiceOrderLifecycleHttpRequest(string? EmployeeCode, string? EmployeePassword);
+
+public sealed record RecordServiceOrderPaymentHttpRequest(
+    IReadOnlyList<RecordServiceOrderPaymentAllocationHttpRequest?>? Allocations,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record RecordServiceOrderPaymentAllocationHttpRequest(
+    string? PaymentMethodCode,
+    decimal AmountApplied,
+    decimal? AmountTendered,
+    decimal? ChangeAmount,
+    string? ProviderReference);
