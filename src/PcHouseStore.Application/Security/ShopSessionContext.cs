@@ -35,7 +35,8 @@ public enum EmployeeProtectedOperation
     ServiceDepositForfeit,
     DailyCashOpen,
     DailyCashMovement,
-    DailyCashClose
+    DailyCashClose,
+    DailyCashCorrection
 }
 
 public static class ServiceOrderHistoryNotePermission
