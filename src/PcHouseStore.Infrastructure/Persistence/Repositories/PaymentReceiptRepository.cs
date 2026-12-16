@@ -22,10 +22,13 @@ public sealed class PaymentReceiptRepository(
     IShopSessionContext shopSession,
     IServiceOrderHistoryRepository historyRepository,
     IServiceOrderSettlementStockConsumer stockConsumer,
+    ISaleSettlementStockConsumer saleStockConsumer,
     TimeProvider timeProvider) : IPaymentReceiptRepository
 {
     private const string OperationCode = "SERVICE_ORDER_PAYMENT_RECEIPT";
     private const string ResourceType = "ServiceOrder";
+    private const string SaleOperationCode = "SALE_PAYMENT_RECEIPT";
+    private const string SaleResourceType = "Sale";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     public async Task<PaymentReceiptDto> RecordServiceOrderPaymentAsync(
@@ -78,7 +81,7 @@ public sealed class PaymentReceiptRepository(
             // Claim/replay before mutable payable-state checks: a retry after full settlement
             // must return the canonical response instead of failing because the balance is zero.
             // The ServiceOrder row is always the first lock for financial mutations.
-            var claim = await ClaimIdempotencyAsync(shopId, command.ServiceOrderId, command.IdempotencyKey, requestHash, cancellationToken);
+            var claim = await ClaimIdempotencyAsync(shopId, command.ServiceOrderId, command.IdempotencyKey, requestHash, OperationCode, ResourceType, cancellationToken);
             if (claim is IdempotencyReplay replay)
             {
                 await transaction.CommitAsync(cancellationToken);
@@ -187,7 +190,7 @@ public sealed class PaymentReceiptRepository(
                 allocations.Select(x => new PaymentReceiptAllocationDto(
                     x.PaymentMethodCode, x.AmountApplied, x.AmountTendered, x.ChangeAmount, x.ProviderReference)).ToArray());
             await CompleteIdempotencyAsync(shopId, order.Id, command.IdempotencyKey,
-                JsonSerializer.Serialize(response, JsonOptions), now, cancellationToken);
+                JsonSerializer.Serialize(response, JsonOptions), now, OperationCode, ResourceType, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return response;
         }
@@ -209,8 +212,200 @@ public sealed class PaymentReceiptRepository(
         }
     }
 
+    public async Task<PaymentReceiptDto> RecordSalePaymentAsync(
+        RecordSalePaymentCommand command,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+            await db.Database.ExecuteSqlRawAsync("SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '15s';", cancellationToken);
+
+            var companyId = shopSession.CompanyId;
+            var shopId = shopSession.ShopId;
+            if (!await db.Companies.AsNoTracking().AnyAsync(x => x.Id == companyId && x.IsActive, cancellationToken) ||
+                !await db.Shops.AsNoTracking().AnyAsync(x => x.Id == shopId && x.CompanyId == companyId && x.IsActive, cancellationToken))
+                throw new PaymentReceiptException("shop_session_required", "The active ShopSession is no longer valid.", 401);
+
+            var allocations = command.Allocations!.Select(x => x with
+            {
+                PaymentMethodCode = x.PaymentMethodCode.Trim().ToUpperInvariant(),
+                ProviderReference = string.IsNullOrWhiteSpace(x.ProviderReference) ? null : x.ProviderReference.Trim()
+            }).ToArray();
+            var requestHash = CalculateRequestHash(new
+            {
+                command.SaleId,
+                allocations = allocations.Select(x => new
+                {
+                    paymentMethodCode = x.PaymentMethodCode,
+                    amountApplied = x.AmountApplied,
+                    amountTendered = x.AmountTendered,
+                    changeAmount = x.ChangeAmount,
+                    providerReference = x.ProviderReference
+                }).ToArray()
+            });
+
+            var sale = await db.Sales
+                .FromSqlInterpolated($"""
+                    SELECT * FROM sale
+                    WHERE id = {command.SaleId}
+                      AND company_id = {companyId}
+                      AND shop_id = {shopId}
+                    FOR UPDATE
+                    """)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (sale is null)
+                throw new PaymentReceiptException("sale_not_found", "The Sale was not found in the active Shop.", 404);
+            if (sale.CurrencyCode != "EUR")
+                throw new PaymentReceiptException("unsupported_currency", "Payment receipts are currently restricted to EUR.", 422);
+
+            // Replay is checked under the Sale aggregate lock before mutable settlement-state checks.
+            var claim = await ClaimIdempotencyAsync(shopId, sale.Id, command.IdempotencyKey,
+                requestHash, SaleOperationCode, SaleResourceType, cancellationToken);
+            if (claim is IdempotencyReplay replay)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return JsonSerializer.Deserialize<PaymentReceiptDto>(replay.ResponseBody, JsonOptions)
+                    ?? throw new InvalidOperationException("The stored Sale payment receipt response is invalid.");
+            }
+
+            if (sale.Status != "OPEN")
+                throw new PaymentReceiptException("sale_not_payable", "Only an OPEN Sale can receive payment.", 409);
+
+            var settledTotal = await db.PaymentTransactions.AsNoTracking()
+                .Where(x => x.CompanyId == companyId && x.SaleId == sale.Id &&
+                            x.Kind == "PAYMENT" && x.Status == "SETTLED")
+                .SumAsync(x => (decimal?)x.AmountApplied, cancellationToken) ?? 0m;
+            var computedBalance = sale.Total - settledTotal;
+            if (computedBalance <= 0m)
+                throw new PaymentReceiptException("sale_not_payable", "The Sale has no outstanding payable balance.", 409);
+
+            var amount = allocations.Sum(x => x.AmountApplied);
+            if (amount > computedBalance)
+                throw new PaymentReceiptException("payment_exceeds_balance",
+                    "The payment amount cannot exceed the outstanding Sale balance.", 422,
+                    [new("allocations", "overpayment_not_allowed",
+                        $"Outstanding balance is {computedBalance.ToString("0.00", CultureInfo.InvariantCulture)} EUR.")]);
+
+            var methods = await (from method in db.PaymentMethods.AsNoTracking()
+                                 join shopMethod in db.ShopPaymentMethods.AsNoTracking()
+                                     on method.Id equals shopMethod.PaymentMethodId
+                                 where method.IsActive && shopMethod.Enabled && shopMethod.ShopId == shopId
+                                 select new { method.Id, method.Code }).ToListAsync(cancellationToken);
+            var methodByCode = methods.ToDictionary(x => x.Code, x => x.Id, StringComparer.Ordinal);
+            if (allocations.Any(x => !methodByCode.ContainsKey(x.PaymentMethodCode)))
+                throw new PaymentReceiptException("payment_method_not_enabled",
+                    "One or more payment methods are not enabled for the active Shop.", 422);
+
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var payment = new PaymentTransactionRecord
+            {
+                CompanyId = companyId,
+                ShopId = shopId,
+                EmployeeId = actor.EmployeeId,
+                SaleId = sale.Id,
+                Kind = "PAYMENT",
+                AmountApplied = amount,
+                CurrencyCode = sale.CurrencyCode,
+                CashRoundingAdjustment = 0m,
+                Status = "PENDING",
+                CreatedAt = now
+            };
+            db.PaymentTransactions.Add(payment);
+            await db.SaveChangesAsync(cancellationToken);
+
+            foreach (var allocation in allocations)
+                db.PaymentAllocations.Add(new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = payment.Id,
+                    PaymentMethodId = methodByCode[allocation.PaymentMethodCode],
+                    AmountApplied = allocation.AmountApplied,
+                    AmountTendered = allocation.AmountTendered,
+                    ChangeAmount = allocation.ChangeAmount,
+                    ProviderReference = allocation.ProviderReference,
+                    MetadataJson = "{}"
+                });
+            await db.SaveChangesAsync(cancellationToken);
+
+            // CARD is recorded as SETTLED only after the external terminal has approved it.
+            payment.Status = "SETTLED";
+            payment.SettledAt = now;
+            var remainingBalance = computedBalance - amount;
+            await db.SaveChangesAsync(cancellationToken);
+
+            if (remainingBalance == 0m)
+            {
+                try
+                {
+                    await saleStockConsumer.ConsumeSaleProductsAsync(
+                        sale.Id, companyId, shopId, actor.EmployeeId, now, cancellationToken);
+                }
+                catch (StockSettlementException exception)
+                {
+                    throw new PaymentReceiptException(exception.Code, exception.Message,
+                        exception.StatusCode, innerException: exception);
+                }
+            }
+
+            db.SaleEvents.Add(new SaleEventRecord
+            {
+                CompanyId = companyId,
+                ShopId = shopId,
+                SaleId = sale.Id,
+                EmployeeId = actor.EmployeeId,
+                EventType = "SALE_PAYMENT_RECEIVED",
+                OccurredAt = now,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    paymentTransactionId = payment.Id,
+                    amountApplied = amount,
+                    currencyCode = sale.CurrencyCode,
+                    remainingBalance,
+                    stockConsumed = remainingBalance == 0m
+                }, JsonOptions)
+            });
+            await db.SaveChangesAsync(cancellationToken);
+
+            var response = new PaymentReceiptDto(
+                payment.Id.ToString(CultureInfo.InvariantCulture),
+                "SALE",
+                sale.Id.ToString(CultureInfo.InvariantCulture),
+                payment.Kind,
+                payment.Status,
+                payment.AmountApplied,
+                payment.CurrencyCode,
+                payment.CreatedAt,
+                payment.SettledAt!.Value,
+                remainingBalance,
+                allocations.Select(x => new PaymentReceiptAllocationDto(
+                    x.PaymentMethodCode, x.AmountApplied, x.AmountTendered, x.ChangeAmount, x.ProviderReference)).ToArray());
+            await CompleteIdempotencyAsync(shopId, sale.Id, command.IdempotencyKey,
+                JsonSerializer.Serialize(response, JsonOptions), now, SaleOperationCode, SaleResourceType, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return response;
+        }
+        catch (PaymentReceiptException)
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+        catch (PostgresException exception) when (exception.SqlState is "55P03" or "57014")
+        {
+            db.ChangeTracker.Clear();
+            throw new PaymentReceiptException("payment_receipt_conflict",
+                "The Sale or its inventory is being changed by another request. Refresh and retry with a new Idempotency-Key.",
+                409, innerException: exception);
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
     private async Task<IdempotencyClaim> ClaimIdempotencyAsync(
-        long shopId, long orderId, Guid key, string hash, CancellationToken cancellationToken)
+        long shopId, long orderId, Guid key, string hash, string operationCode, string resourceType, CancellationToken cancellationToken)
     {
         var connection = db.Database.GetDbConnection();
         await using var command = connection.CreateCommand();
@@ -224,8 +419,8 @@ public sealed class PaymentReceiptRepository(
             RETURNING id
             """;
         AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
-        AddParameter(command, "operation_code", NpgsqlDbType.Varchar, OperationCode);
-        AddParameter(command, "resource_type", NpgsqlDbType.Varchar, ResourceType);
+        AddParameter(command, "operation_code", NpgsqlDbType.Varchar, operationCode);
+        AddParameter(command, "resource_type", NpgsqlDbType.Varchar, resourceType);
         AddParameter(command, "resource_id", NpgsqlDbType.Bigint, orderId);
         AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
         AddParameter(command, "request_hash", NpgsqlDbType.Char, hash);
@@ -243,8 +438,8 @@ public sealed class PaymentReceiptRepository(
             FOR UPDATE
             """;
         AddParameter(existing, "shop_id", NpgsqlDbType.Bigint, shopId);
-        AddParameter(existing, "operation_code", NpgsqlDbType.Varchar, OperationCode);
-        AddParameter(existing, "resource_type", NpgsqlDbType.Varchar, ResourceType);
+        AddParameter(existing, "operation_code", NpgsqlDbType.Varchar, operationCode);
+        AddParameter(existing, "resource_type", NpgsqlDbType.Varchar, resourceType);
         AddParameter(existing, "resource_id", NpgsqlDbType.Bigint, orderId);
         AddParameter(existing, "idempotency_key", NpgsqlDbType.Uuid, key);
         await using var reader = await existing.ExecuteReaderAsync(cancellationToken);
@@ -263,7 +458,7 @@ public sealed class PaymentReceiptRepository(
             delete.CommandText = "DELETE FROM idempotency_record WHERE id = @id";
             AddParameter(delete, "id", NpgsqlDbType.Bigint, id);
             await delete.ExecuteNonQueryAsync(cancellationToken);
-            return await ClaimIdempotencyAsync(shopId, orderId, key, hash, cancellationToken);
+            return await ClaimIdempotencyAsync(shopId, orderId, key, hash, operationCode, resourceType, cancellationToken);
         }
         if (!string.Equals(existingHash, hash, StringComparison.Ordinal))
             throw new PaymentReceiptException("idempotency_key_reused", "This Idempotency-Key was already used for a different payment receipt request.", 409);
@@ -274,7 +469,7 @@ public sealed class PaymentReceiptRepository(
 
     private async Task CompleteIdempotencyAsync(
         long shopId, long orderId, Guid key, string responseBody, DateTime completedAt,
-        CancellationToken cancellationToken)
+        string operationCode, string resourceType, CancellationToken cancellationToken)
     {
         var command = db.Database.GetDbConnection().CreateCommand();
         await using (command)
@@ -292,8 +487,8 @@ public sealed class PaymentReceiptRepository(
             AddParameter(command, "completed_at", NpgsqlDbType.TimestampTz, completedAt);
             AddParameter(command, "expires_at", NpgsqlDbType.TimestampTz, completedAt.AddHours(24));
             AddParameter(command, "shop_id", NpgsqlDbType.Bigint, shopId);
-            AddParameter(command, "operation_code", NpgsqlDbType.Varchar, OperationCode);
-            AddParameter(command, "resource_type", NpgsqlDbType.Varchar, ResourceType);
+            AddParameter(command, "operation_code", NpgsqlDbType.Varchar, operationCode);
+            AddParameter(command, "resource_type", NpgsqlDbType.Varchar, resourceType);
             AddParameter(command, "resource_id", NpgsqlDbType.Bigint, orderId);
             AddParameter(command, "idempotency_key", NpgsqlDbType.Uuid, key);
             if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
