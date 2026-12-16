@@ -385,7 +385,9 @@ export default function Sales() {
       return;
     }
     if (!cancellationEmployeeCode.trim() || !cancellationEmployeePassword) {
-      setError("Enter your employee code and password to confirm cancellation.");
+      setError(
+        "Enter your employee code and password to confirm cancellation.",
+      );
       return;
     }
 
@@ -915,7 +917,10 @@ export default function Sales() {
                         }).format(new Date(saleDetails.cancelledAtUtc))}
                         .
                       </p>
-                      <p>Reason: {saleDetails.cancellationReason ?? "Not recorded"}</p>
+                      <p>
+                        Reason:{" "}
+                        {saleDetails.cancellationReason ?? "Not recorded"}
+                      </p>
                       <p>
                         Stock reservation quantity released:{" "}
                         {saleDetails.releasedReservationQuantity ?? 0}
@@ -923,7 +928,8 @@ export default function Sales() {
                     </section>
                   )}
 
-                {saleDetails.status === "OPEN" && saleDetails.amountPaid === 0 ? (
+                {saleDetails.status === "OPEN" &&
+                saleDetails.amountPaid === 0 ? (
                   cancellationConfirmationOpen ? (
                     <form
                       className="sales-cancellation-panel"
@@ -967,7 +973,9 @@ export default function Sales() {
                             autoComplete="current-password"
                             value={cancellationEmployeePassword}
                             onChange={(event) =>
-                              setCancellationEmployeePassword(event.target.value)
+                              setCancellationEmployeePassword(
+                                event.target.value,
+                              )
                             }
                             required
                           />
