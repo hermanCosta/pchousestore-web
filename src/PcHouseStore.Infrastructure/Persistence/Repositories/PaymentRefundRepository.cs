@@ -68,7 +68,7 @@ public sealed class PaymentRefundRepository(
 
             EnsureTargetInActiveShop(target);
             ValidateTargetEligibility(target, targetKind);
-            ValidateOriginalTransaction(original, targetKind, targetKind == "SERVICE_DEPOSIT" ? "DEPOSIT_RECEIPT" : "PAYMENT");
+            ValidateOriginalTransaction(original, targetKind, target.Id, targetKind == "SERVICE_DEPOSIT" ? "DEPOSIT_RECEIPT" : "PAYMENT");
             var originalAllocations = await LockOriginalAllocationsAsync(original.Id, cancellationToken);
             var originalById = originalAllocations.ToDictionary(item => item.Id);
             var paymentMethods = await db.PaymentMethods.AsNoTracking()
@@ -247,7 +247,7 @@ public sealed class PaymentRefundRepository(
             if (payment.OriginalTransactionId is not long originalTransactionId)
                 throw new PaymentRefundException("refund_original_missing", "The refund has no original payment transaction.", 409);
             var original = await LockOriginalTransactionAsync(originalTransactionId, cancellationToken);
-            ValidateOriginalTransaction(original, targetKind, targetKind == "SERVICE_DEPOSIT" ? "DEPOSIT_RECEIPT" : "PAYMENT");
+            ValidateOriginalTransaction(original, targetKind, target.Id, targetKind == "SERVICE_DEPOSIT" ? "DEPOSIT_RECEIPT" : "PAYMENT");
 
             var refundAllocations = await db.PaymentAllocations
                 .FromSqlInterpolated($"""
@@ -265,11 +265,6 @@ public sealed class PaymentRefundRepository(
                     "Settlement must provide exactly one actual payout for every pending refund allocation.",
                     422);
 
-            var originalIds = refundAllocations
-                .Select(item => item.OriginalPaymentAllocationId ?? 0)
-                .Where(id => id > 0)
-                .Distinct()
-                .ToArray();
             var originalAllocations = await LockOriginalAllocationsAsync(original.Id, cancellationToken);
             var originalById = originalAllocations.ToDictionary(item => item.Id);
             var methodCodes = await db.PaymentMethods.AsNoTracking()
@@ -517,6 +512,7 @@ public sealed class PaymentRefundRepository(
     private static void ValidateOriginalTransaction(
         PaymentTransactionRecord original,
         string targetKind,
+        long targetId,
         string expectedKind)
     {
         if (original.Kind != expectedKind || original.Status != "SETTLED")
@@ -524,10 +520,19 @@ public sealed class PaymentRefundRepository(
                 "original_transaction_not_refundable",
                 "Refunds must reference a SETTLED original transaction of the matching type.",
                 409);
-        if (targetKind == "SALE" && original.SaleId is null ||
-            targetKind == "SERVICE_ORDER" && original.ServiceOrderId is null ||
-            targetKind == "SERVICE_DEPOSIT" && original.ServiceDepositId is null)
-            throw new PaymentRefundException("refund_original_target_mismatch", "The original payment does not match the requested target.", 409);
+
+        var originalTargetId = targetKind switch
+        {
+            "SALE" => original.SaleId,
+            "SERVICE_ORDER" => original.ServiceOrderId,
+            "SERVICE_DEPOSIT" => original.ServiceDepositId,
+            _ => null
+        };
+        if (originalTargetId != targetId)
+            throw new PaymentRefundException(
+                "refund_original_target_mismatch",
+                "The original payment transaction does not belong to the requested refund target.",
+                409);
     }
 
     private async Task<PaymentTransactionRecord> LockOriginalTransactionAsync(
