@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using PcHouseStore.Application.Sales.Creation;
 using PcHouseStore.Application.Sales.Listing;
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.Finance.PaymentReceipts;
 
 namespace PcHouseStore.Api;
 
@@ -14,6 +15,7 @@ public static class SaleEndpoints
         sales.MapGet("", ListAsync);
         sales.MapGet("/{saleId:long}", GetDetailsAsync);
         sales.MapPost("", CreateAsync);
+        sales.MapPost("/{saleId:long}/payments", RecordPaymentAsync);
         return routes;
     }
 
@@ -160,6 +162,62 @@ public static class SaleEndpoints
         }
     }
 
+    private static async Task<IResult> RecordPaymentAsync(
+        long saleId,
+        RecordSalePaymentHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IPaymentReceiptCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var allocations = request.Allocations?.Select(x => x is null
+            ? null
+            : new PaymentReceiptAllocation(x.PaymentMethodCode ?? string.Empty, x.AmountApplied,
+                x.AmountTendered, x.ChangeAmount, x.ProviderReference)).ToArray();
+        if (allocations is not null && allocations.Any(x => x is null))
+            return Error(context, 400, "invalid_request", "Payment allocations cannot contain null entries.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.HandleSaleAsync(
+                new RecordSalePaymentCommand(saleId, allocations!, credentials, key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (PaymentReceiptException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("SalePaymentReceipt").LogError(exception,
+                "Sale payment receipt failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The Sale payment receipt could not be recorded.");
+        }
+    }
+
     private static async Task<IResult> CreateAsync(
         CreateSaleHttpRequest? request,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
@@ -276,3 +334,15 @@ public sealed record CreateSaleHttpRequest(
     string? EmployeePassword);
 
 public sealed record CreateSaleLineHttpRequest(string CatalogueItemId, int Quantity);
+
+public sealed record RecordSalePaymentHttpRequest(
+    IReadOnlyList<RecordSalePaymentAllocationHttpRequest?>? Allocations,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record RecordSalePaymentAllocationHttpRequest(
+    string? PaymentMethodCode,
+    decimal AmountApplied,
+    decimal? AmountTendered,
+    decimal? ChangeAmount,
+    string? ProviderReference);
