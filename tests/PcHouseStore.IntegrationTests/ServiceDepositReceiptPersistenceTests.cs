@@ -90,7 +90,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
             var second = await repository.RecordReceiptAsync(
                 command with
                 {
-                    Allocations = [new PaymentReceiptAllocation("CASH", 30m, 30m, 0m)],
+                    Allocations = [new PaymentReceiptAllocation("CARD", 30m, ProviderReference: "terminal-approval-2")],
                     IdempotencyKey = Guid.NewGuid()
                 },
                 actor);
@@ -98,6 +98,12 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(50m, second.AvailableHeld);
             Assert.Equal("HELD", second.DepositStatus);
             Assert.Equal(2, await context.PaymentTransactions.CountAsync());
+            Assert.Equal(2, await context.PaymentAllocations.CountAsync());
+            Assert.Equal("terminal-approval-2", await context.PaymentAllocations
+                .Where(item => item.PaymentTransactionId != payment.Id)
+                .Select(item => item.ProviderReference)
+                .SingleAsync());
+            Assert.Equal(100m, await context.ServiceOrders.Select(order => order.BalanceDue).SingleAsync());
             Assert.Equal(2, await context.ServiceDepositEvents.CountAsync());
             Assert.Equal(2, await context.ServiceOrderHistory.CountAsync());
 
@@ -217,12 +223,20 @@ public sealed class ServiceDepositReceiptPersistenceTests
         await context.SaveChangesAsync();
 
         var cash = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
-        context.ShopPaymentMethods.Add(new ShopPaymentMethodRecord
-        {
-            ShopId = shop.Id,
-            PaymentMethodId = cash.Id,
-            Enabled = true
-        });
+        var card = await context.PaymentMethods.SingleAsync(method => method.Code == "CARD");
+        context.ShopPaymentMethods.AddRange(
+            new ShopPaymentMethodRecord
+            {
+                ShopId = shop.Id,
+                PaymentMethodId = cash.Id,
+                Enabled = true
+            },
+            new ShopPaymentMethodRecord
+            {
+                ShopId = shop.Id,
+                PaymentMethodId = card.Id,
+                Enabled = true
+            });
         await context.SaveChangesAsync();
 
         return new Seed(company.Id, shop.Id, employee.Id, order.Id, deposit.Id);
