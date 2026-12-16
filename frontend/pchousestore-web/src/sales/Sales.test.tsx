@@ -6,6 +6,7 @@ import {
   createSale,
   getSaleDetails,
   listSales,
+  recordSalePayment,
   releaseSaleStock,
   reserveSaleStock,
   searchSaleCatalogue,
@@ -15,6 +16,7 @@ import {
 vi.mock("./salesApi", () => ({
   createSale: vi.fn(),
   getSaleDetails: vi.fn(),
+  recordSalePayment: vi.fn(),
   listSales: vi.fn(),
   releaseSaleStock: vi.fn(),
   reserveSaleStock: vi.fn(),
@@ -31,6 +33,8 @@ const saleDetails = {
   customerPhone: "+353000000000",
   currencyCode: "EUR",
   total: 100,
+  amountPaid: 0,
+  balanceDue: 100,
   lines: [
     {
       id: "3001",
@@ -71,6 +75,24 @@ describe("Sales workspace", () => {
   beforeEach(() => {
     vi.mocked(listSales).mockReset().mockResolvedValue(salePage);
     vi.mocked(getSaleDetails).mockReset().mockResolvedValue(saleDetails);
+    vi.mocked(recordSalePayment).mockReset().mockResolvedValue({
+      id: "7001",
+      targetType: "SALE",
+      targetId: "1001",
+      kind: "PAYMENT",
+      status: "SETTLED",
+      amountApplied: 30,
+      currencyCode: "EUR",
+      createdAtUtc: "2026-12-16T10:00:00Z",
+      settledAtUtc: "2026-12-16T10:00:00Z",
+      balanceDue: 70,
+      allocations: [{
+        paymentMethodCode: "CASH",
+        amountApplied: 30,
+        amountTendered: 30,
+        changeAmount: 0,
+      }],
+    });
     vi.mocked(reserveSaleStock).mockReset().mockResolvedValue({
       saleId: "1001",
       saleItemId: "3001",
@@ -212,6 +234,88 @@ describe("Sales workspace", () => {
         "idempotency-key",
       ),
     );
+  });
+
+  it("records a partial cash payment with a fresh employee challenge", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails)
+      .mockReset()
+      .mockResolvedValueOnce(saleDetails)
+      .mockResolvedValueOnce({ ...saleDetails, amountPaid: 30, balanceDue: 70 });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+
+    await user.type(screen.getByLabelText("Amount applied (€)"), "30");
+    await user.type(screen.getByLabelText("Cash received (€)"), "30");
+    await user.type(screen.getByLabelText("Employee code for payment"), "EMP001");
+    await user.type(screen.getByLabelText("Employee password for payment"), "secret");
+    await user.click(screen.getByRole("button", { name: "Record payment" }));
+
+    await waitFor(() =>
+      expect(recordSalePayment).toHaveBeenCalledWith(
+        "1001",
+        [{
+          paymentMethodCode: "CASH",
+          amountApplied: 30,
+          amountTendered: 30,
+          changeAmount: 0,
+        }],
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(await screen.findByText("€70.00")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Payment recorded. Remaining balance: €70.00."),
+    ).toBeInTheDocument();
+  });
+
+  it("hides payment and stock reservation actions after full settlement", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails)
+      .mockReset()
+      .mockResolvedValueOnce(saleDetails)
+      .mockResolvedValueOnce({
+        ...saleDetails,
+        amountPaid: 100,
+        balanceDue: 0,
+        lines: [{ ...saleDetails.lines[0]!, activeReservedQuantity: 0, canReserveStock: false }],
+      });
+    vi.mocked(recordSalePayment).mockResolvedValueOnce({
+      id: "7002",
+      targetType: "SALE",
+      targetId: "1001",
+      kind: "PAYMENT",
+      status: "SETTLED",
+      amountApplied: 100,
+      currencyCode: "EUR",
+      createdAtUtc: "2026-12-16T10:00:00Z",
+      settledAtUtc: "2026-12-16T10:00:00Z",
+      balanceDue: 0,
+      allocations: [{
+        paymentMethodCode: "CASH",
+        amountApplied: 100,
+        amountTendered: 100,
+        changeAmount: 0,
+      }],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+    await user.type(screen.getByLabelText("Amount applied (€)"), "100");
+    await user.type(screen.getByLabelText("Cash received (€)"), "100");
+    await user.type(screen.getByLabelText("Employee code for payment"), "EMP001");
+    await user.type(screen.getByLabelText("Employee password for payment"), "secret");
+    await user.click(screen.getByRole("button", { name: "Record payment" }));
+
+    expect(await screen.findByText("Fully settled. This Sale is awaiting customer delivery.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reserve" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Record payment" })).not.toBeInTheDocument();
   });
 
   it("creates a Sale with employee challenge and an idempotency key", async () => {
