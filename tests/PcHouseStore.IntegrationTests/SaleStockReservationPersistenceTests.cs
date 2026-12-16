@@ -228,6 +228,15 @@ public sealed class SaleStockReservationPersistenceTests
             Assert.Equal("DELIVERED", await context.Sales
                 .Where(sale => sale.Id == seed.SaleId).Select(sale => sale.Status).SingleAsync());
             Assert.Equal(3, await context.SaleEvents.CountAsync());
+            var deliveredDetails = await new SaleListRepository(context, session)
+                .GetDetailsAsync(seed.SaleId);
+            Assert.NotNull(deliveredDetails);
+            Assert.Equal("DELIVERED", deliveredDetails.Status);
+            Assert.Equal("Sale Payment Employee", deliveredDetails.DeliveredByEmployeeNameSnapshot);
+            Assert.NotNull(deliveredDetails.DeliveredAtUtc);
+            Assert.True(
+                (delivered.DeliveredAtUtc - deliveredDetails.DeliveredAtUtc!.Value).Duration() <
+                TimeSpan.FromMilliseconds(1));
             var deliveryEvent = await context.SaleEvents
                 .SingleAsync(saleEvent => saleEvent.EventType == "SALE_DELIVERED");
             Assert.Equal(actor.EmployeeId, deliveryEvent.EmployeeId);
