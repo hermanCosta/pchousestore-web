@@ -463,29 +463,33 @@ public sealed class PaymentTransactionPersistenceTests
                 Status = "PENDING",
                 CreatedAt = DateTime.UtcNow
             };
-            context.PaymentTransactions.Add(original);
-            await context.SaveChangesAsync();
+            await using (var originalPaymentTransaction = await context.Database.BeginTransactionAsync())
+            {
+                context.PaymentTransactions.Add(original);
+                await context.SaveChangesAsync();
 
-            var originalCash = new PaymentAllocationRecord
-            {
-                PaymentTransactionId = original.Id,
-                PaymentMethodId = seed.CashMethodId,
-                AmountApplied = 40m,
-                AmountTendered = 40m,
-                ChangeAmount = 0m
-            };
-            var originalCard = new PaymentAllocationRecord
-            {
-                PaymentTransactionId = original.Id,
-                PaymentMethodId = seed.CardMethodId,
-                AmountApplied = 60m,
-                ProviderReference = "terminal-sale-200"
-            };
-            context.PaymentAllocations.AddRange(originalCash, originalCard);
-            await context.SaveChangesAsync();
-            original.Status = "SETTLED";
-            original.SettledAt = DateTime.UtcNow;
-            await context.SaveChangesAsync();
+                var originalCash = new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = original.Id,
+                    PaymentMethodId = seed.CashMethodId,
+                    AmountApplied = 40m,
+                    AmountTendered = 40m,
+                    ChangeAmount = 0m
+                };
+                var originalCard = new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = original.Id,
+                    PaymentMethodId = seed.CardMethodId,
+                    AmountApplied = 60m,
+                    ProviderReference = "terminal-sale-200"
+                };
+                context.PaymentAllocations.AddRange(originalCash, originalCard);
+                await context.SaveChangesAsync();
+                original.Status = "SETTLED";
+                original.SettledAt = DateTime.UtcNow;
+                await context.SaveChangesAsync();
+                await originalPaymentTransaction.CommitAsync();
+            }
             context.ChangeTracker.Clear();
 
             var originalAllocations = await context.PaymentAllocations
@@ -532,12 +536,12 @@ public sealed class PaymentTransactionPersistenceTests
 
             Assert.Equal("SETTLED", settled.Status);
             Assert.Equal(settled.TransactionId, replay.TransactionId);
-            var cashRefund = Assert.Single(settled.Allocations.Where(item => item.PaymentMethodCode == "CASH"));
+            var cashRefund = Assert.Single(settled.Allocations, item => item.PaymentMethodCode == "CASH");
             Assert.Equal(10m, cashRefund.CashPaidOut);
             Assert.Null(cashRefund.CardRefundedAmount);
             Assert.Null(cashRefund.ProviderReference);
 
-            var cardRefund = Assert.Single(settled.Allocations.Where(item => item.PaymentMethodCode == "CARD"));
+            var cardRefund = Assert.Single(settled.Allocations, item => item.PaymentMethodCode == "CARD");
             Assert.Null(cardRefund.CashPaidOut);
             Assert.Equal(20m, cardRefund.CardRefundedAmount);
             Assert.Equal("terminal-refund-200", cardRefund.ProviderReference);
