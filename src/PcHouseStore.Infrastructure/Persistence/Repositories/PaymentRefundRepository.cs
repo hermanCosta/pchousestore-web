@@ -160,6 +160,7 @@ public sealed class PaymentRefundRepository(
                 $"Refund request of {amount.ToString("0.00", CultureInfo.InvariantCulture)} EUR recorded as PENDING. Reason: {reason}",
                 now,
                 cancellationToken);
+            await db.SaveChangesAsync(cancellationToken);
 
             var response = await ToDtoAsync(payment, cancellationToken);
             await CompleteIdempotencyAsync(
@@ -727,6 +728,9 @@ public sealed class PaymentRefundRepository(
     {
         if (target.ServiceOrder is not null)
         {
+            if (entryType.EndsWith("_PENDING", StringComparison.Ordinal))
+                return;
+
             historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
                 shopSession.CompanyId,
                 target.ServiceOrder.Id,
