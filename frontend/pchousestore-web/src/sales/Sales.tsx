@@ -871,9 +871,9 @@ export default function Sales() {
                     <section className="sales-delivery-panel">
                       <h4>Ready for delivery</h4>
                       <p className="form-help">
-                        The Sale is fully settled and stock consumption has
-                        been reconciled. Confirm only after handing over all
-                        items to the customer.
+                        The Sale is fully settled. The system will verify
+                        stock consumption before confirming delivery. Confirm
+                        only after handing over all items to the customer.
                       </p>
                       <button
                         type="button"
