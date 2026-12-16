@@ -218,36 +218,42 @@ public sealed class SaleStockReservationPersistenceTests
             await context.Database.MigrateAsync();
             var seed = await SeedAsync(context);
 
-            var reservation = new InventoryReservationRecord
+            InventoryReservationRecord reservation;
+            InventoryReservationLineRecord line;
+            await using (var reservationTransaction = await context.Database.BeginTransactionAsync())
             {
-                CompanyId = seed.CompanyId,
-                ShopId = seed.ShopId,
-                SaleId = seed.SaleId,
-                CreatedByEmployeeId = seed.EmployeeId,
-                CreatedAt = DateTime.UtcNow,
-                Status = "ACTIVE"
-            };
-            context.InventoryReservations.Add(reservation);
-            await context.SaveChangesAsync();
+                reservation = new InventoryReservationRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = seed.SaleId,
+                    CreatedByEmployeeId = seed.EmployeeId,
+                    CreatedAt = DateTime.UtcNow,
+                    Status = "ACTIVE"
+                };
+                context.InventoryReservations.Add(reservation);
+                await context.SaveChangesAsync();
 
-            var line = new InventoryReservationLineRecord
-            {
-                CompanyId = seed.CompanyId,
-                ShopId = seed.ShopId,
-                SaleId = seed.SaleId,
-                ReservationId = reservation.Id,
-                SaleItemId = seed.SaleItemId,
-                ProductCatalogItemId = await context.SaleItems
-                    .Where(item => item.Id == seed.SaleItemId)
-                    .Select(item => item.CatalogItemId)
-                    .SingleAsync(),
-                ShopInventoryId = seed.ShopInventoryId,
-                SourceItemType = "PRODUCT",
-                QuantityRequested = 2,
-                QuantityReserved = 2
-            };
-            context.InventoryReservationLines.Add(line);
-            await context.SaveChangesAsync();
+                line = new InventoryReservationLineRecord
+                {
+                    CompanyId = seed.CompanyId,
+                    ShopId = seed.ShopId,
+                    SaleId = seed.SaleId,
+                    ReservationId = reservation.Id,
+                    SaleItemId = seed.SaleItemId,
+                    ProductCatalogItemId = await context.SaleItems
+                        .Where(item => item.Id == seed.SaleItemId)
+                        .Select(item => item.CatalogItemId)
+                        .SingleAsync(),
+                    ShopInventoryId = seed.ShopInventoryId,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = 2,
+                    QuantityReserved = 2
+                };
+                context.InventoryReservationLines.Add(line);
+                await context.SaveChangesAsync();
+                await reservationTransaction.CommitAsync();
+            }
 
             var consumer = new SaleSettlementStockConsumer(context);
             await consumer.ConsumeSaleProductsAsync(
