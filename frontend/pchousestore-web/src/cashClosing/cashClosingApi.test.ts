@@ -40,28 +40,26 @@ describe("cashClosingApi", () => {
     vi.unstubAllGlobals();
   });
 
-  it(
-    "maps the credential password to employeePassword when opening the drawer",
-    async () => {
-      await openDailyClosing(100, credentials);
+  it("maps the credential password to employeePassword when opening the drawer", async () => {
+    await openDailyClosing(100, credentials);
 
-      expect(fetch).toHaveBeenCalledWith(
-        "https://api.test/api/v1/cash/daily-closing/openings",
-        expect.objectContaining({
-          method: "POST",
-          headers: expect.objectContaining({
-            Authorization: "Bearer shop-token",
-            "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-          }),
-          body: JSON.stringify({
-            openingFloat: 100,
-            employeeCode: "manager-1",
-            employeePassword: "secret",
-          }),
+    expect(fetch).toHaveBeenCalledWith(
+      "https://api.test/api/v1/cash/daily-closing/openings",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Authorization: "Bearer shop-token",
+          "Idempotency-Key": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         }),
-      );
-    },
-  );
+        body: JSON.stringify({
+          openingFloat: 100,
+          employeeCode: "manager-1",
+          employeePassword: "secret",
+        }),
+        }),
+      }),
+    );
+  });
 
   it("uses the cash movement endpoint and employeePassword contract", async () => {
     await recordCashMovement("CASH_OUT", 10, "Petty cash", credentials);
@@ -101,7 +99,12 @@ describe("cashClosingApi", () => {
   });
 
   it("encodes the closing identifier when appending a correction", async () => {
-    await createDailyClosingCorrection("51/1", -2, "Documented variance", credentials);
+    await createDailyClosingCorrection(
+      "51/1",
+      -2,
+      "Documented variance",
+      credentials,
+    );
 
     expect(fetch).toHaveBeenCalledWith(
       "https://api.test/api/v1/cash/daily-closing/51%2F1/corrections",
