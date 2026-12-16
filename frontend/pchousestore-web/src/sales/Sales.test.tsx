@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Sales from "./Sales";
 import {
+  cancelSale,
   createSale,
   deliverSale,
   getSaleDetails,
@@ -15,6 +16,7 @@ import {
 } from "./salesApi";
 
 vi.mock("./salesApi", () => ({
+  cancelSale: vi.fn(),
   createSale: vi.fn(),
   deliverSale: vi.fn(),
   getSaleDetails: vi.fn(),
@@ -83,6 +85,15 @@ describe("Sales workspace", () => {
   beforeEach(() => {
     vi.mocked(listSales).mockReset().mockResolvedValue(salePage);
     vi.mocked(getSaleDetails).mockReset().mockResolvedValue(saleDetails);
+    vi.mocked(cancelSale).mockReset().mockResolvedValue({
+      saleId: "1001",
+      status: "CANCELLED",
+      cancelledAtUtc: "2026-12-16T12:00:00Z",
+      cancelledByEmployeeId: 91,
+      employeeNameSnapshot: "Cancellation Employee",
+      reason: "Customer changed mind",
+      releasedReservationQuantity: 2,
+    });
     vi.mocked(deliverSale).mockReset().mockResolvedValue({
       saleId: "1001",
       status: "DELIVERED",
@@ -353,6 +364,69 @@ describe("Sales workspace", () => {
         "idempotency-key",
       ),
     );
+  });
+
+  it("requires a reason, final confirmation and employee credentials to cancel an unpaid Sale", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails)
+      .mockReset()
+      .mockResolvedValueOnce(saleDetails)
+      .mockResolvedValueOnce({
+        ...saleDetails,
+        status: "CANCELLED",
+        cancelledAtUtc: "2026-12-16T12:00:00Z",
+        cancelledByEmployeeNameSnapshot: "Cancellation Employee",
+        cancellationReason: "Customer changed mind",
+        releasedReservationQuantity: 2,
+        lines: [
+          {
+            ...saleDetails.lines[0]!,
+            activeReservedQuantity: 0,
+            canReserveStock: false,
+          },
+        ],
+      });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+    await user.click(screen.getByRole("button", { name: "Cancel unpaid Sale" }));
+
+    expect(cancelSale).not.toHaveBeenCalled();
+    await user.type(
+      screen.getByLabelText("Cancellation reason"),
+      "Customer changed mind",
+    );
+    await user.type(
+      screen.getByLabelText("Employee code for cancellation"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for cancellation"),
+      "secret",
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm cancellation" }));
+
+    await waitFor(() =>
+      expect(cancelSale).toHaveBeenCalledWith(
+        "1001",
+        "Customer changed mind",
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(await screen.findByText("Sale cancelled")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Cancelled by Cancellation Employee at/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Reason: Customer changed mind")).toBeInTheDocument();
+    expect(
+      screen.getByText("Stock reservation quantity released: 2"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
+    ).not.toBeInTheDocument();
   });
 
   it("requires explicit final confirmation and employee credentials to deliver a Sale", async () => {
