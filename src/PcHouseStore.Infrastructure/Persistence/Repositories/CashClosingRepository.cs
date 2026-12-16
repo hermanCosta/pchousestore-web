@@ -393,7 +393,10 @@ public sealed class CashClosingRepository(
                   payment.CreatedAt >= utcStart &&
                   payment.CreatedAt < utcEnd &&
                   method.Code == "CASH" &&
-                  payment.Kind is "PAYMENT" or "DEPOSIT_RECEIPT" or "REFUND" or "DEPOSIT_REFUND"
+                  (payment.Kind == "PAYMENT" ||
+                   payment.Kind == "DEPOSIT_RECEIPT" ||
+                   payment.Kind == "REFUND" ||
+                   payment.Kind == "DEPOSIT_REFUND")
             select new
             {
                 payment.Kind,
