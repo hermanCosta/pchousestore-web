@@ -97,6 +97,22 @@ public sealed class SaleCancellationRepository(
                     "A pending payment must be reconciled before the Sale can be cancelled.",
                     409);
 
+            var consumedStockExists = await db.InventoryReservationLines.AsNoTracking()
+                .AnyAsync(line => line.SaleId == sale.Id && line.CompanyId == companyId &&
+                                  line.ShopId == shopId && line.QuantityConsumed > 0,
+                    cancellationToken) ||
+                await db.InventoryMovements.AsNoTracking()
+                    .AnyAsync(movement => movement.SaleId == sale.Id &&
+                                          movement.CompanyId == companyId &&
+                                          movement.ShopId == shopId &&
+                                          movement.MovementKind == "SALE_CONSUMPTION",
+                        cancellationToken);
+            if (consumedStockExists)
+                throw new SaleCancellationException(
+                    "sale_stock_already_consumed",
+                    "Sale stock has already been consumed. A separate return workflow is required before cancellation.",
+                    409);
+
             var releasedQuantity = await stockConsumer.ReleaseActiveSaleReservationsAsync(
                 sale.Id, companyId, shopId, cancellationToken);
 
