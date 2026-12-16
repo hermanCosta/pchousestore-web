@@ -105,6 +105,7 @@
     <Compile Include="Persistence/Repositories/ServiceOrderMarkNotFixedRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderPartsLifecycleRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderListRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderFinancialDetailsRepository.cs" />
     <Compile Include="Persistence/Repositories/PartsToBuyRepository.cs" />
     <Compile Include="Persistence/Repositories/ServicePartRequirementRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderPickupRepository.cs" />
