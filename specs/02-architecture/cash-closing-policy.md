@@ -122,7 +122,7 @@ Card receipts of €300.00 and bank transfers of €80.00 are listed in electron
 
 The first operational API slice is implemented on `phase4/fin-01-payment-receipts`:
 
-- `GET /api/v1/cash/daily-closing/current` returns the current Shop business-date snapshot, or no content when the drawer has not been opened.
+- `GET /api/v1/cash/daily-closing/current` returns the current Shop business-date snapshot; until today's drawer is opened, it returns the most recent previous closing so managers can review it or append a post-close correction.
 - `POST /api/v1/cash/daily-closing/openings` records the opening float. Only MANAGER/ADMIN may open, using fresh credentials.
 - `POST /api/v1/cash/daily-closing/movements` records CASH_IN, CASH_OUT or SAFE_DROP with a reason and fresh employee credentials. CASH_OUT/SAFE_DROP cannot exceed the ledger-derived available drawer cash.
 - `POST /api/v1/cash/daily-closing/close` records denomination counts, calculates expected cash and variance, requires a reason for non-zero variance, and performs the one-way OPEN → CLOSED transition. Only MANAGER/ADMIN may close.
