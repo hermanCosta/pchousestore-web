@@ -188,12 +188,12 @@ public sealed class ServiceDepositReceiptPersistenceTests
                 .OrderBy(item => item.Id)
                 .FirstAsync();
             var originalCashAllocation = await (
-                from allocation in context.PaymentAllocations
+                from originalAllocationRow in context.PaymentAllocations
                 join method in context.PaymentMethods
-                    on allocation.PaymentMethodId equals method.Id
-                where allocation.PaymentTransactionId == originalCashReceipt.Id &&
+                    on originalAllocationRow.PaymentMethodId equals method.Id
+                where originalAllocationRow.PaymentTransactionId == originalCashReceipt.Id &&
                       method.Code == "CASH"
-                select allocation).SingleAsync();
+                select originalAllocationRow).SingleAsync();
             var refundRepository = new PaymentRefundRepository(
                 context, session, history, TimeProvider.System);
             var pendingRefund = await refundRepository.CreatePendingAsync(
