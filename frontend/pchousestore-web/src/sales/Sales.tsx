@@ -869,7 +869,8 @@ export default function Sales() {
                       {paymentBusy ? "Recording payment…" : "Record payment"}
                     </button>
                   </form>
-                ) : saleDetails.status === "OPEN" && saleDetails.balanceDue === 0 ? (
+                ) : saleDetails.status === "OPEN" &&
+                  saleDetails.balanceDue === 0 ? (
                   <p className="auth-notice" role="status">
                     Fully settled. This Sale is awaiting customer delivery.
                   </p>
