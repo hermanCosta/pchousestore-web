@@ -88,7 +88,10 @@ public sealed class PaymentReceiptRepository(
                 .Where(x => x.CompanyId == companyId && x.ServiceOrderId == order.Id &&
                             x.Kind == "PAYMENT" && x.Status == "SETTLED")
                 .SumAsync(x => (decimal?)x.AmountApplied, cancellationToken) ?? 0m;
-            var computedBalance = order.Total - settledTotal;
+            var appliedDeposits = await db.DepositApplications.AsNoTracking()
+                .Where(x => x.CompanyId == companyId && x.ServiceOrderId == order.Id)
+                .SumAsync(x => (decimal?)x.AmountApplied, cancellationToken) ?? 0m;
+            var computedBalance = order.Total - settledTotal - appliedDeposits;
             if (computedBalance != order.BalanceDue)
                 throw new PaymentReceiptException("balance_projection_mismatch",
                     "The stored ServiceOrder balance does not match the settled payment ledger. Reconciliation is required before receiving another payment.", 409);
@@ -208,21 +211,30 @@ public sealed class PaymentReceiptRepository(
                 """)
             .ToListAsync(cancellationToken);
 
-        foreach (var line in lines)
+        var activeLines = lines.Select(line => new
         {
-            var activeQuantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased;
-            if (activeQuantity <= 0) continue;
-            var inventory = await db.ShopInventories
-                .FromSqlInterpolated($"""
-                    SELECT * FROM shop_inventory
-                    WHERE id = {line.ShopInventoryId}
-                      AND shop_id = {shopId}
-                      AND company_id = {companyId}
-                      AND product_catalog_item_id = {line.ProductCatalogItemId}
-                    FOR UPDATE
-                    """)
-                .SingleOrDefaultAsync(cancellationToken);
-            if (inventory is null || inventory.QuantityOnHand < activeQuantity)
+            Line = line,
+            Quantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased
+        }).Where(x => x.Quantity > 0).ToArray();
+        var inventoryIds = activeLines.Select(x => x.Line.ShopInventoryId).Distinct().OrderBy(id => id).ToArray();
+        var inventories = await db.ShopInventories
+            .FromSqlInterpolated($"""
+                SELECT * FROM shop_inventory
+                WHERE id = ANY({inventoryIds})
+                  AND shop_id = {shopId}
+                  AND company_id = {companyId}
+                ORDER BY id
+                FOR UPDATE
+                """)
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+
+        foreach (var reservation in activeLines)
+        {
+            var line = reservation.Line;
+            var activeQuantity = reservation.Quantity;
+            if (!inventories.TryGetValue(line.ShopInventoryId, out var inventory) ||
+                inventory.ProductCatalogItemId != line.ProductCatalogItemId ||
+                inventory.QuantityOnHand < activeQuantity)
                 throw new PaymentReceiptException("stock_balance_insufficient",
                     "A reserved inventory balance is unavailable for final ServiceOrder settlement.", 409);
             line.QuantityConsumed = checked(line.QuantityConsumed + activeQuantity);
