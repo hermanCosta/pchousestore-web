@@ -313,6 +313,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
             await using var context = new PcHouseStoreDbContext(options);
             await context.Database.MigrateAsync();
             var seed = await SeedAsync(context);
+            var balanceProjection = new PaymentBalanceProjection(context);
             var session = new TestShopSession(seed.CompanyId, seed.ShopId);
             var history = new ServiceOrderHistoryRepository(
                 context,
