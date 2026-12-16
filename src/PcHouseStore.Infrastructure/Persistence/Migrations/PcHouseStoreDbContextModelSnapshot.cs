@@ -441,7 +441,8 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasIndex("EmployeeId", "CompanyId").HasDatabaseName("ix_inventory_movement_employee_company");
                     b.HasIndex("InventoryReservationLineId", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasFilter("inventory_reservation_line_id IS NOT NULL").HasDatabaseName("ix_inventory_movement_reservation_line_scope");
                     b.HasIndex("ReversalOfInventoryMovementId").HasFilter("reversal_of_inventory_movement_id IS NOT NULL").HasDatabaseName("ix_inventory_movement_reversal_source");
-                    b.HasIndex("SaleId", "SaleItemId", "ShopId", "CompanyId").HasFilter("sale_id IS NOT NULL").HasDatabaseName("ix_inventory_movement_sale_source");
+                    b.HasIndex("SaleId", "ShopId", "CompanyId").HasFilter("sale_id IS NOT NULL").HasDatabaseName("ix_inventory_movement_sale_scope");
+                    b.HasIndex("SaleItemId", "SaleId", "CompanyId").HasFilter("sale_item_id IS NOT NULL").HasDatabaseName("ix_inventory_movement_sale_item_scope");
                     b.ToTable("inventory_movement", null, t =>
                     {
                         t.HasCheckConstraint("ck_inventory_movement_quantity_delta", "quantity_delta <> 0");
