@@ -546,7 +546,11 @@ public sealed class PaymentTransactionPersistenceTests
     private sealed class NoOpServiceOrderHistoryRepository : IServiceOrderHistoryRepository
     {
         public Task<ServiceOrderHistoryReadPage> GetPageAsync(
-            ServiceOrderHistoryQuery query,
+            long serviceOrderId,
+            long companyId,
+            long activeShopId,
+            ServiceOrderHistoryFilter? filters = null,
+            string? cursor = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
