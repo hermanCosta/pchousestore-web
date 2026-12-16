@@ -16,6 +16,7 @@
     <Compile Include="Persistence/Repositories/ServiceOrderHistoryRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderHistoryCommitter.cs" />
     <Compile Include="Persistence/Repositories/PaymentReceiptRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceDepositRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderSettlementStockConsumer.cs" />
     <Compile Include="Persistence/Repositories/SaleSettlementStockConsumer.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderEventRecordConfiguration.cs" />
