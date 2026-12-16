@@ -72,6 +72,27 @@ public sealed class CashClosingRepositoryTests
             Assert.Equal(2, await context.CashMovements.CountAsync());
             Assert.Equal(1, await context.DailyClosingCashCounts.CountAsync());
 
+            var correctionCommand = new CreateDailyClosingCorrectionCommand(
+                long.Parse(closed.Id, System.Globalization.CultureInfo.InvariantCulture),
+                -2m,
+                "Manager documented a counting correction.",
+                null,
+                Guid.NewGuid());
+            var correction = await repository.CreateCorrectionAsync(correctionCommand, actor);
+            var correctionReplay = await repository.CreateCorrectionAsync(correctionCommand, actor);
+            Assert.Equal(correction.Id, correctionReplay.Id);
+            Assert.Equal(-2m, correction.SignedAmount);
+            Assert.Equal("Manager documented a counting correction.", correction.Reason);
+
+            var closedSnapshot = await repository.GetCurrentAsync();
+            Assert.NotNull(closedSnapshot);
+            Assert.Equal(110m, closedSnapshot.ExpectedCash);
+            Assert.Equal(110m, closedSnapshot.CountedCash);
+            Assert.Equal(0m, closedSnapshot.CashVariance);
+            Assert.Single(closedSnapshot.Corrections);
+            Assert.Equal(-2m, closedSnapshot.Corrections[0].SignedAmount);
+            Assert.Equal(1, await context.DailyClosingCorrections.CountAsync());
+
             var afterClose = await Assert.ThrowsAsync<CashClosingException>(() =>
                 repository.RecordMovementAsync(
                     new RecordCashMovementCommand("CASH_IN", 1m, "Late movement", null, Guid.NewGuid()),
