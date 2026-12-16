@@ -95,6 +95,14 @@ export type SalePaymentAllocation = {
   providerReference?: string | null;
 };
 
+export type SaleDeliveryReceipt = {
+  saleId: string;
+  status: "DELIVERED";
+  deliveredAtUtc: string;
+  deliveredByEmployeeId: number;
+  employeeNameSnapshot: string;
+};
+
 export type SalePaymentReceipt = {
   id: string;
   targetType: "SALE";
@@ -253,6 +261,36 @@ export async function createSale(
   }
 
   return (await response.json()) as SaleCreated;
+}
+
+export async function deliverSale(
+  saleId: string,
+  credentials: SaleEmployeeCredentials,
+  idempotencyKey: string,
+): Promise<SaleDeliveryReceipt> {
+  const token = await requireToken();
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/sales/${encodeURIComponent(saleId)}/deliveries`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({
+        employeeCode: credentials.employeeCode,
+        employeePassword: credentials.password,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as SaleDeliveryReceipt;
 }
 
 export async function recordSalePayment(
