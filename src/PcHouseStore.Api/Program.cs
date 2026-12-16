@@ -420,6 +420,7 @@ app.MapSaleEndpoints();
 app.MapSaleStockReservationEndpoints();
 app.MapPartsToBuyEndpoints();
 app.MapServicePartRequirementEndpoints();
+app.MapCashClosingEndpoints();
 
 app.MapGet("/connect/logout", async (HttpContext context, PcHouseStoreDbContext db) =>
 {
