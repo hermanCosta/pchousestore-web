@@ -13,6 +13,7 @@ using PcHouseStore.Application.ServiceOrders.Parts;
 using PcHouseStore.Application.Sales.Creation;
 using PcHouseStore.Application.Sales.Listing;
 using PcHouseStore.Application.Sales.Stock;
+using PcHouseStore.Application.Finance.PaymentReceipts;
 
 namespace PcHouseStore.Application;
 
@@ -29,6 +30,8 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();
         services.TryAddSingleton<ISaleCreationValidator, SaleCreationValidator>();
         services.TryAddScoped<ISaleCreationCommandHandler, SaleCreationCommandHandler>();
+        services.TryAddSingleton<PaymentReceiptValidator>();
+        services.TryAddScoped<IPaymentReceiptCommandHandler, PaymentReceiptCommandHandler>();
         services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
         services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();
         services.TryAddScoped<ISaleDetailsQueryHandler, SaleDetailsQueryHandler>();
