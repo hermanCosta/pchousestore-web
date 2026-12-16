@@ -32,7 +32,10 @@ public enum EmployeeProtectedOperation
     ServiceDepositCreate,
     ServiceDepositReceipt,
     ServiceDepositApply,
-    ServiceDepositForfeit
+    ServiceDepositForfeit,
+    DailyCashOpen,
+    DailyCashMovement,
+    DailyCashClose
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -139,4 +142,10 @@ public static class ServiceDepositForfeitPermission
 {
     public static bool IsAllowedProfile(string? profile) =>
         profile?.Trim().ToUpperInvariant() is "MANAGER";
+}
+
+public static class DailyCashPermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "MANAGER" or "ADMIN";
 }
