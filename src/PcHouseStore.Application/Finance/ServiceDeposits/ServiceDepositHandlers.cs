@@ -1,0 +1,83 @@
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.Creation;
+
+namespace PcHouseStore.Application.Finance.ServiceDeposits;
+
+public sealed class ServiceDepositValidator(TimeProvider timeProvider)
+{
+    private static readonly HashSet<string> Purposes =
+        ["PARTS_PREORDER", "BOOKING_ADVANCE", "SECURITY", "OTHER"];
+
+    public IReadOnlyList<ServiceDepositValidationError> Validate(CreateServiceDepositCommand command)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        var errors = new List<ServiceDepositValidationError>();
+
+        if (command.ServiceOrderId <= 0)
+            errors.Add(new("ServiceOrderId", "invalid_service_order_id", "A valid ServiceOrder id is required."));
+
+        var purpose = command.Purpose?.Trim().ToUpperInvariant();
+        if (purpose is null || !Purposes.Contains(purpose))
+            errors.Add(new("Purpose", "invalid_purpose", "Purpose must be PARTS_PREORDER, BOOKING_ADVANCE, SECURITY or OTHER."));
+
+        if (command.TargetAmount <= 0m || decimal.Round(command.TargetAmount, 2) != command.TargetAmount)
+            errors.Add(new("TargetAmount", "invalid_target_amount", "Target amount must be positive and have at most two decimal places."));
+
+        if (string.IsNullOrWhiteSpace(command.TermsSnapshot) || command.TermsSnapshot.Trim().Length > 8000)
+            errors.Add(new("TermsSnapshot", "invalid_terms_snapshot", "A non-empty terms snapshot of at most 8,000 characters is required."));
+
+        if (command.Notes?.Length > 2000)
+            errors.Add(new("Notes", "notes_too_long", "Notes cannot exceed 2,000 characters."));
+
+        if (purpose == "OTHER" && string.IsNullOrWhiteSpace(command.Notes))
+            errors.Add(new("Notes", "other_purpose_description_required", "OTHER deposits require a purpose description in notes."));
+
+        if (command.ValidUntil is DateTime validUntil &&
+            (validUntil.Kind != DateTimeKind.Utc || validUntil <= timeProvider.GetUtcNow().UtcDateTime))
+            errors.Add(new("ValidUntil", "invalid_valid_until", "ValidUntil must be a future UTC timestamp when supplied."));
+
+        if (command.EmployeeCredentials is null ||
+            string.IsNullOrWhiteSpace(command.EmployeeCredentials.EmployeeCode) ||
+            string.IsNullOrWhiteSpace(command.EmployeeCredentials.Password))
+            errors.Add(new("EmployeeCredentials", "employee_credentials_required", "Fresh employee credentials are required."));
+
+        if (command.IdempotencyKey == Guid.Empty)
+            errors.Add(new("Idempotency-Key", "idempotency_key_required", "A valid UUID Idempotency-Key header is required."));
+
+        return errors;
+    }
+}
+
+public sealed class ServiceDepositCommandHandler(
+    ServiceDepositValidator validator,
+    IEmployeeCredentialChallengeValidator employeeValidator,
+    IServiceDepositRepository repository,
+    IShopSessionContext shopSession) : IServiceDepositCommandHandler
+{
+    public async Task<ServiceDepositDto> CreateAsync(
+        CreateServiceDepositCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var errors = validator.Validate(command);
+        if (errors.Count > 0)
+            throw new ServiceDepositException(
+                "invalid_request", "The ServiceDeposit creation request is invalid.", 400, errors);
+
+        ValidatedEmployee actor;
+        try
+        {
+            actor = await employeeValidator.ValidateAsync(
+                command.EmployeeCredentials!,
+                shopSession.CompanyId,
+                EmployeeProtectedOperation.ServiceDepositCreate,
+                cancellationToken);
+        }
+        catch (EmployeeCredentialChallengeException exception)
+        {
+            throw new ServiceDepositException(
+                exception.Code, exception.Message, exception.StatusCode, innerException: exception);
+        }
+
+        return await repository.CreateAsync(command, actor, cancellationToken);
+    }
+}
