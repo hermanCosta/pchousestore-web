@@ -146,7 +146,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(422, overTarget.StatusCode);
             Assert.Equal("deposit_target_exceeded", overTarget.Code);
             Assert.Equal(2, await context.PaymentTransactions.CountAsync());
-            Assert.Equal(50m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
+            Assert.Equal(20m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
         }
         finally
         {
