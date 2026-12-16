@@ -229,12 +229,12 @@ public sealed class AddServiceDepositEventLedger : Migration
                         USING ERRCODE = 'check_violation';
                 END IF;
 
-                SELECT available_held, status, target_amount
+                SELECT deposit_row.available_held, deposit_row.status, deposit_row.target_amount
                 INTO materialized_available, materialized_status, target_amount
-                FROM service_deposit
-                WHERE id = NEW.service_deposit_id
-                  AND service_order_id = NEW.service_order_id
-                  AND company_id = NEW.company_id;
+                FROM service_deposit AS deposit_row
+                WHERE deposit_row.id = NEW.service_deposit_id
+                  AND deposit_row.service_order_id = NEW.service_order_id
+                  AND deposit_row.company_id = NEW.company_id;
 
                 IF NOT FOUND OR materialized_available <> calculated_available THEN
                     RAISE EXCEPTION 'service_deposit_available_held_projection_mismatch'
