@@ -47,10 +47,6 @@ jobs:
           cache-dependency-path: frontend/pchousestore-web/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - name: Temporary Sales Prettier diff
-        run: |
-          npx prettier --write src/sales/Sales.tsx
-          git diff -- src/sales/Sales.tsx
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
