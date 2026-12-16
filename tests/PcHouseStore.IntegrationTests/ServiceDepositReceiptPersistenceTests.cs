@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Finance.Refunds;
 using PcHouseStore.Application.Finance.CashClosing;
 using PcHouseStore.Application.Finance.ServiceDeposits;
 using PcHouseStore.Application.Security;
@@ -179,6 +180,51 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal("deposit_target_exceeded", overTarget.Code);
             Assert.Equal(2, await context.PaymentTransactions.CountAsync());
             Assert.Equal(10m, await context.ServiceDeposits.Select(item => item.AvailableHeld).SingleAsync());
+
+            var originalCashReceipt = await context.PaymentTransactions
+                .Where(item => item.ServiceDepositId == seed.ServiceDepositId &&
+                               item.Kind == "DEPOSIT_RECEIPT" &&
+                               item.Status == "SETTLED")
+                .OrderBy(item => item.Id)
+                .FirstAsync();
+            var originalCashAllocation = await (
+                from allocation in context.PaymentAllocations
+                join method in context.PaymentMethods
+                    on allocation.PaymentMethodId equals method.Id
+                where allocation.PaymentTransactionId == originalCashReceipt.Id &&
+                      method.Code == "CASH"
+                select allocation).SingleAsync();
+            var refundRepository = new PaymentRefundRepository(
+                context, session, history, TimeProvider.System);
+            var pendingRefund = await refundRepository.CreatePendingAsync(
+                new CreatePaymentRefundCommand(
+                    "SERVICE_DEPOSIT",
+                    seed.ServiceDepositId,
+                    originalCashReceipt.Id,
+                    [new PaymentRefundAllocationRequest(originalCashAllocation.Id, 10m)],
+                    "Customer requested a partial deposit refund.",
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            Assert.Equal("PENDING", pendingRefund.Status);
+            var settledRefund = await refundRepository.SettleAsync(
+                new SettlePaymentRefundCommand(
+                    long.Parse(pendingRefund.TransactionId),
+                    [new SettlePaymentRefundAllocationRequest(
+                        long.Parse(Assert.Single(pendingRefund.Allocations).Id),
+                        10m,
+                        null,
+                        null)],
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            Assert.Equal("SETTLED", settledRefund.Status);
+            Assert.Equal(0m, await context.ServiceDeposits
+                .Select(item => item.AvailableHeld)
+                .SingleAsync());
+            Assert.Contains(await context.ServiceDepositEvents
+                .Where(item => item.ServiceDepositId == seed.ServiceDepositId)
+                .ToListAsync(), item => item.EventType == "REFUNDED" && item.Amount == 10m);
 
             var order = await context.ServiceOrders.SingleAsync();
             order.Status = "FIXED";
