@@ -440,14 +440,16 @@ export default function Sales() {
     if (deliveryBusy || !saleDetails) return;
 
     const hasProductItems = saleDetails.lines.some(
-      line => line.itemKind === "PRODUCT",
+      (line) => line.itemKind === "PRODUCT",
     );
     if (
       saleDetails.status !== "OPEN" ||
       saleDetails.balanceDue !== 0 ||
       (saleDetails.amountPaid === 0 && hasProductItems)
     ) {
-      setError("Only a fully settled OPEN Sale with consumed Product stock can be delivered.");
+      setError(
+        "Only a fully settled OPEN Sale with consumed Product stock can be delivered.",
+      );
       return;
     }
     if (!deliveryEmployeeCode.trim() || !deliveryEmployeePassword) {
@@ -1039,7 +1041,9 @@ export default function Sales() {
                 {saleDetails.status === "OPEN" &&
                 saleDetails.balanceDue === 0 &&
                 (saleDetails.amountPaid > 0 ||
-                  !saleDetails.lines.some(line => line.itemKind === "PRODUCT")) ? (
+                  !saleDetails.lines.some(
+                    (line) => line.itemKind === "PRODUCT",
+                  )) ? (
                   deliveryConfirmationOpen ? (
                     <form
                       className="sales-delivery-panel"
