@@ -112,7 +112,7 @@ public sealed class ServiceDepositRepository(
                 ValidUntil = command.ValidUntil,
                 Status = "OPEN",
                 ReviewRequired = false,
-                TermsSnapshot = termsSnapshot,
+                TermsSnapshot = deposit.TermsSnapshot,
                 Notes = notes,
                 CreatedByEmployeeId = actor.EmployeeId
             };
@@ -482,7 +482,6 @@ public sealed class ServiceDepositRepository(
         CancellationToken cancellationToken = default)
     {
         var reason = command.Reason.Trim();
-        var termsSnapshot = command.TermsSnapshot.Trim();
         var evidenceReference = command.EvidenceReference.Trim();
         var requestHash = CalculateRequestHash(new
         {
@@ -490,7 +489,6 @@ public sealed class ServiceDepositRepository(
             command.ServiceDepositId,
             command.Amount,
             reason,
-            termsSnapshot,
             evidenceReference
         });
 
@@ -648,7 +646,7 @@ public sealed class ServiceDepositRepository(
                     amount = command.Amount,
                     currencyCode = deposit.CurrencyCode,
                     reason,
-                    termsSnapshot,
+                    termsSnapshot = deposit.TermsSnapshot,
                     evidenceReference,
                     availableHeld = deposit.AvailableHeld,
                     status = deposit.Status
@@ -679,7 +677,7 @@ public sealed class ServiceDepositRepository(
                 deposit.AvailableHeld,
                 deposit.Status,
                 reason,
-                termsSnapshot,
+                deposit.TermsSnapshot,
                 evidenceReference,
                 now,
                 actor.EmployeeId,
