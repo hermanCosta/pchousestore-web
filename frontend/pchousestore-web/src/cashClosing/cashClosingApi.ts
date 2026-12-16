@@ -98,7 +98,10 @@ async function request<T>(
 }
 
 export function getCurrentDailyClosing(): Promise<DailyClosing | null> {
-  return request<DailyClosing | null>("/api/v1/cash/daily-closing/current", "GET");
+  return request<DailyClosing | null>(
+    "/api/v1/cash/daily-closing/current",
+    "GET",
+  );
 }
 
 export function openDailyClosing(
@@ -147,7 +150,9 @@ export function createDailyClosingCorrection(
   credentials: EmployeeCredentials,
 ): Promise<DailyClosingCorrection> {
   return request(
-    "/api/v1/cash/daily-closing/" + encodeURIComponent(dailyClosingId) + "/corrections",
+    "/api/v1/cash/daily-closing/" +
+      encodeURIComponent(dailyClosingId) +
+      "/corrections",
     "POST",
     { signedAmount, reason, ...credentials },
     window.crypto.randomUUID(),

@@ -35,8 +35,9 @@ export default function CashClosing() {
     null,
   );
   const [openingFloat, setOpeningFloat] = useState("0.00");
-  const [movementType, setMovementType] =
-    useState<"CASH_IN" | "CASH_OUT" | "SAFE_DROP">("CASH_IN");
+  const [movementType, setMovementType] = useState<
+    "CASH_IN" | "CASH_OUT" | "SAFE_DROP"
+  >("CASH_IN");
   const [movementAmount, setMovementAmount] = useState("");
   const [movementReason, setMovementReason] = useState("");
   const [varianceReason, setVarianceReason] = useState("");
@@ -96,7 +97,10 @@ export default function CashClosing() {
     setNotice(null);
     try {
       if (pendingAction === "open") {
-        const result = await openDailyClosing(Number(openingFloat), credentials);
+        const result = await openDailyClosing(
+          Number(openingFloat),
+          credentials,
+        );
         setClosing(result);
         setNotice("Cash drawer opened for " + result.businessDate + ".");
       } else if (pendingAction === "movement") {
@@ -297,7 +301,9 @@ export default function CashClosing() {
               </div>
             </div>
             {closing.electronicTenderSummary.length === 0 ? (
-              <p className="form-help">No settled electronic tender recorded.</p>
+              <p className="form-help">
+                No settled electronic tender recorded.
+              </p>
             ) : (
               <div className="sales-table-wrap">
                 <table className="sales-table">
@@ -357,9 +363,7 @@ export default function CashClosing() {
                       onChange={(event) =>
                         setMovementType(
                           event.target.value as
-                            | "CASH_IN"
-                            | "CASH_OUT"
-                            | "SAFE_DROP",
+                            "CASH_IN" | "CASH_OUT" | "SAFE_DROP",
                         )
                       }
                     >
@@ -376,7 +380,9 @@ export default function CashClosing() {
                       step="0.01"
                       required
                       value={movementAmount}
-                      onChange={(event) => setMovementAmount(event.target.value)}
+                      onChange={(event) =>
+                        setMovementAmount(event.target.value)
+                      }
                     />
                   </label>
                   <label className="auth-field">
@@ -385,7 +391,9 @@ export default function CashClosing() {
                       required
                       maxLength={2000}
                       value={movementReason}
-                      onChange={(event) => setMovementReason(event.target.value)}
+                      onChange={(event) =>
+                        setMovementReason(event.target.value)
+                      }
                     />
                   </label>
                   <div className="sales-total">
@@ -441,7 +449,9 @@ export default function CashClosing() {
                     <input
                       maxLength={2000}
                       value={varianceReason}
-                      onChange={(event) => setVarianceReason(event.target.value)}
+                      onChange={(event) =>
+                        setVarianceReason(event.target.value)
+                      }
                     />
                   </label>
                   <div className="sales-total">
@@ -480,7 +490,9 @@ export default function CashClosing() {
                     max="99999999999999999.99"
                     required
                     value={correctionAmount}
-                    onChange={(event) => setCorrectionAmount(event.target.value)}
+                    onChange={(event) =>
+                        setCorrectionAmount(event.target.value)
+                      }
                   />
                 </label>
                 <label className="auth-field">
@@ -489,7 +501,9 @@ export default function CashClosing() {
                     required
                     maxLength={2000}
                     value={correctionReason}
-                    onChange={(event) => setCorrectionReason(event.target.value)}
+                    onChange={(event) =>
+                        setCorrectionReason(event.target.value)
+                      }
                   />
                 </label>
                 <div className="sales-total">
@@ -510,7 +524,9 @@ export default function CashClosing() {
                         <span>{correction.reason}</span>
                       </div>
                       <span>
-                        {new Date(correction.createdAtUtc).toLocaleString("en-IE")}
+                        {new Date(correction.createdAtUtc).toLocaleString(
+                          "en-IE",
+                        )}
                       </span>
                       <span>Employee #{correction.employeeId}</span>
                     </div>

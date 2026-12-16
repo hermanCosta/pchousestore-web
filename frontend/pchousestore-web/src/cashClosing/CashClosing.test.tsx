@@ -26,7 +26,10 @@ vi.mock("../app/ManagerCredentialsDialog", () => ({
   }: {
     open: boolean;
     credentialRole: string;
-    onSubmit: (credentials: { employeeCode: string; password: string }) => Promise<boolean>;
+    onSubmit: (credentials: {
+      employeeCode: string;
+      password: string;
+    }) => Promise<boolean>;
   }) =>
     open ? (
       <div role="dialog">
@@ -123,7 +126,9 @@ describe("Cash closing workspace", () => {
     await user.click(screen.getByRole("button", { name: "Open cash drawer" }));
 
     expect(screen.getByRole("dialog")).toHaveTextContent("Manager or Admin");
-    await user.click(screen.getByRole("button", { name: "Confirm credentials" }));
+    await user.click(
+      screen.getByRole("button", { name: "Confirm credentials" }),
+    );
 
     await waitFor(() =>
       expect(openDailyClosing).toHaveBeenCalledWith(0, {
