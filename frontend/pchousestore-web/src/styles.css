@@ -1912,6 +1912,30 @@ button:disabled {
 .sales-delivery-panel h4 {
   margin: 0;
 }
+.sales-cancellation-panel,
+.sales-cancellation-receipt {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.6rem;
+}
+.sales-cancellation-panel h4,
+.sales-cancellation-receipt h4 {
+  margin: 0;
+}
+.sales-cancellation-panel textarea {
+  width: 100%;
+  min-height: 5rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.5rem;
+  background: var(--pc-surface-0);
+  color: var(--app-text);
+  font: inherit;
+  resize: vertical;
+}
 .sales-delivery-receipt {
   margin: 1rem 0;
   padding: 0.85rem 1rem;
