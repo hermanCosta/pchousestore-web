@@ -38,6 +38,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<CatalogItemRecord> CatalogItems => Set<CatalogItemRecord>();
     public DbSet<ShopInventoryRecord> ShopInventories => Set<ShopInventoryRecord>();
     public DbSet<InventoryMovementRecord> InventoryMovements => Set<InventoryMovementRecord>();
+    public DbSet<StockReturnRecord> StockReturns => Set<StockReturnRecord>();
     public DbSet<InventoryReservationRecord> InventoryReservations => Set<InventoryReservationRecord>();
     public DbSet<InventoryReservationLineRecord> InventoryReservationLines => Set<InventoryReservationLineRecord>();
     public DbSet<ServicePartRequirementRecord> ServicePartRequirements => Set<ServicePartRequirementRecord>();
