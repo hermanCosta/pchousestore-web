@@ -137,7 +137,16 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
                 x.ProductCatalogItemId
             })
             .OnDelete(DeleteBehavior.Restrict);
-        builder.HasIndex(x => x.StockReturnLineId).IsUnique().HasFilter("stock_return_line_id IS NOT NULL").HasDatabaseName("uq_inventory_movement_stock_return_line");
+        builder.HasIndex(x => new
+        {
+            x.StockReturnLineId,
+            x.ShopId,
+            x.CompanyId,
+            x.ProductCatalogItemId
+        })
+            .IsUnique()
+            .HasFilter("stock_return_line_id IS NOT NULL")
+            .HasDatabaseName("uq_inventory_movement_stock_return_line");
         builder.HasOne<StockReturnLineRecord>().WithMany()
             .HasForeignKey(x => new { x.StockReturnLineId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
