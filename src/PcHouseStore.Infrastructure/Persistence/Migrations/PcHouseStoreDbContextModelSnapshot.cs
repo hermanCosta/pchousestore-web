@@ -3937,6 +3937,8 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                     b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd().HasMaxLength(24).HasColumnType("character varying(24)").HasDefaultValue("RECEIVED").HasColumnName("status");
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_stock_return_scope");
+                    b.HasIndex("ServiceOrderId", "CompanyId");
+                    b.HasIndex("ShopId", "CompanyId");
                     b.HasIndex("EmployeeId", "CompanyId").HasDatabaseName("ix_stock_return_employee_company");
                     b.HasIndex("RefundPaymentTransactionId", "CompanyId").HasFilter("refund_payment_transaction_id IS NOT NULL").HasDatabaseName("ix_stock_return_refund_transaction_scope");
                     b.HasIndex("SaleId", "ShopId", "CompanyId").HasFilter("sale_id IS NOT NULL").HasDatabaseName("ix_stock_return_sale_scope");

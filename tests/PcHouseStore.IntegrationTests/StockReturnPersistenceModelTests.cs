@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using PcHouseStore.Infrastructure.Persistence;
 
 namespace PcHouseStore.IntegrationTests;
@@ -11,7 +12,7 @@ public sealed class StockReturnPersistenceModelTests
         var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
             .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test").Options;
         using var context = new PcHouseStoreDbContext(options);
-        var entity = context.Model.FindEntityType("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnRecord");
+        var entity = context.GetService<IDesignTimeModel>().Model.FindEntityType("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnRecord");
         Assert.NotNull(entity);
         Assert.Equal("stock_return", entity!.GetTableName());
         Assert.Contains(entity.GetCheckConstraints(), item => item.Name == "ck_stock_return_target_xor");
