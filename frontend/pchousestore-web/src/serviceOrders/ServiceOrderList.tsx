@@ -456,7 +456,9 @@ function ServiceOrderRow({
             aria-controls={financialDetailsId}
             onClick={() => setFinancialDetailsOpen((value) => !value)}
           >
-            {financialDetailsOpen ? "Hide financial details" : "Financial details"}
+            {financialDetailsOpen
+              ? "Hide financial details"
+              : "Financial details"}
           </button>
         </td>
       </tr>

@@ -87,9 +87,15 @@ describe("ServiceOrderList", () => {
   beforeEach(() => {
     getPageMock.mockReset().mockResolvedValue(page());
     getFinancialDetailsMock.mockReset().mockResolvedValue({
-      serviceOrderId: "123", currencyCode: "EUR", total: 50, balanceDue: 0,
-      settledPaymentsTotal: 50, appliedDepositsTotal: 0, settledRefundsTotal: 0,
-      transactions: [], deposits: [],
+      serviceOrderId: "123",
+      currencyCode: "EUR",
+      total: 50,
+      balanceDue: 0,
+      settledPaymentsTotal: 50,
+      appliedDepositsTotal: 0,
+      settledRefundsTotal: 0,
+      transactions: [],
+      deposits: [],
     });
     startWorkMock.mockReset().mockResolvedValue(startWorkResponse);
   });
@@ -116,7 +122,6 @@ describe("ServiceOrderList", () => {
       }),
     );
   });
-
 
   it("opens the read-only financial details panel for the selected order", async () => {
     render(<ServiceOrderList />);

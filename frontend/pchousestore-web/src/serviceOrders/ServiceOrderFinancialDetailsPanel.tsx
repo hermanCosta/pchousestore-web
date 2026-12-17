@@ -108,12 +108,14 @@ export default function ServiceOrderFinancialDetailsPanel({
               <li key={transaction.id}>
                 <div className="service-order-financial-entry-heading">
                   <strong>
-                    {formatLabel(transaction.kind)} · {formatLabel(transaction.status)}
+                    {formatLabel(transaction.kind)} ·{" "}
+                    {formatLabel(transaction.status)}
                   </strong>
                   <strong>{money(transaction.amountApplied)}</strong>
                 </div>
                 <p>
-                  {formatLabel(transaction.targetKind)} · {formatDate(transaction.createdAtUtc)}
+                  {formatLabel(transaction.targetKind)} ·{" "}
+                  {formatDate(transaction.createdAtUtc)}
                   {transaction.settledAtUtc
                     ? ` · Settled ${formatDate(transaction.settledAtUtc)}`
                     : ""}
@@ -123,19 +125,28 @@ export default function ServiceOrderFinancialDetailsPanel({
                   <ul className="service-order-financial-allocation-list">
                     {transaction.allocations.map((allocation) => (
                       <li key={allocation.id}>
-                        <strong>{formatLabel(allocation.paymentMethodCode)}</strong>
+                        <strong>
+                          {formatLabel(allocation.paymentMethodCode)}
+                        </strong>
                         <span>Applied: {money(allocation.amountApplied)}</span>
                         {allocation.amountTendered !== null && (
-                          <span>Tendered: {money(allocation.amountTendered)}</span>
+                          <span>
+                            Tendered: {money(allocation.amountTendered)}
+                          </span>
                         )}
                         {allocation.changeAmount !== null && (
                           <span>Change: {money(allocation.changeAmount)}</span>
                         )}
                         {allocation.cashPaidOut !== null && (
-                          <span>Cash paid out: {money(allocation.cashPaidOut)}</span>
+                          <span>
+                            Cash paid out: {money(allocation.cashPaidOut)}
+                          </span>
                         )}
                         {allocation.cardRefundedAmount !== null && (
-                          <span>Card refunded: {money(allocation.cardRefundedAmount)}</span>
+                          <span>
+                            Card refunded:{" "}
+                            {money(allocation.cardRefundedAmount)}
+                          </span>
                         )}
                         {allocation.providerReference && (
                           <span>Reference: {allocation.providerReference}</span>
@@ -160,7 +171,8 @@ export default function ServiceOrderFinancialDetailsPanel({
               <li key={deposit.id}>
                 <div className="service-order-financial-entry-heading">
                   <strong>
-                    {formatLabel(deposit.purpose)} · {formatLabel(deposit.status)}
+                    {formatLabel(deposit.purpose)} ·{" "}
+                    {formatLabel(deposit.status)}
                   </strong>
                   <strong>{money(deposit.targetAmount)}</strong>
                 </div>
