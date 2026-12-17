@@ -234,4 +234,4 @@ public sealed class InventoryMovementRecord
     public long? SaleId { get; set; }
     public long? SaleItemId { get; set; }
     public long? StockReturnLineId { get; set; }
-
+}
