@@ -434,6 +434,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<long?>("ReversalOfInventoryMovementId").HasColumnType("bigint").HasColumnName("reversal_of_inventory_movement_id");
                     b.Property<long?>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
                     b.Property<long?>("SaleItemId").HasColumnType("bigint").HasColumnName("sale_item_id");
+                    b.Property<long?>("StockReturnLineId").HasColumnType("bigint").HasColumnName("stock_return_line_id");
                     b.HasKey("Id");
                     b.HasIndex("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId").HasDatabaseName("ix_inventory_movement_inventory_scope");
                     b.HasIndex("ShopId", "ProductCatalogItemId", "OccurredAt", "Id").IsDescending(false, false, true, true).HasDatabaseName("ix_inventory_movement_shop_product_time");
@@ -443,12 +444,14 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasIndex("ReversalOfInventoryMovementId").HasFilter("reversal_of_inventory_movement_id IS NOT NULL").HasDatabaseName("ix_inventory_movement_reversal_source");
                     b.HasIndex("SaleId", "ShopId", "CompanyId").HasDatabaseName("ix_inventory_movement_sale_scope");
                     b.HasIndex("SaleItemId", "SaleId", "CompanyId").HasDatabaseName("ix_inventory_movement_sale_item_scope");
+                    b.HasIndex("StockReturnLineId").IsUnique().HasFilter("stock_return_line_id IS NOT NULL").HasDatabaseName("uq_inventory_movement_stock_return_line");
                     b.ToTable("inventory_movement", null, t =>
                     {
                         t.HasCheckConstraint("ck_inventory_movement_quantity_delta", "quantity_delta <> 0");
-                        t.HasCheckConstraint("ck_inventory_movement_kind_delta", "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN', 'SERVICE_CONSUMPTION_REVERSAL') AND quantity_delta > 0) OR (movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION', 'SALE_CONSUMPTION') AND quantity_delta < 0)");
+                        t.HasCheckConstraint("ck_inventory_movement_kind_delta", "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN', 'SERVICE_CONSUMPTION_REVERSAL', 'RETURN_IN') AND quantity_delta > 0) OR (movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION', 'SALE_CONSUMPTION') AND quantity_delta < 0)");
                         t.HasCheckConstraint("ck_inventory_movement_reservation_line", "(movement_kind IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL') AND inventory_reservation_line_id IS NOT NULL) OR (movement_kind = 'SALE_CONSUMPTION') OR (movement_kind NOT IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL', 'SALE_CONSUMPTION') AND inventory_reservation_line_id IS NULL)");
                         t.HasCheckConstraint("ck_inventory_movement_sale_source", "((movement_kind = 'SALE_CONSUMPTION' AND sale_id IS NOT NULL AND sale_item_id IS NOT NULL) OR (movement_kind <> 'SALE_CONSUMPTION' AND sale_id IS NULL AND sale_item_id IS NULL))");
+                        t.HasCheckConstraint("ck_inventory_movement_stock_return_source", "((movement_kind = 'RETURN_IN' AND stock_return_line_id IS NOT NULL) OR (movement_kind <> 'RETURN_IN' AND stock_return_line_id IS NULL))");
                         t.HasCheckConstraint("ck_inventory_movement_reason", "length(btrim(reason)) > 0");
                         t.HasCheckConstraint("ck_inventory_movement_reversal_reference", "(movement_kind = 'SERVICE_CONSUMPTION_REVERSAL' AND reversal_of_inventory_movement_id IS NOT NULL) OR (movement_kind <> 'SERVICE_CONSUMPTION_REVERSAL' AND reversal_of_inventory_movement_id IS NULL)");
                     });
@@ -3348,6 +3351,10 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasConstraintName("FK_inventory_movement_sale_item_scope")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnLineRecord", null).WithMany()
+                        .HasForeignKey("StockReturnLineId", "ShopId", "CompanyId", "ProductCatalogItemId")
+                        .HasPrincipalKey("Id", "ShopId", "CompanyId", "ProductCatalogItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.InventoryMovementRecord", null).WithMany()
                         .HasForeignKey("ReversalOfInventoryMovementId")
                         .OnDelete(DeleteBehavior.Restrict);
@@ -3992,6 +3999,7 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                     b.Property<long?>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
                     b.Property<long?>("ServiceOrderItemId").HasColumnType("bigint").HasColumnName("service_order_item_id");
                     b.HasKey("Id");
+                    b.HasAlternateKey("Id", "ShopId", "CompanyId", "ProductCatalogItemId").HasName("ak_stock_return_line_scope_product");
                     b.HasIndex("InspectedByEmployeeId", "CompanyId").HasFilter("inspected_by_employee_id IS NOT NULL").HasDatabaseName("ix_stock_return_line_inspector_company");
                     b.HasIndex("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasFilter("sale_item_id IS NOT NULL").HasDatabaseName("ix_stock_return_line_sale_source");
                     b.HasIndex("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasFilter("service_order_item_id IS NOT NULL").HasDatabaseName("ix_stock_return_line_order_source");

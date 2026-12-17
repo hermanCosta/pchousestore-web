@@ -48,7 +48,7 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         {
             table.HasCheckConstraint("ck_inventory_movement_quantity_delta", "quantity_delta <> 0");
             table.HasCheckConstraint("ck_inventory_movement_kind_delta",
-                "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN', 'SERVICE_CONSUMPTION_REVERSAL') AND quantity_delta > 0) OR " +
+                "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN', 'SERVICE_CONSUMPTION_REVERSAL', 'RETURN_IN') AND quantity_delta > 0) OR " +
                 "(movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION', 'SALE_CONSUMPTION') AND quantity_delta < 0)");
             table.HasCheckConstraint(
                 "ck_inventory_movement_reservation_line",
@@ -57,6 +57,7 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
             table.HasCheckConstraint("ck_inventory_movement_sale_source",
                 "((movement_kind = 'SALE_CONSUMPTION' AND sale_id IS NOT NULL AND sale_item_id IS NOT NULL) OR " +
                 "(movement_kind <> 'SALE_CONSUMPTION' AND sale_id IS NULL AND sale_item_id IS NULL))");
+            table.HasCheckConstraint("ck_inventory_movement_stock_return_source", "((movement_kind = 'RETURN_IN' AND stock_return_line_id IS NOT NULL) OR (movement_kind <> 'RETURN_IN' AND stock_return_line_id IS NULL))");
             table.HasCheckConstraint("ck_inventory_movement_reason", "length(btrim(reason)) > 0");
             table.HasCheckConstraint(
                 "ck_inventory_movement_reversal_reference",
@@ -79,6 +80,7 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.ReversalOfInventoryMovementId).HasColumnName("reversal_of_inventory_movement_id");
         builder.Property(x => x.SaleId).HasColumnName("sale_id");
         builder.Property(x => x.SaleItemId).HasColumnName("sale_item_id");
+        builder.Property(x => x.StockReturnLineId).HasColumnName("stock_return_line_id");
 
         builder.HasIndex(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId }).HasDatabaseName("ix_inventory_movement_inventory_scope");
         builder.HasIndex(x => new { x.ShopId, x.ProductCatalogItemId, x.OccurredAt, x.Id })
@@ -134,6 +136,11 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
                 x.CompanyId,
                 x.ProductCatalogItemId
             })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.StockReturnLineId).IsUnique().HasFilter("stock_return_line_id IS NOT NULL").HasDatabaseName("uq_inventory_movement_stock_return_line");
+        builder.HasOne<StockReturnLineRecord>().WithMany()
+            .HasForeignKey(x => new { x.StockReturnLineId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
+            .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EmployeeRecord>().WithMany()
             .HasForeignKey(x => new { x.EmployeeId, x.CompanyId })

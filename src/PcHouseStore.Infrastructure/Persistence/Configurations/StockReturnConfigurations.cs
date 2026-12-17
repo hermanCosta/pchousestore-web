@@ -56,6 +56,7 @@ public sealed class StockReturnLineRecordConfiguration : IEntityTypeConfiguratio
         });
 
         builder.HasKey(x => x.Id);
+        builder.HasAlternateKey(x => new { x.Id, x.ShopId, x.CompanyId, x.ProductCatalogItemId }).HasName("ak_stock_return_line_scope_product");
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
         builder.Property(x => x.ShopId).HasColumnName("shop_id").IsRequired();

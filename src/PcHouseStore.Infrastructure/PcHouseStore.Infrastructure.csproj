@@ -56,6 +56,7 @@
     <Compile Include="Persistence/Migrations/20261217020000_AddDailyClosingForeignKeyIndexes.cs" />
     <Compile Include="Persistence/Migrations/20261217050000_AddStockReturnHeaderPersistence.cs" />
     <Compile Include="Persistence/Migrations/20261217060000_AddStockReturnLinePersistence.cs" />
+    <Compile Include="Persistence/Migrations/20261217070000_AddStockReturnInventoryMovement.cs" />
     <Compile Include="Persistence/Migrations/20261214010000_AddServicePartConsumptionReversals.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.Designer.cs" />
