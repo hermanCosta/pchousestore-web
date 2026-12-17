@@ -47,7 +47,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(50, appendOnlyTriggers.Length);
+            Assert.Equal(53, appendOnlyTriggers.Length);
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_service_order_history_no_new_corrections|service_order_history", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
@@ -96,6 +96,10 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 value.Contains("trg_stock_return_no_update_delete|stock_return", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_stock_return_no_truncate|stock_return", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_stock_return_line_no_update_delete|stock_return_line", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_stock_return_line_no_truncate|stock_return_line", StringComparison.Ordinal));
 
             var appendOnlyFunction = await ReadCatalogAsync(
                 context,
@@ -137,7 +141,8 @@ public sealed class PostgreSqlPersistenceConstraintTests
                   AND conrelid IN (
                     'service_order_history'::regclass,
                     'deposit_application'::regclass,
-                    'service_order_transfer_event'::regclass
+                    'service_order_transfer_event'::regclass,
+                    'stock_return_line'::regclass
                   )
                 """);
 
@@ -146,6 +151,8 @@ public sealed class PostgreSqlPersistenceConstraintTests
             Assert.Contains(constraints, value => value.StartsWith("ck_deposit_application_amount_positive|", StringComparison.Ordinal));
             Assert.Contains(constraints, value => value.StartsWith("ck_transfer_event_actor_shop|", StringComparison.Ordinal));
             Assert.Contains(constraints, value => value.StartsWith("ck_transfer_event_financial_reference_shape|", StringComparison.Ordinal));
+            Assert.Contains(constraints, value => value.StartsWith("ck_stock_return_line_source_xor|", StringComparison.Ordinal));
+            Assert.Contains(constraints, value => value.StartsWith("ck_stock_return_line_inspection|", StringComparison.Ordinal));
 
             var indexes = await ReadCatalogAsync(
                 context,

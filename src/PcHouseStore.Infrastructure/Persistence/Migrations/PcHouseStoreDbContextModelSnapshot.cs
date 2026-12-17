@@ -3971,6 +3971,55 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                         .OnDelete(DeleteBehavior.Restrict).IsRequired();
                 });
 
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnLineRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").IsRequired().HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<string>("Disposition").HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("disposition");
+                    b.Property<long?>("InspectedByEmployeeId").HasColumnType("bigint").HasColumnName("inspected_by_employee_id");
+                    b.Property<DateTime?>("InspectedAt").HasColumnType("timestamp with time zone").HasColumnName("inspected_at");
+                    b.Property<string>("InspectionStatus").IsRequired().ValueGeneratedOnAdd().HasMaxLength(24).HasDefaultValue("PENDING_INSPECTION").HasColumnType("character varying(24)").HasColumnName("inspection_status");
+                    b.Property<string>("Notes").HasColumnType("text").HasColumnName("notes");
+                    b.Property<long>("ProductCatalogItemId").IsRequired().HasColumnType("bigint").HasColumnName("product_catalog_item_id");
+                    b.Property<int>("QuantityReceived").IsRequired().HasColumnType("integer").HasColumnName("quantity_received");
+                    b.Property<long?>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
+                    b.Property<long?>("SaleItemId").HasColumnType("bigint").HasColumnName("sale_item_id");
+                    b.Property<long>("ShopId").IsRequired().HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<long>("StockReturnId").IsRequired().HasColumnType("bigint").HasColumnName("stock_return_id");
+                    b.Property<string>("SourceItemType").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("source_item_type");
+                    b.Property<long?>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long?>("ServiceOrderItemId").HasColumnType("bigint").HasColumnName("service_order_item_id");
+                    b.HasKey("Id");
+                    b.HasIndex("InspectedByEmployeeId", "CompanyId").HasFilter("inspected_by_employee_id IS NOT NULL").HasDatabaseName("ix_stock_return_line_inspector_company");
+                    b.HasIndex("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasFilter("sale_item_id IS NOT NULL").HasDatabaseName("ix_stock_return_line_sale_source");
+                    b.HasIndex("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType").HasFilter("service_order_item_id IS NOT NULL").HasDatabaseName("ix_stock_return_line_order_source");
+                    b.HasIndex("StockReturnId", "ShopId", "CompanyId").HasDatabaseName("ix_stock_return_line_header_scope");
+                    b.ToTable("stock_return_line", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_return_line_source_xor", "num_nonnulls(sale_item_id, service_order_item_id) = 1");
+                            t.HasCheckConstraint("ck_stock_return_line_product_source", "source_item_type = 'PRODUCT'");
+                            t.HasCheckConstraint("ck_stock_return_line_quantity", "quantity_received > 0");
+                            t.HasCheckConstraint("ck_stock_return_line_inspection", "(inspection_status = 'PENDING_INSPECTION' AND disposition IS NULL AND inspected_by_employee_id IS NULL AND inspected_at IS NULL) OR (inspection_status = 'INSPECTED' AND disposition IN ('RESTOCK', 'QUARANTINE', 'DISPOSE') AND inspected_by_employee_id IS NOT NULL AND inspected_at IS NOT NULL)");
+                            t.HasCheckConstraint("ck_stock_return_line_notes", "notes IS NULL OR length(btrim(notes)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnLineRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany()
+                        .HasForeignKey("InspectedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleItemRecord", null).WithMany()
+                        .HasForeignKey("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType")
+                        .HasPrincipalKey("Id", "SaleId", "CompanyId", "CatalogItemId", "ItemKindSnapshot").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderItemRecord", null).WithMany()
+                        .HasForeignKey("ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType")
+                        .HasPrincipalKey("Id", "ServiceOrderId", "CompanyId", "CatalogItemId", "ItemType").OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnRecord", null).WithMany()
+                        .HasForeignKey("StockReturnId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
 #pragma warning restore 612, 618
         }
     }

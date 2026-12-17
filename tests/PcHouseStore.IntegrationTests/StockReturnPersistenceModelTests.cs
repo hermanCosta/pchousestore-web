@@ -13,7 +13,8 @@ public sealed class StockReturnPersistenceModelTests
         var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
             .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test").Options;
         using var context = new PcHouseStoreDbContext(options);
-        var entity = context.GetService<IDesignTimeModel>().Model.FindEntityType("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnRecord");
+        var model = context.GetService<IDesignTimeModel>().Model;
+        var entity = model.FindEntityType("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnRecord");
         Assert.NotNull(entity);
         Assert.Equal("stock_return", entity!.GetTableName());
         Assert.Contains(entity.GetCheckConstraints(), item => item.Name == "ck_stock_return_target_xor");
@@ -21,5 +22,24 @@ public sealed class StockReturnPersistenceModelTests
             .SequenceEqual(new[] { "SaleId", "ShopId", "CompanyId" }));
         Assert.Contains(entity.GetForeignKeys(), item => item.Properties.Select(p => p.Name)
             .SequenceEqual(new[] { "RefundPaymentTransactionId", "CompanyId" }));
+    }
+
+    [Fact]
+    public void StockReturnLineModel_MapsSourceAndInspectionDisposition()
+    {
+        var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+            .UseNpgsql("Host=localhost;Database=pchousestore_model_test;Username=test;Password=test").Options;
+        using var context = new PcHouseStoreDbContext(options);
+        var entity = context.GetService<IDesignTimeModel>().Model
+            .FindEntityType("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnLineRecord");
+
+        Assert.NotNull(entity);
+        Assert.Equal("stock_return_line", entity!.GetTableName());
+        Assert.Contains(entity.GetCheckConstraints(), item => item.Name == "ck_stock_return_line_source_xor");
+        Assert.Contains(entity.GetCheckConstraints(), item => item.Name == "ck_stock_return_line_inspection");
+        Assert.Contains(entity.GetForeignKeys(), item => item.Properties.Select(p => p.Name)
+            .SequenceEqual(new[] { "SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType" }));
+        Assert.Contains(entity.GetForeignKeys(), item => item.Properties.Select(p => p.Name)
+            .SequenceEqual(new[] { "ServiceOrderItemId", "ServiceOrderId", "CompanyId", "ProductCatalogItemId", "SourceItemType" }));
     }
 }
