@@ -16,6 +16,7 @@ public sealed class PaymentTransactionRecord
     public long? OriginalTransactionId { get; set; }
     public string Status { get; set; } = "PENDING";
     public string? ProviderReference { get; set; }
+    public string? Reason { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? SettledAt { get; set; }
 }

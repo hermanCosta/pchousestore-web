@@ -11,11 +11,13 @@ import userEvent from "@testing-library/user-event";
 import ServiceOrderList from "./ServiceOrderList";
 import {
   getServiceOrdersPage,
+  getServiceOrderFinancialDetails,
   startServiceOrderWork,
 } from "./serviceOrderListApi";
 
 vi.mock("./serviceOrderListApi", () => ({
   getServiceOrdersPage: vi.fn(),
+  getServiceOrderFinancialDetails: vi.fn(),
   startServiceOrderWork: vi.fn(),
 }));
 
@@ -28,6 +30,7 @@ vi.mock("./CreateServiceOrder", () => ({
 }));
 
 const getPageMock = vi.mocked(getServiceOrdersPage);
+const getFinancialDetailsMock = vi.mocked(getServiceOrderFinancialDetails);
 const startWorkMock = vi.mocked(startServiceOrderWork);
 
 const startWorkResponse = {
@@ -83,6 +86,17 @@ function page(items = [sampleItem], totalItems = items.length, totalPages = 1) {
 describe("ServiceOrderList", () => {
   beforeEach(() => {
     getPageMock.mockReset().mockResolvedValue(page());
+    getFinancialDetailsMock.mockReset().mockResolvedValue({
+      serviceOrderId: "123",
+      currencyCode: "EUR",
+      total: 50,
+      balanceDue: 0,
+      settledPaymentsTotal: 50,
+      appliedDepositsTotal: 0,
+      settledRefundsTotal: 0,
+      transactions: [],
+      deposits: [],
+    });
     startWorkMock.mockReset().mockResolvedValue(startWorkResponse);
   });
 
@@ -107,6 +121,24 @@ describe("ServiceOrderList", () => {
         sortDirection: "desc",
       }),
     );
+  });
+
+  it("opens the read-only financial details panel for the selected order", async () => {
+    render(<ServiceOrderList />);
+
+    await screen.findByText("#125");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Financial details" }),
+    );
+
+    expect(await screen.findByText("Order total")).toBeInTheDocument();
+    expect(getFinancialDetailsMock).toHaveBeenCalledWith(
+      "123",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Hide financial details" }),
+    ).toHaveAttribute("aria-expanded", "true");
   });
 
   it("offers Start work only for CREATED orders", async () => {

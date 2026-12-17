@@ -1,7 +1,10 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using PcHouseStore.Application.Finance.Refunds;
 using PcHouseStore.Application.Sales.Listing;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Queries;
 
 namespace PcHouseStore.Infrastructure.Persistence.Repositories;
 
@@ -123,6 +126,174 @@ public sealed class SaleListRepository(
                 CustomerPhone = row.PhoneE164
             }).SingleAsync(cancellationToken);
 
+        var settledPayments = await dbContext.PaymentTransactions.AsNoTracking()
+            .Where(payment => payment.CompanyId == companyId && payment.ShopId == shopId &&
+                              payment.SaleId == sale.Id && payment.Kind == "PAYMENT" &&
+                              payment.Status == "SETTLED")
+            .OrderBy(payment => payment.CreatedAt)
+            .ThenBy(payment => payment.Id)
+            .Select(payment => new
+            {
+                payment.Id,
+                payment.AmountApplied,
+                payment.CreatedAt,
+                SettledAtUtc = payment.SettledAt
+            })
+            .ToArrayAsync(cancellationToken);
+        var amountPaid = settledPayments.Sum(payment => payment.AmountApplied);
+        var balanceDue = sale.Total - amountPaid;
+
+        var paymentIds = settledPayments.Select(payment => payment.Id).ToArray();
+        var paymentAllocations = await (from allocation in dbContext.PaymentAllocations.AsNoTracking()
+                                        join paymentMethod in dbContext.PaymentMethods.AsNoTracking()
+                                            on allocation.PaymentMethodId equals paymentMethod.Id
+                                        where paymentIds.Contains(allocation.PaymentTransactionId)
+                                        orderby allocation.Id
+                                        select new
+                                        {
+                                            allocation.Id,
+                                            allocation.PaymentTransactionId,
+                                            PaymentMethodCode = paymentMethod.Code,
+                                            allocation.AmountApplied,
+                                            allocation.ProviderReference
+                                        }).ToArrayAsync(cancellationToken);
+
+        var originalAllocationIds = paymentAllocations.Select(allocation => allocation.Id).ToArray();
+        var reservedRefundAmounts = originalAllocationIds.Length == 0
+            ? new Dictionary<long, decimal>()
+            : await (from refundAllocation in dbContext.PaymentAllocations.AsNoTracking()
+                     join refundTransaction in dbContext.PaymentTransactions.AsNoTracking()
+                         on refundAllocation.PaymentTransactionId equals refundTransaction.Id
+                     where refundAllocation.OriginalPaymentAllocationId.HasValue &&
+                           originalAllocationIds.Contains(refundAllocation.OriginalPaymentAllocationId.Value) &&
+                           (refundTransaction.Kind == "REFUND" || refundTransaction.Kind == "DEPOSIT_REFUND") &&
+                           (refundTransaction.Status == "PENDING" || refundTransaction.Status == "SETTLED" ||
+                            refundTransaction.Status == "REVERSED")
+                     group refundAllocation by refundAllocation.OriginalPaymentAllocationId!.Value
+                into refundGroup
+                     select new
+                     {
+                         OriginalAllocationId = refundGroup.Key,
+                         AmountReserved = refundGroup.Sum(allocation => allocation.AmountApplied)
+                     }).ToDictionaryAsync(
+                         row => row.OriginalAllocationId,
+                         row => row.AmountReserved,
+                         cancellationToken);
+
+        var payments = settledPayments.Select(payment => new SalePaymentDto(
+            payment.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            payment.AmountApplied,
+            payment.CreatedAt,
+            payment.SettledAtUtc!.Value,
+            paymentAllocations
+                .Where(allocation => allocation.PaymentTransactionId == payment.Id)
+                .Select(allocation => new SalePaymentAllocationDto(
+                    allocation.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    allocation.PaymentMethodCode,
+                    allocation.AmountApplied,
+                    Math.Max(allocation.AmountApplied -
+                        reservedRefundAmounts.GetValueOrDefault(allocation.Id), 0m),
+                    allocation.ProviderReference))
+                .ToArray())).ToArray();
+
+        var refundTransactions = await dbContext.PaymentTransactions.AsNoTracking()
+            .Where(payment => payment.CompanyId == companyId && payment.ShopId == shopId &&
+                              payment.SaleId == sale.Id && payment.Kind == "REFUND")
+            .OrderByDescending(payment => payment.CreatedAt)
+            .ThenByDescending(payment => payment.Id)
+            .Select(payment => new
+            {
+                payment.Id,
+                payment.OriginalTransactionId,
+                payment.Status,
+                payment.AmountApplied,
+                payment.CurrencyCode,
+                payment.Reason,
+                payment.CreatedAt,
+                payment.SettledAt
+            })
+            .ToArrayAsync(cancellationToken);
+        var refundIds = refundTransactions.Select(refund => refund.Id).ToArray();
+        var refundAllocations = await (from allocation in dbContext.PaymentAllocations.AsNoTracking()
+                                       join paymentMethod in dbContext.PaymentMethods.AsNoTracking()
+                                           on allocation.PaymentMethodId equals paymentMethod.Id
+                                       where refundIds.Contains(allocation.PaymentTransactionId)
+                                       orderby allocation.Id
+                                       select new
+                                       {
+                                           allocation.Id,
+                                           allocation.PaymentTransactionId,
+                                           allocation.OriginalPaymentAllocationId,
+                                           PaymentMethodCode = paymentMethod.Code,
+                                           allocation.AmountApplied,
+                                           allocation.CashPaidOut,
+                                           allocation.CardRefundedAmount,
+                                           allocation.ProviderReference
+                                       }).ToArrayAsync(cancellationToken);
+        var refunds = refundTransactions.Select(refund => new PaymentRefundDto(
+            refund.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            "SALE",
+            sale.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            refund.OriginalTransactionId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+            "REFUND",
+            refund.Status,
+            refund.AmountApplied,
+            refund.CurrencyCode,
+            refund.Reason ?? string.Empty,
+            refund.CreatedAt,
+            refund.SettledAt,
+            refundAllocations
+                .Where(allocation => allocation.PaymentTransactionId == refund.Id)
+                .Select(allocation => new PaymentRefundAllocationDto(
+                    allocation.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    allocation.OriginalPaymentAllocationId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty,
+                    allocation.PaymentMethodCode,
+                    allocation.AmountApplied,
+                    allocation.CashPaidOut,
+                    allocation.CardRefundedAmount,
+                    allocation.ProviderReference))
+                .ToArray())).ToArray();
+
+        var deliveryEvent = await dbContext.SaleEvents.AsNoTracking()
+            .Where(saleEvent => saleEvent.CompanyId == companyId &&
+                                saleEvent.SaleId == sale.Id &&
+                                saleEvent.EventType == "SALE_DELIVERED")
+            .Select(saleEvent => new { saleEvent.OccurredAt, saleEvent.PayloadJson })
+            .SingleOrDefaultAsync(cancellationToken);
+        string? deliveredByEmployeeNameSnapshot = null;
+        if (deliveryEvent is not null)
+        {
+            using var deliveryPayload = JsonDocument.Parse(deliveryEvent.PayloadJson);
+            if (deliveryPayload.RootElement.TryGetProperty(
+                    "employeeNameSnapshot", out var employeeNameElement) &&
+                employeeNameElement.ValueKind == JsonValueKind.String)
+                deliveredByEmployeeNameSnapshot = employeeNameElement.GetString();
+        }
+
+        var cancellationEvent = await dbContext.SaleEvents.AsNoTracking()
+            .Where(saleEvent => saleEvent.CompanyId == companyId &&
+                                saleEvent.SaleId == sale.Id &&
+                                saleEvent.EventType == "SALE_CANCELLED")
+            .Select(saleEvent => new { saleEvent.OccurredAt, saleEvent.PayloadJson })
+            .SingleOrDefaultAsync(cancellationToken);
+        string? cancellationReason = null;
+        string? cancelledByEmployeeNameSnapshot = null;
+        int? releasedReservationQuantity = null;
+        if (cancellationEvent is not null)
+        {
+            using var cancellationPayload = JsonDocument.Parse(cancellationEvent.PayloadJson);
+            var payload = cancellationPayload.RootElement;
+            if (payload.TryGetProperty("reason", out var reasonElement) &&
+                reasonElement.ValueKind == JsonValueKind.String)
+                cancellationReason = reasonElement.GetString();
+            if (payload.TryGetProperty("employeeNameSnapshot", out var employeeNameElement) &&
+                employeeNameElement.ValueKind == JsonValueKind.String)
+                cancelledByEmployeeNameSnapshot = employeeNameElement.GetString();
+            if (payload.TryGetProperty("releasedReservationQuantity", out var releasedElement) &&
+                releasedElement.TryGetInt32(out var releasedQuantity))
+                releasedReservationQuantity = releasedQuantity;
+        }
+
         var saleItems = await dbContext.SaleItems.AsNoTracking()
             .Where(item => item.SaleId == sale.Id && item.CompanyId == companyId)
             .OrderBy(item => item.Id)
@@ -150,7 +321,8 @@ public sealed class SaleListRepository(
             .Select(group => new
             {
                 SaleItemId = group.Key,
-                ActiveReservedQuantity = group.Sum(line => line.QuantityReserved - line.QuantityReleased)
+                ActiveReservedQuantity = group.Sum(line => line.QuantityReserved - line.QuantityConsumed +
+                    line.QuantityReversed - line.QuantityReleased)
             })
             .ToDictionaryAsync(row => row.SaleItemId, row => row.ActiveReservedQuantity, cancellationToken);
 
@@ -161,7 +333,8 @@ public sealed class SaleListRepository(
 
         var lines = saleItems.Select(item =>
         {
-            var canReserve = item.ItemKindSnapshot == "PRODUCT" &&
+            var canReserve = sale.Status == "OPEN" && balanceDue > 0m &&
+                             item.ItemKindSnapshot == "PRODUCT" &&
                              catalogue.TryGetValue(item.CatalogItemId, out var catalogueItem) &&
                              catalogueItem.InventoryTrackingMode == "QUANTITY";
             var activeReserved = canReserve && reservations.TryGetValue(item.Id, out var quantity)
@@ -198,7 +371,17 @@ public sealed class SaleListRepository(
             customer.CustomerPhone,
             sale.CurrencyCode,
             sale.Total,
-            lines);
+            amountPaid,
+            balanceDue,
+            deliveryEvent?.OccurredAt,
+            deliveredByEmployeeNameSnapshot,
+            cancellationEvent?.OccurredAt,
+            cancelledByEmployeeNameSnapshot,
+            cancellationReason,
+            releasedReservationQuantity,
+            lines,
+            payments,
+            refunds);
     }
 
 }

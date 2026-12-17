@@ -416,10 +416,13 @@ app.MapEmployeeAdministrationEndpoints();
 app.MapCatalogueEndpoints();
 app.MapDeviceEndpoints();
 app.MapServiceOrderEndpoints();
+app.MapServiceOrderFinancialEndpoints();
 app.MapSaleEndpoints();
 app.MapSaleStockReservationEndpoints();
 app.MapPartsToBuyEndpoints();
 app.MapServicePartRequirementEndpoints();
+app.MapCashClosingEndpoints();
+app.MapPaymentRefundEndpoints();
 
 app.MapGet("/connect/logout", async (HttpContext context, PcHouseStoreDbContext db) =>
 {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getShopAccessToken } from "../auth/oidc";
 import {
+  getServiceOrderFinancialDetails,
   getServiceOrdersPage,
   ServiceOrderListApiError,
   startServiceOrderWork,
@@ -193,6 +194,148 @@ describe("startServiceOrderWork", () => {
     await expect(
       startServiceOrderWork("123", credentials, idempotencyKey),
     ).rejects.toThrow("Your Shop session has expired. Sign in again.");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("getServiceOrderFinancialDetails", () => {
+  const details = {
+    serviceOrderId: "123",
+    currencyCode: "EUR",
+    total: 150,
+    balanceDue: 25,
+    settledPaymentsTotal: 100,
+    appliedDepositsTotal: 25,
+    settledRefundsTotal: 0,
+    transactions: [
+      {
+        id: "701",
+        targetKind: "SERVICE_ORDER",
+        kind: "PAYMENT",
+        status: "SETTLED",
+        amountApplied: 100,
+        currencyCode: "EUR",
+        createdAtUtc: "2026-12-15T10:00:00Z",
+        settledAtUtc: "2026-12-15T10:00:00Z",
+        originalTransactionId: null,
+        reason: null,
+        allocations: [
+          {
+            id: "801",
+            paymentMethodCode: "CARD",
+            amountApplied: 100,
+            amountTendered: 100,
+            changeAmount: null,
+            cashPaidOut: null,
+            cardRefundedAmount: null,
+            originalPaymentAllocationId: null,
+            providerReference: "terminal-123",
+          },
+        ],
+      },
+    ],
+    deposits: [
+      {
+        id: "901",
+        purpose: "PARTS",
+        status: "HELD",
+        targetAmount: 25,
+        availableHeld: 25,
+        receiptsSettled: 25,
+        applicationsTotal: 25,
+        refundsSettled: 0,
+        forfeituresTotal: 0,
+        currencyCode: "EUR",
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    getShopAccessTokenMock.mockReset().mockResolvedValue("shop-token");
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("reads the FIN-01 projection with the authenticated Shop token", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(details));
+    const controller = new AbortController();
+
+    await expect(
+      getServiceOrderFinancialDetails("123", {
+        signal: controller.signal,
+      }),
+    ).resolves.toEqual(details);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(
+      "https://api.test/api/v1/service-orders/123/financial-details",
+    );
+    expect(init?.method).toBe("GET");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+    });
+    expect(init?.signal).toBe(controller.signal);
+  });
+
+  it("encodes the ServiceOrder identifier and does not send client scope", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(details));
+
+    await getServiceOrderFinancialDetails("order/123");
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(
+      "https://api.test/api/v1/service-orders/order%2F123/financial-details",
+    );
+    expect(init?.headers).not.toHaveProperty("X-Shop-Id");
+    expect(init?.headers).not.toHaveProperty("X-Company-Id");
+  });
+
+  it("preserves the API error code and message", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        {
+          code: "service_order_not_found",
+          message: "The ServiceOrder was not found in the active Shop.",
+        },
+        404,
+      ),
+    );
+
+    await expect(getServiceOrderFinancialDetails("123")).rejects.toMatchObject({
+      name: "ServiceOrderFinancialDetailsApiError",
+      status: 404,
+      code: "service_order_not_found",
+      message: "The ServiceOrder was not found in the active Shop.",
+    });
+  });
+
+  it("uses a fallback message when the API error body is not JSON", async () => {
+    fetchMock.mockResolvedValue({
+      ok: false,
+      status: 500,
+      json: vi.fn().mockRejectedValue(new Error("invalid json")),
+    } as unknown as Response);
+
+    await expect(getServiceOrderFinancialDetails("123")).rejects.toMatchObject({
+      name: "ServiceOrderFinancialDetailsApiError",
+      status: 500,
+      code: null,
+      message:
+        "Service order financial details could not be retrieved (HTTP 500).",
+    });
+  });
+
+  it("does not call the API after the Shop session expires", async () => {
+    getShopAccessTokenMock.mockResolvedValue(null);
+
+    await expect(getServiceOrderFinancialDetails("123")).rejects.toThrow(
+      "Your Shop session has expired. Sign in again.",
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

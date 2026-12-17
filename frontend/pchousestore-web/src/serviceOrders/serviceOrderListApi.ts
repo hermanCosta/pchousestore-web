@@ -202,3 +202,113 @@ export async function startServiceOrderWork(
 
   return (await response.json()) as ServiceOrderStatusResponse;
 }
+
+export type ServiceOrderFinancialAllocation = {
+  id: string;
+  paymentMethodCode: string;
+  amountApplied: number;
+  amountTendered: number | null;
+  changeAmount: number | null;
+  cashPaidOut: number | null;
+  cardRefundedAmount: number | null;
+  originalPaymentAllocationId: string | null;
+  providerReference: string | null;
+};
+
+export type ServiceOrderFinancialTransaction = {
+  id: string;
+  targetKind: string;
+  kind: string;
+  status: string;
+  amountApplied: number;
+  currencyCode: string;
+  createdAtUtc: string;
+  settledAtUtc: string | null;
+  originalTransactionId: string | null;
+  reason: string | null;
+  allocations: ServiceOrderFinancialAllocation[];
+};
+
+export type ServiceOrderDepositFinancial = {
+  id: string;
+  purpose: string;
+  status: string;
+  targetAmount: number;
+  availableHeld: number;
+  receiptsSettled: number;
+  applicationsTotal: number;
+  refundsSettled: number;
+  forfeituresTotal: number;
+  currencyCode: string;
+};
+
+export type ServiceOrderFinancialDetails = {
+  serviceOrderId: string;
+  currencyCode: string;
+  total: number;
+  balanceDue: number;
+  settledPaymentsTotal: number;
+  appliedDepositsTotal: number;
+  settledRefundsTotal: number;
+  transactions: ServiceOrderFinancialTransaction[];
+  deposits: ServiceOrderDepositFinancial[];
+};
+
+export class ServiceOrderFinancialDetailsApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+    public readonly code: string | null = null,
+  ) {
+    super(message);
+    this.name = "ServiceOrderFinancialDetailsApiError";
+  }
+}
+
+/**
+ * Reads the authoritative FIN-01 projection for an order in the authenticated
+ * Shop. The client cannot provide Company or Shop scope.
+ */
+export async function getServiceOrderFinancialDetails(
+  serviceOrderId: string,
+  options: { signal?: AbortSignal } = {},
+): Promise<ServiceOrderFinancialDetails> {
+  const token = await getShopAccessToken();
+  if (!token) {
+    throw new Error("Your Shop session has expired. Sign in again.");
+  }
+
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/service-orders/${encodeURIComponent(serviceOrderId)}/financial-details`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      signal: options.signal,
+    },
+  );
+
+  if (!response.ok) {
+    let payload: { code?: unknown; message?: unknown } | null = null;
+    try {
+      payload = (await response.json()) as {
+        code?: unknown;
+        message?: unknown;
+      };
+    } catch {
+      // Infrastructure errors may not include a JSON body.
+    }
+
+    throw new ServiceOrderFinancialDetailsApiError(
+      typeof payload?.message === "string"
+        ? payload.message
+        : `Service order financial details could not be retrieved (HTTP ${response.status}).`,
+      response.status,
+      typeof payload?.code === "string" ? payload.code : null,
+    );
+  }
+
+  return (await response.json()) as ServiceOrderFinancialDetails;
+}

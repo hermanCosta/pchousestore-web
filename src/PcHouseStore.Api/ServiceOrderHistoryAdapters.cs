@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.Sales.Delivery;
+using PcHouseStore.Application.Sales.Cancellation;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.Pickup;
@@ -42,12 +44,24 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         EmployeeProtectedOperation operation,
         CancellationToken cancellationToken = default)
     {
-        if (operation is not (EmployeeProtectedOperation.ServiceOrderHistoryNote or
+        if (operation is not (EmployeeProtectedOperation.ServiceOrderPayment or EmployeeProtectedOperation.ServiceOrderHistoryNote or
             EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork or
             EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or
             EmployeeProtectedOperation.ServiceOrderPickup or EmployeeProtectedOperation.ServiceOrderPartStock or
             EmployeeProtectedOperation.PartsToBuyManualEntry or EmployeeProtectedOperation.SaleCreate or
-            EmployeeProtectedOperation.SaleStock))
+            EmployeeProtectedOperation.SaleStock or EmployeeProtectedOperation.SalePayment or
+            EmployeeProtectedOperation.SaleDelivery or EmployeeProtectedOperation.SaleCancellation or
+            EmployeeProtectedOperation.ServiceDepositCreate or
+            EmployeeProtectedOperation.ServiceDepositReceipt or
+            EmployeeProtectedOperation.ServiceDepositApply or
+            EmployeeProtectedOperation.ServiceDepositForfeit or
+            EmployeeProtectedOperation.DailyCashOpen or
+            EmployeeProtectedOperation.DailyCashMovement or
+            EmployeeProtectedOperation.DailyCashClose or
+            EmployeeProtectedOperation.DailyCashCorrection or
+            EmployeeProtectedOperation.PaymentRefundCreate or
+            EmployeeProtectedOperation.PaymentRefundSettle or
+            EmployeeProtectedOperation.PaymentRefundVoid))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -94,6 +108,21 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.PartsToBuyManualEntry => PartsToBuyManualEntryPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.SaleCreate => SaleCreatePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.SaleStock => SaleStockPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderPayment => ServiceOrderPaymentPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.SalePayment => SalePaymentPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.SaleDelivery => SaleDeliveryPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.SaleCancellation => SaleCancellationPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceDepositCreate => ServiceDepositCreatePermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceDepositReceipt => ServiceDepositReceiptPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceDepositApply => ServiceDepositApplyPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceDepositForfeit => ServiceDepositForfeitPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.DailyCashOpen or
+            EmployeeProtectedOperation.DailyCashClose or
+            EmployeeProtectedOperation.DailyCashCorrection => DailyCashPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.PaymentRefundCreate or
+            EmployeeProtectedOperation.PaymentRefundSettle or
+            EmployeeProtectedOperation.PaymentRefundVoid => PaymentRefundPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.DailyCashMovement => CashMovementPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)

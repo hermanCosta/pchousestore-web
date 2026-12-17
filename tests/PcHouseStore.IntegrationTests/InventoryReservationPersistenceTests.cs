@@ -50,6 +50,14 @@ public sealed class InventoryReservationPersistenceTests
         Assert.True(movement!.FindProperty(nameof(InventoryMovementRecord.InventoryReservationLineId))!.IsNullable);
         Assert.Contains(movement.GetForeignKeys(), foreignKey =>
             foreignKey.PrincipalEntityType.ClrType == typeof(InventoryReservationLineRecord));
+        Assert.Contains(movement.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(SaleRecord) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "SaleId", "ShopId", "CompanyId" }));
+        Assert.Contains(movement.GetForeignKeys(), foreignKey =>
+            foreignKey.PrincipalEntityType.ClrType == typeof(SaleItemRecord) &&
+            foreignKey.Properties.Select(property => property.Name)
+                .SequenceEqual(new[] { "SaleItemId", "SaleId", "CompanyId" }));
 
         var orderItem = context.Model.FindEntityType(typeof(ServiceOrderItemRecord));
         Assert.Contains(orderItem!.GetKeys(), key =>
@@ -1181,19 +1189,15 @@ public sealed class InventoryReservationPersistenceTests
         await using (var transaction = await context.Database.BeginTransactionAsync())
         {
             inventory.QuantityOnHand = 5;
-            context.InventoryMovements.Add(new InventoryMovementRecord
-            {
-                CompanyId = company.Id,
-                ShopId = shop.Id,
-                ProductCatalogItemId = product.Id,
-                ShopInventoryId = inventory.Id,
-                QuantityDelta = 5,
-                MovementKind = "RECEIPT",
-                EmployeeId = employee.Id,
-                OccurredAt = now,
-                Reason = "Initial test receipt"
-            });
             await context.SaveChangesAsync();
+            await context.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO inventory_movement
+                    (company_id, shop_id, product_catalog_item_id, shop_inventory_id,
+                     quantity_delta, movement_kind, employee_id, occurred_at, reason)
+                VALUES
+                    ({company.Id}, {shop.Id}, {product.Id}, {inventory.Id},
+                     5, 'RECEIPT', {employee.Id}, {now}, 'Initial test receipt')
+                """);
             await transaction.CommitAsync();
         }
 

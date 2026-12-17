@@ -231,4 +231,6 @@ public sealed class InventoryMovementRecord
     public string Reason { get; set; } = string.Empty;
     public long? InventoryReservationLineId { get; set; }
     public long? ReversalOfInventoryMovementId { get; set; }
+    public long? SaleId { get; set; }
+    public long? SaleItemId { get; set; }
 }

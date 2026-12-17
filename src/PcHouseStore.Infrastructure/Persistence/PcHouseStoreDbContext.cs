@@ -18,6 +18,11 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<ServiceOrderEventRecord> ServiceOrderEvents => Set<ServiceOrderEventRecord>();
     public DbSet<ServiceDepositRecord> ServiceDeposits => Set<ServiceDepositRecord>();
     public DbSet<DepositApplicationRecord> DepositApplications => Set<DepositApplicationRecord>();
+    public DbSet<DailyClosingRecord> DailyClosings => Set<DailyClosingRecord>();
+    public DbSet<DailyClosingCashCountRecord> DailyClosingCashCounts => Set<DailyClosingCashCountRecord>();
+    public DbSet<CashMovementRecord> CashMovements => Set<CashMovementRecord>();
+    public DbSet<DailyClosingCorrectionRecord> DailyClosingCorrections => Set<DailyClosingCorrectionRecord>();
+    public DbSet<ServiceDepositEventRecord> ServiceDepositEvents => Set<ServiceDepositEventRecord>();
     public DbSet<PaymentMethodRecord> PaymentMethods => Set<PaymentMethodRecord>();
     public DbSet<ShopPaymentMethodRecord> ShopPaymentMethods => Set<ShopPaymentMethodRecord>();
     public DbSet<PaymentTransactionRecord> PaymentTransactions => Set<PaymentTransactionRecord>();
@@ -71,19 +76,41 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var depositApplicationChanged = ChangeTracker.Entries<DepositApplicationRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var depositEventChanged = ChangeTracker.Entries<ServiceDepositEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var transferEventChanged = ChangeTracker.Entries<ServiceOrderTransferEventRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var transferFinancialEventChanged = ChangeTracker.Entries<ServiceOrderTransferFinancialEventRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var saleEventChanged = ChangeTracker.Entries<SaleEventRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var dailyClosingDeleted = ChangeTracker.Entries<DailyClosingRecord>()
+            .Any(entry => entry.State == EntityState.Deleted);
+        var dailyClosingInvalidUpdate = ChangeTracker.Entries<DailyClosingRecord>()
+            .Where(entry => entry.State == EntityState.Modified)
+            .Any(entry =>
+                entry.OriginalValues.GetValue<string>(nameof(DailyClosingRecord.Status)) != "OPEN" ||
+                entry.CurrentValues.GetValue<string>(nameof(DailyClosingRecord.Status)) != "CLOSED" ||
+                entry.Property(nameof(DailyClosingRecord.CompanyId)).IsModified ||
+                entry.Property(nameof(DailyClosingRecord.ShopId)).IsModified ||
+                entry.Property(nameof(DailyClosingRecord.BusinessDate)).IsModified ||
+                entry.Property(nameof(DailyClosingRecord.CurrencyCode)).IsModified ||
+                entry.Property(nameof(DailyClosingRecord.OpeningFloat)).IsModified ||
+                entry.Property(nameof(DailyClosingRecord.OpenedByEmployeeId)).IsModified ||
+                entry.Property(nameof(DailyClosingRecord.OpenedAt)).IsModified);
+        var cashCountChanged = ChangeTracker.Entries<DailyClosingCashCountRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var cashMovementChanged = ChangeTracker.Entries<CashMovementRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var closingCorrectionChanged = ChangeTracker.Entries<DailyClosingCorrectionRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var inventoryMovementChanged = ChangeTracker.Entries<InventoryMovementRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
 
-        if (historyChanged || eventChanged || depositApplicationChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged)
+        if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
         {
             throw new InvalidOperationException(
-                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, transfer audit/financial event InventoryMovement and SaleEvent records are append-only.");
+                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, ServiceDepositEvent, transfer audit/financial event InventoryMovement, SaleEvent, DailyClosingCashCount, CashMovement and DailyClosingCorrection records are append-only. DailyClosing may transition only once from OPEN to CLOSED.");
         }
     }
 

@@ -1,4 +1,5 @@
 import { apiBaseUrl, getShopAccessToken } from "../auth/oidc";
+import type { PaymentRefund } from "./paymentRefundsApi";
 
 export type SaleListItem = {
   id: string;
@@ -57,6 +58,22 @@ export type SaleDetailsLine = {
   canReserveStock: boolean;
 };
 
+export type SalePaymentRefundAllocation = {
+  id: string;
+  paymentMethodCode: "CASH" | "CARD";
+  amountApplied: number;
+  refundableAmountRemaining: number;
+  providerReference: string | null;
+};
+
+export type SalePaymentRecord = {
+  id: string;
+  amountApplied: number;
+  createdAtUtc: string;
+  settledAtUtc: string;
+  allocations: SalePaymentRefundAllocation[];
+};
+
 export type SaleDetails = {
   id: string;
   status: "OPEN" | "DELIVERED" | "CANCELLED";
@@ -66,7 +83,17 @@ export type SaleDetails = {
   customerPhone: string;
   currencyCode: string;
   total: number;
+  amountPaid: number;
+  balanceDue: number;
+  deliveredAtUtc: string | null;
+  deliveredByEmployeeNameSnapshot: string | null;
+  cancelledAtUtc: string | null;
+  cancelledByEmployeeNameSnapshot: string | null;
+  cancellationReason: string | null;
+  releasedReservationQuantity: number | null;
   lines: SaleDetailsLine[];
+  payments: SalePaymentRecord[];
+  refunds: PaymentRefund[];
 };
 
 export type SaleStockReservationResult = {
@@ -83,6 +110,46 @@ export type SaleStockReservationResult = {
 export type SaleEmployeeCredentials = {
   employeeCode: string;
   password: string;
+};
+
+export type SalePaymentAllocation = {
+  paymentMethodCode: "CASH" | "CARD";
+  amountApplied: number;
+  amountTendered?: number | null;
+  changeAmount?: number | null;
+  providerReference?: string | null;
+};
+
+export type SaleCancellationReceipt = {
+  saleId: string;
+  status: "CANCELLED";
+  cancelledAtUtc: string;
+  cancelledByEmployeeId: number;
+  employeeNameSnapshot: string;
+  reason: string;
+  releasedReservationQuantity: number;
+};
+
+export type SaleDeliveryReceipt = {
+  saleId: string;
+  status: "DELIVERED";
+  deliveredAtUtc: string;
+  deliveredByEmployeeId: number;
+  employeeNameSnapshot: string;
+};
+
+export type SalePaymentReceipt = {
+  id: string;
+  targetType: "SALE";
+  targetId: string;
+  kind: "PAYMENT";
+  status: "SETTLED";
+  amountApplied: number;
+  currencyCode: "EUR";
+  createdAtUtc: string;
+  settledAtUtc: string;
+  balanceDue: number;
+  allocations: SalePaymentAllocation[];
 };
 
 export class SalesApiError extends Error {
@@ -229,6 +296,100 @@ export async function createSale(
   }
 
   return (await response.json()) as SaleCreated;
+}
+
+export async function cancelSale(
+  saleId: string,
+  reason: string,
+  credentials: SaleEmployeeCredentials,
+  idempotencyKey: string,
+): Promise<SaleCancellationReceipt> {
+  const token = await requireToken();
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/sales/${encodeURIComponent(saleId)}/cancellations`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({
+        reason,
+        employeeCode: credentials.employeeCode,
+        employeePassword: credentials.password,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as SaleCancellationReceipt;
+}
+
+export async function deliverSale(
+  saleId: string,
+  credentials: SaleEmployeeCredentials,
+  idempotencyKey: string,
+): Promise<SaleDeliveryReceipt> {
+  const token = await requireToken();
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/sales/${encodeURIComponent(saleId)}/deliveries`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({
+        employeeCode: credentials.employeeCode,
+        employeePassword: credentials.password,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as SaleDeliveryReceipt;
+}
+
+export async function recordSalePayment(
+  saleId: string,
+  allocations: SalePaymentAllocation[],
+  credentials: SaleEmployeeCredentials,
+  idempotencyKey: string,
+): Promise<SalePaymentReceipt> {
+  const token = await requireToken();
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/sales/${encodeURIComponent(saleId)}/payments`,
+    {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify({
+        allocations,
+        employeeCode: credentials.employeeCode,
+        employeePassword: credentials.password,
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as SalePaymentReceipt;
 }
 
 export async function getSaleDetails(saleId: string): Promise<SaleDetails> {

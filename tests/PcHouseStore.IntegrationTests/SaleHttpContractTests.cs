@@ -7,6 +7,10 @@ using Microsoft.Extensions.Logging;
 using PcHouseStore.Api;
 using PcHouseStore.Application.Sales.Creation;
 using PcHouseStore.Application.Sales.Listing;
+using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Sales.Delivery;
+using PcHouseStore.Application.Sales.Cancellation;
+using PcHouseStore.Application.Security;
 
 namespace PcHouseStore.IntegrationTests;
 
@@ -143,8 +147,10 @@ public sealed class SaleHttpContractTests
     {
         var details = new SaleDetailsDto(
             "1001", "OPEN", DateTime.UtcNow, "20", "Customer Name", "+353000000000",
-            "EUR", 100m,
-            [new("3001", "50", "PRODUCT", "Laptop", 3, 50m, 150m, 2, 4, true)]);
+            "EUR", 100m, 0m, 100m, null, null, null, null, null, null,
+            [new("3001", "50", "PRODUCT", "Laptop", 3, 50m, 150m, 2, 4, true)],
+            [new("7001", 30m, DateTime.UtcNow, DateTime.UtcNow,
+                [new("7101", "CARD", 30m, 30m, "terminal-approval-1")])], []);
         var handler = new StubSaleDetailsHandler(details);
         var context = new DefaultHttpContext();
         using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
@@ -168,6 +174,48 @@ public sealed class SaleHttpContractTests
         Assert.Equal(2, line.GetProperty("activeReservedQuantity").GetInt32());
         Assert.Equal(4, line.GetProperty("availableStock").GetInt32());
         Assert.True(line.GetProperty("canReserveStock").GetBoolean());
+        var payment = Assert.Single(json.RootElement.GetProperty("payments").EnumerateArray());
+        Assert.Equal("7001", payment.GetProperty("id").GetString());
+        var allocation = Assert.Single(payment.GetProperty("allocations").EnumerateArray());
+        Assert.Equal("7101", allocation.GetProperty("id").GetString());
+        Assert.Equal(30m, allocation.GetProperty("refundableAmountRemaining").GetDecimal());
+    }
+
+    [Fact]
+    public async Task RecordPaymentEndpoint_MapsSaleTargetTenderAllocationsAndIdempotency()
+    {
+        var handler = new StubPaymentReceiptHandler();
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var key = Guid.NewGuid();
+        var request = new RecordSalePaymentHttpRequest(
+            [new RecordSalePaymentAllocationHttpRequest("CASH", 20m, 25m, 5m, null)],
+            "EMP001", "secret");
+        var endpoint = typeof(SaleEndpoints).GetMethod("RecordPaymentAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(endpoint);
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint!.Invoke(null,
+            [1001L, request, key.ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(1001L, handler.Command!.SaleId);
+        Assert.Equal(key, handler.Command.IdempotencyKey);
+        Assert.Equal("CASH", handler.Command.Allocations![0].PaymentMethodCode);
+        Assert.Equal(20m, handler.Command.Allocations[0].AmountApplied);
+        Assert.Equal(25m, handler.Command.Allocations[0].AmountTendered);
+        Assert.Equal(5m, handler.Command.Allocations[0].ChangeAmount);
+        Assert.Equal("EMP001", handler.Command.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal("secret", handler.Command.EmployeeCredentials.Password);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("SALE", json.RootElement.GetProperty("targetType").GetString());
+        Assert.Equal("1001", json.RootElement.GetProperty("targetId").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
     }
 
     private sealed class StubSaleListHandler(SaleListPageDto result) : ISaleListQueryHandler
@@ -192,6 +240,118 @@ public sealed class SaleHttpContractTests
             Query = query;
             return Task.FromResult(result);
         }
+    }
+
+    [Fact]
+    public async Task DeliverEndpoint_MapsEmployeeChallengeAndIdempotency()
+    {
+        var handler = new StubSaleDeliveryHandler();
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var key = Guid.NewGuid();
+        var request = new RecordSaleDeliveryHttpRequest("EMP001", "secret");
+        var endpoint = typeof(SaleEndpoints).GetMethod("DeliverAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(endpoint);
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint!.Invoke(null,
+            [1001L, request, key.ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(1001L, handler.Command!.SaleId);
+        Assert.Equal(key, handler.Command.IdempotencyKey);
+        Assert.Equal("EMP001", handler.Command.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal("secret", handler.Command.EmployeeCredentials.Password);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("DELIVERED", json.RootElement.GetProperty("status").GetString());
+        Assert.Equal("1001", json.RootElement.GetProperty("saleId").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CancelEndpoint_MapsReasonEmployeeChallengeAndIdempotency()
+    {
+        var handler = new StubSaleCancellationHandler();
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var key = Guid.NewGuid();
+        var request = new CancelSaleHttpRequest("Customer changed mind", "EMP001", "secret");
+        var endpoint = typeof(SaleEndpoints).GetMethod("CancelAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(endpoint);
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint!.Invoke(null,
+            [1001L, request, key.ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(1001L, handler.Command!.SaleId);
+        Assert.Equal("Customer changed mind", handler.Command.Reason);
+        Assert.Equal(key, handler.Command.IdempotencyKey);
+        Assert.Equal("EMP001", handler.Command.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal("secret", handler.Command.EmployeeCredentials.Password);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("CANCELLED", json.RootElement.GetProperty("status").GetString());
+        Assert.Equal("Customer changed mind", json.RootElement.GetProperty("reason").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    private sealed class StubSaleCancellationHandler : ISaleCancellationCommandHandler
+    {
+        public CancelSaleCommand? Command { get; private set; }
+
+        public Task<SaleCancellationDto> HandleAsync(
+            CancelSaleCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            return Task.FromResult(new SaleCancellationDto(
+                command.SaleId.ToString(), "CANCELLED", DateTime.UtcNow, 91,
+                "Cancellation Employee", command.Reason!, 3));
+        }
+    }
+
+    private sealed class StubSaleDeliveryHandler : ISaleDeliveryCommandHandler
+    {
+        public RecordSaleDeliveryCommand? Command { get; private set; }
+
+        public Task<SaleDeliveryDto> HandleAsync(
+            RecordSaleDeliveryCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            return Task.FromResult(new SaleDeliveryDto(
+                command.SaleId.ToString(), "DELIVERED", DateTime.UtcNow, 91, "Delivery Employee"));
+        }
+    }
+
+    private sealed class StubPaymentReceiptHandler : IPaymentReceiptCommandHandler
+    {
+        public RecordSalePaymentCommand? Command { get; private set; }
+
+        public Task<PaymentReceiptDto> HandleSaleAsync(
+            RecordSalePaymentCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            return Task.FromResult(new PaymentReceiptDto(
+                "7001", "SALE", command.SaleId.ToString(), "PAYMENT", "SETTLED",
+                20m, "EUR", DateTime.UtcNow, DateTime.UtcNow, 80m, []));
+        }
+
+        public Task<PaymentReceiptDto> HandleAsync(
+            RecordServiceOrderPaymentCommand command,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class StubSaleCreationHandler(

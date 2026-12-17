@@ -47,7 +47,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(34, appendOnlyTriggers.Length);
+            Assert.Equal(47, appendOnlyTriggers.Length);
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_service_order_history_no_new_corrections|service_order_history", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
@@ -64,6 +64,32 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 value.Contains("trg_payment_transaction_integrity|payment_transaction", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_payment_allocation_integrity|payment_allocation", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_service_deposit_event_append_only|service_deposit_event", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_service_deposit_event_no_truncate|service_deposit_event", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_service_deposit_event_source_integrity|service_deposit_event", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_payment_transaction_requires_deposit_event|payment_transaction", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_deposit_application_requires_event|deposit_application", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_daily_closing_immutable|daily_closing", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_daily_closing_cash_count_append_only|daily_closing_cash_count", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_cash_movement_append_only|cash_movement", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_daily_closing_correction_append_only|daily_closing_correction", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_cash_movement_requires_open_closing|cash_movement", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_daily_closing_count_requires_open|daily_closing_cash_count", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_daily_closing_correction_requires_closed|daily_closing_correction", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_daily_closing_count_total_matches|daily_closing", StringComparison.Ordinal));
 
             var appendOnlyFunction = await ReadCatalogAsync(
                 context,

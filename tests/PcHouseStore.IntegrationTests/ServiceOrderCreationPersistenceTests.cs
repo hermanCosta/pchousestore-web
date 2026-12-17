@@ -451,6 +451,106 @@ public sealed class ServiceOrderCreationPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task FinancialDetailsRepository_ReturnsOnlyTransactionsForTheRequestedShopOrder()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_order_financial_details_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var seed = await SeedAsync(context);
+            var otherShop = new ShopRecord { CompanyId = seed.CompanyId, Code = "OTHER", Name = "Other Shop", IsActive = true };
+            context.Shops.Add(otherShop);
+            await context.SaveChangesAsync();
+
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Financial Details Actor", "EMPLOYEE");
+            var command = new CreateServiceOrderCommand(seed.CustomerId, seed.DeviceId, null, [seed.FaultId],
+                [new ServiceOrderCreationLine(seed.CatalogItemId, 1)], null, null, null, Guid.NewGuid());
+            var firstOrder = await NewRepository(context, new TestShopSession(seed.CompanyId, seed.ShopId)).CreateAsync(command, actor);
+            var otherOrder = await NewRepository(context, new TestShopSession(seed.CompanyId, otherShop.Id))
+                .CreateAsync(command with { IdempotencyKey = Guid.NewGuid() }, actor);
+
+            var cashMethod = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
+            context.ShopPaymentMethods.AddRange(
+                new ShopPaymentMethodRecord { ShopId = seed.ShopId, PaymentMethodId = cashMethod.Id, Enabled = true },
+                new ShopPaymentMethodRecord { ShopId = otherShop.Id, PaymentMethodId = cashMethod.Id, Enabled = true });
+            await context.SaveChangesAsync();
+
+            var firstPayment = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                ServiceOrderId = long.Parse(firstOrder.Resource.Id),
+                Kind = "PAYMENT",
+                AmountApplied = 20m,
+                CurrencyCode = "EUR",
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
+            };
+            var otherPayment = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = otherShop.Id,
+                EmployeeId = seed.EmployeeId,
+                ServiceOrderId = long.Parse(otherOrder.Resource.Id),
+                Kind = "PAYMENT",
+                AmountApplied = 30m,
+                CurrencyCode = "EUR",
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
+            };
+            await using (var paymentUnitOfWork = await context.Database.BeginTransactionAsync())
+            {
+                context.PaymentTransactions.AddRange(firstPayment, otherPayment);
+                await context.SaveChangesAsync();
+                context.PaymentAllocations.AddRange(
+                    new PaymentAllocationRecord { PaymentTransactionId = firstPayment.Id, PaymentMethodId = cashMethod.Id, AmountApplied = 20m, AmountTendered = 20m, ChangeAmount = 0m },
+                    new PaymentAllocationRecord { PaymentTransactionId = otherPayment.Id, PaymentMethodId = cashMethod.Id, AmountApplied = 30m, AmountTendered = 30m, ChangeAmount = 0m });
+                await context.SaveChangesAsync();
+
+                firstPayment.Status = "SETTLED";
+                firstPayment.SettledAt = DateTime.UtcNow;
+                otherPayment.Status = "SETTLED";
+                otherPayment.SettledAt = DateTime.UtcNow;
+                await context.SaveChangesAsync();
+                await paymentUnitOfWork.CommitAsync();
+            }
+            context.ChangeTracker.Clear();
+
+            var repository = new ServiceOrderFinancialDetailsRepository(context);
+            var details = await repository.GetAsync(seed.CompanyId, seed.ShopId, long.Parse(firstOrder.Resource.Id));
+
+            Assert.NotNull(details);
+            var transaction = Assert.Single(details!.Transactions);
+            Assert.Equal(firstPayment.Id.ToString(), transaction.Id);
+            Assert.Equal(20m, details.SettledPaymentsTotal);
+            Assert.Equal("CASH", Assert.Single(transaction.Allocations).PaymentMethodCode);
+            Assert.Null(await repository.GetAsync(seed.CompanyId, otherShop.Id, long.Parse(firstOrder.Resource.Id)));
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
     {
         var now = DateTime.UtcNow;

@@ -49,11 +49,14 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
             table.HasCheckConstraint("ck_inventory_movement_quantity_delta", "quantity_delta <> 0");
             table.HasCheckConstraint("ck_inventory_movement_kind_delta",
                 "(movement_kind IN ('RECEIPT', 'ADJUSTMENT_IN', 'SERVICE_CONSUMPTION_REVERSAL') AND quantity_delta > 0) OR " +
-                "(movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION') AND quantity_delta < 0)");
+                "(movement_kind IN ('ADJUSTMENT_OUT', 'SERVICE_CONSUMPTION', 'SALE_CONSUMPTION') AND quantity_delta < 0)");
             table.HasCheckConstraint(
                 "ck_inventory_movement_reservation_line",
                 "(movement_kind IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL') AND inventory_reservation_line_id IS NOT NULL) OR " +
-                "(movement_kind NOT IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL') AND inventory_reservation_line_id IS NULL)");
+                "(movement_kind = 'SALE_CONSUMPTION') OR (movement_kind NOT IN ('SERVICE_CONSUMPTION', 'SERVICE_CONSUMPTION_REVERSAL', 'SALE_CONSUMPTION') AND inventory_reservation_line_id IS NULL)");
+            table.HasCheckConstraint("ck_inventory_movement_sale_source",
+                "((movement_kind = 'SALE_CONSUMPTION' AND sale_id IS NOT NULL AND sale_item_id IS NOT NULL) OR " +
+                "(movement_kind <> 'SALE_CONSUMPTION' AND sale_id IS NULL AND sale_item_id IS NULL))");
             table.HasCheckConstraint("ck_inventory_movement_reason", "length(btrim(reason)) > 0");
             table.HasCheckConstraint(
                 "ck_inventory_movement_reversal_reference",
@@ -74,6 +77,8 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         builder.Property(x => x.Reason).HasColumnName("reason").HasMaxLength(500).IsRequired();
         builder.Property(x => x.InventoryReservationLineId).HasColumnName("inventory_reservation_line_id");
         builder.Property(x => x.ReversalOfInventoryMovementId).HasColumnName("reversal_of_inventory_movement_id");
+        builder.Property(x => x.SaleId).HasColumnName("sale_id");
+        builder.Property(x => x.SaleItemId).HasColumnName("sale_item_id");
 
         builder.HasIndex(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId }).HasDatabaseName("ix_inventory_movement_inventory_scope");
         builder.HasIndex(x => new { x.ShopId, x.ProductCatalogItemId, x.OccurredAt, x.Id })
@@ -86,9 +91,23 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
         builder.HasIndex(x => x.ReversalOfInventoryMovementId)
             .HasFilter("reversal_of_inventory_movement_id IS NOT NULL")
             .HasDatabaseName("ix_inventory_movement_reversal_source");
+        builder.HasIndex(x => new { x.SaleId, x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_inventory_movement_sale_scope");
+        builder.HasIndex(x => new { x.SaleItemId, x.SaleId, x.CompanyId })
+            .HasDatabaseName("ix_inventory_movement_sale_item_scope");
 
         builder.HasOne<InventoryMovementRecord>().WithMany()
             .HasForeignKey(x => x.ReversalOfInventoryMovementId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<SaleRecord>().WithMany()
+            .HasForeignKey(x => new { x.SaleId, x.ShopId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId })
+            .HasConstraintName("FK_inventory_movement_sale_scope")
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<SaleItemRecord>().WithMany()
+            .HasForeignKey(x => new { x.SaleItemId, x.SaleId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.SaleId, x.CompanyId })
+            .HasConstraintName("FK_inventory_movement_sale_item_scope")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<ShopInventoryRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })

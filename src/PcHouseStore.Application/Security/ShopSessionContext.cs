@@ -24,7 +24,22 @@ public enum EmployeeProtectedOperation
     ServiceOrderPickup,
     PartsToBuyManualEntry,
     SaleCreate,
-    SaleStock
+    SaleStock,
+    ServiceOrderPayment,
+    SalePayment,
+    SaleDelivery,
+    SaleCancellation,
+    ServiceDepositCreate,
+    ServiceDepositReceipt,
+    ServiceDepositApply,
+    ServiceDepositForfeit,
+    DailyCashOpen,
+    DailyCashMovement,
+    DailyCashClose,
+    DailyCashCorrection,
+    PaymentRefundCreate,
+    PaymentRefundSettle,
+    PaymentRefundVoid
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -83,4 +98,70 @@ public static class SaleStockPermission
 {
     public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
         "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class ServiceOrderPaymentPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class SalePaymentPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class SaleDeliveryPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class SaleCancellationPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class ServiceDepositCreatePermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class ServiceDepositReceiptPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class ServiceDepositApplyPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class ServiceDepositForfeitPermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "MANAGER";
+}
+
+public static class DailyCashPermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "MANAGER" or "ADMIN";
+}
+
+public static class CashMovementPermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class PaymentRefundPermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "MANAGER" or "ADMIN";
 }

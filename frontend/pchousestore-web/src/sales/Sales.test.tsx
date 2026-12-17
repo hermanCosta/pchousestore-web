@@ -2,19 +2,31 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Sales from "./Sales";
+import { createPaymentRefund, settlePaymentRefund } from "./paymentRefundsApi";
 import {
+  cancelSale,
   createSale,
+  deliverSale,
   getSaleDetails,
   listSales,
+  recordSalePayment,
   releaseSaleStock,
   reserveSaleStock,
   searchSaleCatalogue,
   searchSaleCustomers,
 } from "./salesApi";
 
+vi.mock("./paymentRefundsApi", () => ({
+  createPaymentRefund: vi.fn(),
+  settlePaymentRefund: vi.fn(),
+}));
+
 vi.mock("./salesApi", () => ({
+  cancelSale: vi.fn(),
   createSale: vi.fn(),
+  deliverSale: vi.fn(),
   getSaleDetails: vi.fn(),
+  recordSalePayment: vi.fn(),
   listSales: vi.fn(),
   releaseSaleStock: vi.fn(),
   reserveSaleStock: vi.fn(),
@@ -31,6 +43,16 @@ const saleDetails = {
   customerPhone: "+353000000000",
   currencyCode: "EUR",
   total: 100,
+  amountPaid: 0,
+  balanceDue: 100,
+  deliveredAtUtc: null,
+  deliveredByEmployeeNameSnapshot: null,
+  cancelledAtUtc: null,
+  cancelledByEmployeeNameSnapshot: null,
+  cancellationReason: null,
+  releasedReservationQuantity: null,
+  payments: [],
+  refunds: [],
   lines: [
     {
       id: "3001",
@@ -71,6 +93,96 @@ describe("Sales workspace", () => {
   beforeEach(() => {
     vi.mocked(listSales).mockReset().mockResolvedValue(salePage);
     vi.mocked(getSaleDetails).mockReset().mockResolvedValue(saleDetails);
+    vi.mocked(cancelSale).mockReset().mockResolvedValue({
+      saleId: "1001",
+      status: "CANCELLED",
+      cancelledAtUtc: "2026-12-16T12:00:00Z",
+      cancelledByEmployeeId: 91,
+      employeeNameSnapshot: "Cancellation Employee",
+      reason: "Customer changed mind",
+      releasedReservationQuantity: 2,
+    });
+    vi.mocked(deliverSale).mockReset().mockResolvedValue({
+      saleId: "1001",
+      status: "DELIVERED",
+      deliveredAtUtc: "2026-12-16T11:00:00Z",
+      deliveredByEmployeeId: 91,
+      employeeNameSnapshot: "Delivery Employee",
+    });
+    vi.mocked(createPaymentRefund)
+      .mockReset()
+      .mockResolvedValue({
+        transactionId: "9001",
+        targetKind: "SALE",
+        targetId: "1001",
+        originalTransactionId: "7001",
+        kind: "REFUND",
+        status: "PENDING",
+        amountApplied: 15,
+        currencyCode: "EUR",
+        reason: "Customer returned item",
+        createdAtUtc: "2026-12-16T12:00:00Z",
+        settledAtUtc: null,
+        allocations: [
+          {
+            id: "9101",
+            originalPaymentAllocationId: "7101",
+            paymentMethodCode: "CARD",
+            amountApplied: 15,
+            cashPaidOut: null,
+            cardRefundedAmount: null,
+            providerReference: null,
+          },
+        ],
+      });
+    vi.mocked(settlePaymentRefund)
+      .mockReset()
+      .mockResolvedValue({
+        transactionId: "9001",
+        targetKind: "SALE",
+        targetId: "1001",
+        originalTransactionId: "7001",
+        kind: "REFUND",
+        status: "SETTLED",
+        amountApplied: 15,
+        currencyCode: "EUR",
+        reason: "Customer returned item",
+        createdAtUtc: "2026-12-16T12:00:00Z",
+        settledAtUtc: "2026-12-16T12:05:00Z",
+        allocations: [
+          {
+            id: "9101",
+            originalPaymentAllocationId: "7101",
+            paymentMethodCode: "CARD",
+            amountApplied: 15,
+            cashPaidOut: null,
+            cardRefundedAmount: 15,
+            providerReference: "terminal-refund-123",
+          },
+        ],
+      });
+    vi.mocked(recordSalePayment)
+      .mockReset()
+      .mockResolvedValue({
+        id: "7001",
+        targetType: "SALE",
+        targetId: "1001",
+        kind: "PAYMENT",
+        status: "SETTLED",
+        amountApplied: 30,
+        currencyCode: "EUR",
+        createdAtUtc: "2026-12-16T10:00:00Z",
+        settledAtUtc: "2026-12-16T10:00:00Z",
+        balanceDue: 70,
+        allocations: [
+          {
+            paymentMethodCode: "CASH",
+            amountApplied: 30,
+            amountTendered: 30,
+            changeAmount: 0,
+          },
+        ],
+      });
     vi.mocked(reserveSaleStock).mockReset().mockResolvedValue({
       saleId: "1001",
       saleItemId: "3001",
@@ -149,6 +261,241 @@ describe("Sales workspace", () => {
     });
   });
 
+  it("shows settled payment allocations and their remaining refundable amounts", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails).mockResolvedValueOnce({
+      ...saleDetails,
+      amountPaid: 60,
+      balanceDue: 40,
+      payments: [
+        {
+          id: "7001",
+          amountApplied: 60,
+          createdAtUtc: "2026-12-16T10:00:00Z",
+          settledAtUtc: "2026-12-16T10:00:00Z",
+          allocations: [
+            {
+              id: "7101",
+              paymentMethodCode: "CARD",
+              amountApplied: 60,
+              refundableAmountRemaining: 45,
+              providerReference: "terminal-approval-1",
+            },
+          ],
+        },
+      ],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+
+    expect(
+      await screen.findByRole("region", { name: "Payment history" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Payment #7001")).toBeInTheDocument();
+    expect(
+      screen.getByText(/CARD · €60.00 · Refundable: €45.00/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/terminal-approval-1/)).toBeInTheDocument();
+  });
+
+  it("creates a pending refund against a refundable Sale payment allocation", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails).mockResolvedValue({
+      ...saleDetails,
+      amountPaid: 60,
+      balanceDue: 40,
+      payments: [
+        {
+          id: "7001",
+          amountApplied: 60,
+          createdAtUtc: "2026-12-16T10:00:00Z",
+          settledAtUtc: "2026-12-16T10:00:00Z",
+          allocations: [
+            {
+              id: "7101",
+              paymentMethodCode: "CARD",
+              amountApplied: 60,
+              refundableAmountRemaining: 45,
+              providerReference: "terminal-approval-1",
+            },
+          ],
+        },
+      ],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByRole("region", { name: "Request a refund" });
+
+    await user.type(screen.getByLabelText("Refund amount (€)"), "15");
+    await user.type(
+      screen.getByLabelText("Refund reason"),
+      "Customer returned item",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator code"),
+      "MGR001",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator password"),
+      "secret",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Create refund request" }),
+    );
+
+    await waitFor(() =>
+      expect(createPaymentRefund).toHaveBeenCalledWith(
+        "SALE",
+        "1001",
+        "7001",
+        [{ originalPaymentAllocationId: "7101", amountApplied: 15 }],
+        "Customer returned item",
+        { employeeCode: "MGR001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(
+      await screen.findByText(
+        "Refund request #9001 created and awaiting settlement.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Settle pending refund" }),
+    ).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText("Card terminal refund approval reference"),
+      "terminal-refund-123",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator code for settlement"),
+      "MGR001",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator password for settlement"),
+      "secret",
+    );
+    await user.click(
+      screen.getByLabelText(
+        "I confirm the card terminal refund has been approved and completed.",
+      ),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirm refund settlement" }),
+    );
+    await waitFor(() =>
+      expect(settlePaymentRefund).toHaveBeenCalledWith(
+        "9001",
+        [
+          {
+            refundAllocationId: "9101",
+            cashPaidOut: null,
+            cardRefundedAmount: 15,
+            providerReference: "terminal-refund-123",
+          },
+        ],
+        { employeeCode: "MGR001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(
+      await screen.findByText("Refund #9001 settled successfully."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Refund #9001 is settled.")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Settle pending refund" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("recovers and settles a pending refund after closing and reopening Sale details", async () => {
+    const user = userEvent.setup();
+    const pendingRefund = {
+      transactionId: "9001",
+      targetKind: "SALE" as const,
+      targetId: "1001",
+      originalTransactionId: "7001",
+      kind: "REFUND" as const,
+      status: "PENDING" as const,
+      amountApplied: 15,
+      currencyCode: "EUR" as const,
+      reason: "Customer returned item",
+      createdAtUtc: "2026-12-16T12:00:00Z",
+      settledAtUtc: null,
+      allocations: [
+        {
+          id: "9101",
+          originalPaymentAllocationId: "7101",
+          paymentMethodCode: "CARD" as const,
+          amountApplied: 15,
+          cashPaidOut: null,
+          cardRefundedAmount: null,
+          providerReference: null,
+        },
+      ],
+    };
+    vi.mocked(getSaleDetails).mockResolvedValue({
+      ...saleDetails,
+      refunds: [pendingRefund],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    expect(
+      await screen.findByRole("region", { name: "Refund history" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Refund #9001")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Hide details" }));
+    await user.click(screen.getByRole("button", { name: "View details" }));
+
+    expect(
+      await screen.findByRole("region", { name: "Settle pending refund" }),
+    ).toBeInTheDocument();
+    await user.type(
+      screen.getByLabelText("Card terminal refund approval reference"),
+      "terminal-refund-123",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator code for settlement"),
+      "MGR001",
+    );
+    await user.type(
+      screen.getByLabelText("Manager or administrator password for settlement"),
+      "secret",
+    );
+    await user.click(
+      screen.getByLabelText(
+        "I confirm the card terminal refund has been approved and completed.",
+      ),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirm refund settlement" }),
+    );
+
+    await waitFor(() =>
+      expect(settlePaymentRefund).toHaveBeenCalledWith(
+        "9001",
+        [
+          {
+            refundAllocationId: "9101",
+            cashPaidOut: null,
+            cardRefundedAmount: 15,
+            providerReference: "terminal-refund-123",
+          },
+        ],
+        { employeeCode: "MGR001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(
+      await screen.findByText("Refund #9001 settled successfully."),
+    ).toBeInTheDocument();
+  });
+
   it("loads SaleItem details and reserves stock with a fresh employee challenge", async () => {
     const user = userEvent.setup();
     render(<Sales />);
@@ -212,6 +559,335 @@ describe("Sales workspace", () => {
         "idempotency-key",
       ),
     );
+  });
+
+  it("records a partial cash payment with a fresh employee challenge", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails)
+      .mockReset()
+      .mockResolvedValueOnce(saleDetails)
+      .mockResolvedValueOnce({
+        ...saleDetails,
+        amountPaid: 30,
+        balanceDue: 70,
+      });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+
+    await user.type(screen.getByLabelText("Amount applied (€)"), "30");
+    await user.type(screen.getByLabelText("Cash received (€)"), "30");
+    await user.type(
+      screen.getByLabelText("Employee code for payment"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for payment"),
+      "secret",
+    );
+    await user.click(screen.getByRole("button", { name: "Record payment" }));
+
+    await waitFor(() =>
+      expect(recordSalePayment).toHaveBeenCalledWith(
+        "1001",
+        [
+          {
+            paymentMethodCode: "CASH",
+            amountApplied: 30,
+            amountTendered: 30,
+            changeAmount: 0,
+          },
+        ],
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(await screen.findByText("€70.00")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Payment recorded. Remaining balance: €70.00."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Mark as delivered" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Cancellation is unavailable because this Sale has settled payments/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("records a card payment only with an external terminal approval reference", async () => {
+    const user = userEvent.setup();
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+
+    await user.selectOptions(screen.getByLabelText("Payment method"), "CARD");
+    expect(
+      screen.queryByLabelText("Cash received (€)"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Take payment on the external card terminal first. Record it here only after approval.",
+      ),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Amount applied (€)"), "20");
+    await user.type(
+      screen.getByLabelText("Terminal approval reference"),
+      "terminal-approved-123",
+    );
+    await user.type(
+      screen.getByLabelText("Employee code for payment"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for payment"),
+      "secret",
+    );
+    await user.click(screen.getByRole("button", { name: "Record payment" }));
+
+    await waitFor(() =>
+      expect(recordSalePayment).toHaveBeenCalledWith(
+        "1001",
+        [
+          {
+            paymentMethodCode: "CARD",
+            amountApplied: 20,
+            providerReference: "terminal-approved-123",
+          },
+        ],
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+  });
+
+  it("requires a reason, final confirmation and employee credentials to cancel an unpaid Sale", async () => {
+    const user = userEvent.setup();
+    vi.mocked(listSales)
+      .mockReset()
+      .mockResolvedValueOnce(salePage)
+      .mockResolvedValueOnce({
+        ...salePage,
+        items: [{ ...salePage.items[0]!, status: "CANCELLED" }],
+      });
+    vi.mocked(getSaleDetails)
+      .mockReset()
+      .mockResolvedValueOnce(saleDetails)
+      .mockResolvedValueOnce({
+        ...saleDetails,
+        status: "CANCELLED",
+        cancelledAtUtc: "2026-12-16T12:00:00Z",
+        cancelledByEmployeeNameSnapshot: "Cancellation Employee",
+        cancellationReason: "Customer changed mind",
+        releasedReservationQuantity: 2,
+        lines: [
+          {
+            ...saleDetails.lines[0]!,
+            activeReservedQuantity: 0,
+            canReserveStock: false,
+          },
+        ],
+      });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+    await user.click(
+      screen.getByRole("button", { name: "Cancel unpaid Sale" }),
+    );
+
+    expect(cancelSale).not.toHaveBeenCalled();
+    await user.type(
+      screen.getByLabelText("Cancellation reason"),
+      "Customer changed mind",
+    );
+    await user.type(
+      screen.getByLabelText("Employee code for cancellation"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for cancellation"),
+      "secret",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirm cancellation" }),
+    );
+
+    await waitFor(() =>
+      expect(cancelSale).toHaveBeenCalledWith(
+        "1001",
+        "Customer changed mind",
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(await screen.findByText("Sale cancelled")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Cancelled by Cancellation Employee at/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Reason: Customer changed mind"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Stock reservation quantity released: 2"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText("CANCELLED")).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByText(/Test Customer · CANCELLED · €100.00/),
+    ).toBeInTheDocument();
+  });
+
+  it("requires explicit final confirmation and employee credentials to deliver a Sale", async () => {
+    const user = userEvent.setup();
+    const settledSale = {
+      ...saleDetails,
+      amountPaid: 100,
+      balanceDue: 0,
+      lines: [
+        {
+          ...saleDetails.lines[0]!,
+          activeReservedQuantity: 0,
+          canReserveStock: false,
+        },
+      ],
+    };
+    vi.mocked(listSales)
+      .mockReset()
+      .mockResolvedValueOnce(salePage)
+      .mockResolvedValueOnce({
+        ...salePage,
+        items: [{ ...salePage.items[0]!, status: "DELIVERED" }],
+      });
+    vi.mocked(getSaleDetails)
+      .mockReset()
+      .mockResolvedValueOnce(settledSale)
+      .mockResolvedValueOnce({
+        ...settledSale,
+        status: "DELIVERED",
+        deliveredAtUtc: "2026-12-16T11:00:00Z",
+        deliveredByEmployeeNameSnapshot: "Delivery Employee",
+      });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+    await user.click(screen.getByRole("button", { name: "Mark as delivered" }));
+
+    expect(deliverSale).not.toHaveBeenCalled();
+    await user.type(
+      screen.getByLabelText("Employee code for delivery"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for delivery"),
+      "secret",
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm delivery" }));
+
+    await waitFor(() =>
+      expect(deliverSale).toHaveBeenCalledWith(
+        "1001",
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(
+      await screen.findByText(/Sale #1001 delivered by Delivery Employee at/),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByText("DELIVERED")).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByText(/Test Customer · DELIVERED · €100.00/),
+    ).toBeInTheDocument();
+  });
+
+  it("hides payment and stock reservation actions after full settlement", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails)
+      .mockReset()
+      .mockResolvedValueOnce(saleDetails)
+      .mockResolvedValueOnce({
+        ...saleDetails,
+        amountPaid: 100,
+        balanceDue: 0,
+        lines: [
+          {
+            ...saleDetails.lines[0]!,
+            activeReservedQuantity: 0,
+            canReserveStock: false,
+          },
+        ],
+      });
+    vi.mocked(recordSalePayment).mockResolvedValueOnce({
+      id: "7002",
+      targetType: "SALE",
+      targetId: "1001",
+      kind: "PAYMENT",
+      status: "SETTLED",
+      amountApplied: 100,
+      currencyCode: "EUR",
+      createdAtUtc: "2026-12-16T10:00:00Z",
+      settledAtUtc: "2026-12-16T10:00:00Z",
+      balanceDue: 0,
+      allocations: [
+        {
+          paymentMethodCode: "CASH",
+          amountApplied: 100,
+          amountTendered: 100,
+          changeAmount: 0,
+        },
+      ],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByText("Sale #1001");
+    await user.type(screen.getByLabelText("Amount applied (€)"), "100");
+    await user.type(screen.getByLabelText("Cash received (€)"), "100");
+    await user.type(
+      screen.getByLabelText("Employee code for payment"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for payment"),
+      "secret",
+    );
+    await user.click(screen.getByRole("button", { name: "Record payment" }));
+
+    expect(
+      await screen.findByText(
+        "Fully settled. This Sale is awaiting customer delivery.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reserve" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Record payment" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Mark as delivered" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel unpaid Sale" }),
+    ).not.toBeInTheDocument();
   });
 
   it("creates a Sale with employee challenge and an idempotency key", async () => {

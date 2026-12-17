@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getShopAccessToken } from "../auth/oidc";
 import {
+  cancelSale,
   createSale,
+  deliverSale,
   getSaleDetails,
   listSales,
+  recordSalePayment,
   releaseSaleStock,
   reserveSaleStock,
   SalesApiError,
@@ -111,6 +114,15 @@ describe("Sales API", () => {
     const details = {
       id: "1001",
       status: "OPEN",
+      total: 100,
+      amountPaid: 25,
+      balanceDue: 75,
+      deliveredAtUtc: null,
+      deliveredByEmployeeNameSnapshot: null,
+      cancelledAtUtc: null,
+      cancelledByEmployeeNameSnapshot: null,
+      cancellationReason: null,
+      releasedReservationQuantity: null,
       lines: [],
     };
     fetchMock.mockResolvedValue(jsonResponse(details));
@@ -199,6 +211,138 @@ describe("Sales API", () => {
     });
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+  });
+
+  it("cancels an unpaid Sale with a reason and fresh employee challenge", async () => {
+    const cancellation = {
+      saleId: "1001",
+      status: "CANCELLED",
+      cancelledAtUtc: "2026-12-16T12:00:00Z",
+      cancelledByEmployeeId: 91,
+      employeeNameSnapshot: "Cancellation Employee",
+      reason: "Customer changed mind",
+      releasedReservationQuantity: 2,
+    };
+    fetchMock.mockResolvedValue(jsonResponse(cancellation));
+
+    await expect(
+      cancelSale("1001", "Customer changed mind", credentials, idempotencyKey),
+    ).resolves.toEqual(cancellation);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(
+      "https://api.test/api/v1/sales/1001/cancellations",
+    );
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      reason: "Customer changed mind",
+      employeeCode: "EMP001",
+      employeePassword: "secret",
+    });
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
+  });
+
+  it("delivers a fully settled Sale with a fresh employee challenge", async () => {
+    const delivery = {
+      saleId: "1001",
+      status: "DELIVERED",
+      deliveredAtUtc: "2026-12-16T11:00:00Z",
+      deliveredByEmployeeId: 91,
+      employeeNameSnapshot: "Delivery Employee",
+    };
+    fetchMock.mockResolvedValue(jsonResponse(delivery));
+
+    await expect(
+      deliverSale("1001", credentials, idempotencyKey),
+    ).resolves.toEqual(delivery);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.test/api/v1/sales/1001/deliveries");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      employeeCode: "EMP001",
+      employeePassword: "secret",
+    });
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
+  });
+
+  it("records a Sale payment through the shared FIN-01 ledger contract", async () => {
+    const receipt = {
+      id: "7001",
+      targetType: "SALE",
+      targetId: "1001",
+      kind: "PAYMENT",
+      status: "SETTLED",
+      amountApplied: 20,
+      currencyCode: "EUR",
+      createdAtUtc: "2026-12-16T10:00:00Z",
+      settledAtUtc: "2026-12-16T10:00:00Z",
+      balanceDue: 80,
+      allocations: [
+        {
+          paymentMethodCode: "CASH",
+          amountApplied: 20,
+          amountTendered: 25,
+          changeAmount: 5,
+          providerReference: null,
+        },
+      ],
+    };
+    fetchMock.mockResolvedValue(jsonResponse(receipt));
+
+    await expect(
+      recordSalePayment(
+        "1001",
+        [
+          {
+            paymentMethodCode: "CASH",
+            amountApplied: 20,
+            amountTendered: 25,
+            changeAmount: 5,
+          },
+        ],
+        credentials,
+        idempotencyKey,
+      ),
+    ).resolves.toEqual(receipt);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("https://api.test/api/v1/sales/1001/payments");
+    expect(init?.method).toBe("POST");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+      "Content-Type": "application/json",
+      "Idempotency-Key": idempotencyKey,
+    });
+    expect(JSON.parse(String(init?.body))).toEqual({
+      allocations: [
+        {
+          paymentMethodCode: "CASH",
+          amountApplied: 20,
+          amountTendered: 25,
+          changeAmount: 5,
+        },
+      ],
+      employeeCode: "EMP001",
+      employeePassword: "secret",
+    });
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("shopId");
+    expect(JSON.parse(String(init?.body))).not.toHaveProperty("companyId");
   });
 
   it("preserves structured API errors and does not request without a Shop token", async () => {

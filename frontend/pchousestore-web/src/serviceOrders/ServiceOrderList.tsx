@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent } from "react";
 import CreateServiceOrder from "./CreateServiceOrder";
+import ServiceOrderFinancialDetailsPanel from "./ServiceOrderFinancialDetailsPanel";
 import ManagerCredentialsDialog, {
   type ManagerCredentials,
 } from "../app/ManagerCredentialsDialog";
@@ -407,47 +408,70 @@ function ServiceOrderRow({
   onStartWork: (item: ServiceOrderListItem) => void;
   startWorkDisabled: boolean;
 }) {
+  const [financialDetailsOpen, setFinancialDetailsOpen] = useState(false);
+  const financialDetailsId = `service-order-financial-${item.id}`;
+
   return (
-    <tr>
-      <td className="service-order-number">#{item.displayNumber}</td>
-      <td>
-        <span className="service-order-status">
-          {formatStatus(item.status)}
-        </span>
-      </td>
-      <td>
-        {item.technicalOutcome ? formatStatus(item.technicalOutcome) : "—"}
-      </td>
-      <td>{formatDate(item.createdAtUtc)}</td>
-      <td>
-        <strong>{item.customer.name}</strong>
-        {item.customer.email && <span>{item.customer.email}</span>}
-      </td>
-      <td>{item.customer.phone}</td>
-      <td>
-        <strong>
-          {item.device.brand} {item.device.model}
-        </strong>
-        <span>SN: {item.device.serialNumber}</span>
-      </td>
-      <td className="service-order-balance">
-        {moneyFormatter.format(item.balanceDue)}
-      </td>
-      <td className="service-order-actions">
-        {item.status === "CREATED" ? (
+    <>
+      <tr>
+        <td className="service-order-number">#{item.displayNumber}</td>
+        <td>
+          <span className="service-order-status">
+            {formatStatus(item.status)}
+          </span>
+        </td>
+        <td>
+          {item.technicalOutcome ? formatStatus(item.technicalOutcome) : "—"}
+        </td>
+        <td>{formatDate(item.createdAtUtc)}</td>
+        <td>
+          <strong>{item.customer.name}</strong>
+          {item.customer.email && <span>{item.customer.email}</span>}
+        </td>
+        <td>{item.customer.phone}</td>
+        <td>
+          <strong>
+            {item.device.brand} {item.device.model}
+          </strong>
+          <span>SN: {item.device.serialNumber}</span>
+        </td>
+        <td className="service-order-balance">
+          {moneyFormatter.format(item.balanceDue)}
+        </td>
+        <td className="service-order-actions">
+          {item.status === "CREATED" && (
+            <button
+              className="secondary"
+              type="button"
+              onClick={() => onStartWork(item)}
+              disabled={startWorkDisabled}
+            >
+              Start work
+            </button>
+          )}
           <button
             className="secondary"
             type="button"
-            onClick={() => onStartWork(item)}
-            disabled={startWorkDisabled}
+            aria-expanded={financialDetailsOpen}
+            aria-controls={financialDetailsId}
+            onClick={() => setFinancialDetailsOpen((value) => !value)}
           >
-            Start work
+            {financialDetailsOpen
+              ? "Hide financial details"
+              : "Financial details"}
           </button>
-        ) : (
-          "—"
-        )}
-      </td>
-    </tr>
+        </td>
+      </tr>
+      {financialDetailsOpen && (
+        <tr>
+          <td colSpan={9}>
+            <div id={financialDetailsId}>
+              <ServiceOrderFinancialDetailsPanel serviceOrderId={item.id} />
+            </div>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 

@@ -7,6 +7,9 @@ using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Application.ServiceOrders.StartWork;
+using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Finance.ServiceDeposits;
+using PcHouseStore.Application.Security;
 using System.Globalization;
 
 namespace PcHouseStore.Api;
@@ -18,6 +21,11 @@ public static class ServiceOrderEndpoints
         var serviceOrders = routes.MapGroup("/api/v1/service-orders").RequireAuthorization("ShopApi");
         serviceOrders.MapGet("", ListAsync);
         serviceOrders.MapPost("", CreateAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/payments", RecordPaymentAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/deposits", CreateDepositAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/receipts", RecordDepositReceiptAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/applications", ApplyDepositAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/forfeitures", ForfeitDepositAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/pickup", PickUpAsync);
@@ -28,6 +36,310 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("/{serviceOrderId:long}/notes", AddHistoryNoteAsync);
         serviceOrders.MapGet("/{serviceOrderId:long}/history", GetHistoryAsync);
         return routes;
+    }
+
+    private static async Task<IResult> CreateDepositAsync(
+        long serviceOrderId,
+        CreateServiceDepositHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceDepositCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.CreateAsync(
+                new CreateServiceDepositCommand(
+                    serviceOrderId,
+                    request.Purpose ?? string.Empty,
+                    request.TargetAmount,
+                    request.TermsSnapshot ?? string.Empty,
+                    request.Notes,
+                    request.ValidUntil,
+                    credentials,
+                    key),
+                cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (ServiceDepositException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceDeposit").LogError(exception,
+                "ServiceDeposit creation failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The ServiceDeposit could not be created.");
+        }
+    }
+
+    private static async Task<IResult> RecordDepositReceiptAsync(
+        long serviceOrderId,
+        long serviceDepositId,
+        RecordServiceOrderPaymentHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceDepositCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var allocations = request.Allocations?.Select(allocation => allocation is null
+            ? null
+            : new PaymentReceiptAllocation(
+                allocation.PaymentMethodCode ?? string.Empty,
+                allocation.AmountApplied,
+                allocation.AmountTendered,
+                allocation.ChangeAmount,
+                allocation.ProviderReference)).ToArray();
+        if (allocations is not null && allocations.Any(allocation => allocation is null))
+            return Error(context, 400, "invalid_request", "Payment allocations cannot contain null entries.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.RecordReceiptAsync(
+                new RecordServiceDepositReceiptCommand(
+                    serviceOrderId,
+                    serviceDepositId,
+                    allocations!,
+                    credentials,
+                    key),
+                cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (ServiceDepositException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceDeposit").LogError(exception,
+                "ServiceDeposit receipt failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The ServiceDeposit receipt could not be recorded.");
+        }
+    }
+
+    private static async Task<IResult> ApplyDepositAsync(
+        long serviceOrderId,
+        long serviceDepositId,
+        ApplyServiceDepositHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceDepositCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        long? serviceOrderItemId = null;
+        if (!string.IsNullOrWhiteSpace(request.ServiceOrderItemId))
+        {
+            if (!TryParseId(request.ServiceOrderItemId, out var parsedItemId))
+                return Error(context, 400, "invalid_request", "ServiceOrderItemId must be a positive integer when supplied.");
+            serviceOrderItemId = parsedItemId;
+        }
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.ApplyAsync(
+                new ApplyServiceDepositCommand(
+                    serviceOrderId,
+                    serviceDepositId,
+                    serviceOrderItemId,
+                    request.AmountApplied,
+                    credentials,
+                    key),
+                cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (ServiceDepositException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceDeposit").LogError(exception,
+                "ServiceDeposit application failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The ServiceDeposit could not be applied.");
+        }
+    }
+
+    private static async Task<IResult> ForfeitDepositAsync(
+        long serviceOrderId,
+        long serviceDepositId,
+        ForfeitServiceDepositHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceDepositCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.ForfeitAsync(
+                new ForfeitServiceDepositCommand(
+                    serviceOrderId,
+                    serviceDepositId,
+                    request.Amount,
+                    request.Reason ?? string.Empty,
+                    request.EvidenceReference ?? string.Empty,
+                    credentials,
+                    key),
+                cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (ServiceDepositException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceDeposit").LogError(exception,
+                "ServiceDeposit forfeiture failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The ServiceDeposit could not be forfeited.");
+        }
+    }
+
+    private static async Task<IResult> RecordPaymentAsync(
+        long serviceOrderId,
+        RecordServiceOrderPaymentHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IPaymentReceiptCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var allocations = request.Allocations?.Select(x => x is null
+            ? null
+            : new PaymentReceiptAllocation(x.PaymentMethodCode ?? string.Empty, x.AmountApplied,
+                x.AmountTendered, x.ChangeAmount, x.ProviderReference)).ToArray();
+        if (allocations is not null && allocations.Any(x => x is null))
+            return Error(context, 400, "invalid_request", "Payment allocations cannot contain null entries.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.HandleAsync(new RecordServiceOrderPaymentCommand(
+                serviceOrderId, allocations!, credentials, key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (PaymentReceiptException exception)
+        {
+            return Results.Json(new
+            {
+                code = exception.Code,
+                message = exception.Message,
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("PaymentReceipt").LogError(exception,
+                "ServiceOrder payment receipt failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The payment receipt could not be recorded.");
+        }
     }
 
     private static async Task<IResult> ListAsync(
@@ -737,3 +1049,37 @@ public sealed record MarkServiceOrderNotFixedHttpRequest(string? EmployeeCode, s
 
 
 public sealed record ServiceOrderLifecycleHttpRequest(string? EmployeeCode, string? EmployeePassword);
+
+public sealed record RecordServiceOrderPaymentHttpRequest(
+    IReadOnlyList<RecordServiceOrderPaymentAllocationHttpRequest?>? Allocations,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record RecordServiceOrderPaymentAllocationHttpRequest(
+    string? PaymentMethodCode,
+    decimal AmountApplied,
+    decimal? AmountTendered,
+    decimal? ChangeAmount,
+    string? ProviderReference);
+
+public sealed record CreateServiceDepositHttpRequest(
+    string? Purpose,
+    decimal TargetAmount,
+    string? TermsSnapshot,
+    string? Notes,
+    DateTime? ValidUntil,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ApplyServiceDepositHttpRequest(
+    string? ServiceOrderItemId,
+    decimal AmountApplied,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ForfeitServiceDepositHttpRequest(
+    decimal Amount,
+    string? Reason,
+    string? EvidenceReference,
+    string? EmployeeCode,
+    string? EmployeePassword);
