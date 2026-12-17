@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using PcHouseStore.Infrastructure.Persistence;
 
 namespace PcHouseStore.IntegrationTests;
