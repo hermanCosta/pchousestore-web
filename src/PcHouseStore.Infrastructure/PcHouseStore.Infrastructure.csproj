@@ -5,7 +5,6 @@
     <Compile Include="Persistence/Configurations/AuthenticationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/CatalogueConfigurations.cs" />
     <Compile Include="Persistence/Configurations/InventoryConfigurations.cs" />
-    <Compile Include="Persistence/Configurations/StockReturnConfigurations.cs" />
     <Compile Include="Persistence/Configurations/InventoryReservationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/DeviceConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderConfigurations.cs" />
@@ -33,7 +32,6 @@
     <Compile Include="Persistence/Configurations/SalesConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderTransferRecordConfiguration.cs" />
     <Compile Include="Persistence/Entities/AuthenticationEntities.cs" />
-    <Compile Include="Persistence/Entities/StockReturnEntities.cs" />
     <Compile Include="Persistence/Entities/InventoryReservationEntities.cs" />
     <Compile Include="Persistence/Entities/ServicePartRequirementEntities.cs" />
     <Compile Include="Persistence/Entities/ManualPartsToBuyEntryEntities.cs" />
@@ -54,7 +52,6 @@
     <Compile Include="Persistence/Migrations/20261216040000_RequireServiceDepositTermsSnapshot.cs" />
     <Compile Include="Persistence/Migrations/20261217010000_AddDailyCashClosingLedger.cs" />
     <Compile Include="Persistence/Migrations/20261217020000_AddDailyClosingForeignKeyIndexes.cs" />
-    <Compile Include="Persistence/Migrations/20261217050000_AddStockReturnHeaderPersistence.cs" />
     <Compile Include="Persistence/Migrations/20261214010000_AddServicePartConsumptionReversals.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.Designer.cs" />

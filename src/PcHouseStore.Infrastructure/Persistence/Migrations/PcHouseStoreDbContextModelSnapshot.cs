@@ -3921,6 +3921,54 @@ modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrd
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany().HasForeignKey("ClosedByEmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId").HasConstraintName("fk_daily_closing_closed_by_employee").OnDelete(DeleteBehavior.Restrict);
                 });
 
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<long>("CompanyId").IsRequired().HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("EmployeeId").IsRequired().HasColumnType("bigint").HasColumnName("employee_id");
+                    b.Property<string>("Notes").HasColumnType("text").HasColumnName("notes");
+                    b.Property<long?>("RefundPaymentTransactionId").HasColumnType("bigint").HasColumnName("refund_payment_transaction_id");
+                    b.Property<DateTime>("ReturnedAt").IsRequired().HasColumnType("timestamp with time zone").HasColumnName("returned_at");
+                    b.Property<long?>("SaleId").HasColumnType("bigint").HasColumnName("sale_id");
+                    b.Property<long?>("ServiceOrderId").HasColumnType("bigint").HasColumnName("service_order_id");
+                    b.Property<long>("ShopId").IsRequired().HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<string>("Status").IsRequired().ValueGeneratedOnAdd().HasMaxLength(24).HasColumnType("character varying(24)").HasDefaultValue("RECEIVED").HasColumnName("status");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "ShopId", "CompanyId").HasName("ak_stock_return_scope");
+                    b.HasIndex("EmployeeId", "CompanyId").HasDatabaseName("ix_stock_return_employee_company");
+                    b.HasIndex("RefundPaymentTransactionId", "CompanyId").HasFilter("refund_payment_transaction_id IS NOT NULL").HasDatabaseName("ix_stock_return_refund_transaction_scope");
+                    b.HasIndex("SaleId", "ShopId", "CompanyId").HasFilter("sale_id IS NOT NULL").HasDatabaseName("ix_stock_return_sale_scope");
+                    b.HasIndex("ServiceOrderId", "ShopId", "CompanyId").HasFilter("service_order_id IS NOT NULL").HasDatabaseName("ix_stock_return_order_scope");
+                    b.HasIndex("ShopId", "ReturnedAt", "Id").IsDescending(false, true, true).HasDatabaseName("ix_stock_return_shop_time");
+                    b.ToTable("stock_return", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_return_target_xor", "num_nonnulls(sale_id, service_order_id) = 1");
+                            t.HasCheckConstraint("ck_stock_return_status", "status IN ('RECEIVED', 'PARTIALLY_DISPOSED', 'DISPOSED')");
+                            t.HasCheckConstraint("ck_stock_return_notes", "notes IS NULL OR length(btrim(notes)) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany()
+                        .HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.PaymentTransactionRecord", null).WithMany()
+                        .HasForeignKey("RefundPaymentTransactionId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.SaleRecord", null).WithMany()
+                        .HasForeignKey("SaleId", "ShopId", "CompanyId").HasPrincipalKey("Id", "ShopId", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ServiceOrderRecord", null).WithMany()
+                        .HasForeignKey("ServiceOrderId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany()
+                        .HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
 #pragma warning restore 612, 618
         }
     }
