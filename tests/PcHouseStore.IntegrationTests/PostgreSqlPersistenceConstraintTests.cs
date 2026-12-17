@@ -47,7 +47,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(47, appendOnlyTriggers.Length);
+            Assert.Equal(50, appendOnlyTriggers.Length);
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_service_order_history_no_new_corrections|service_order_history", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
@@ -90,6 +90,12 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 value.Contains("trg_daily_closing_correction_requires_closed|daily_closing_correction", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_daily_closing_count_total_matches|daily_closing", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_stock_return_header_scope|stock_return", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_stock_return_no_update_delete|stock_return", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_stock_return_no_truncate|stock_return", StringComparison.Ordinal));
 
             var appendOnlyFunction = await ReadCatalogAsync(
                 context,
