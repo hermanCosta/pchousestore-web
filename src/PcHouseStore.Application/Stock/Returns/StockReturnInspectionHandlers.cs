@@ -50,7 +50,7 @@ public sealed class StockReturnInspectionCommandHandler(
         try
         {
             actor = await employeeValidator.ValidateAsync(command.EmployeeCredentials!, companyId,
-                EmployeeProtectedOperation.StockReturnInspection, cancellationToken);
+                EmployeeProtectedOperation.SaleStock, cancellationToken);
         }
         catch (EmployeeCredentialChallengeException exception)
         {
