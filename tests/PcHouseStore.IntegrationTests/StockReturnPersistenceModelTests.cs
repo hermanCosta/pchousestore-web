@@ -35,7 +35,7 @@ public sealed class StockReturnPersistenceModelTests
 
         Assert.NotNull(entity);
         Assert.Contains(entity!.GetCheckConstraints(), item => item.Name == "ck_inventory_movement_stock_return_source");
-        Assert.Contains(entity.GetIndexes(), item => item.Name == "uq_inventory_movement_stock_return_line" && item.IsUnique);
+        Assert.Contains(entity.GetIndexes(), item => item.GetDatabaseName() == "uq_inventory_movement_stock_return_line" && item.IsUnique);
         Assert.Contains(entity.GetForeignKeys(), item => item.Properties.Select(property => property.Name)
             .SequenceEqual(new[] { "StockReturnLineId", "ShopId", "CompanyId", "ProductCatalogItemId" }));
     }
