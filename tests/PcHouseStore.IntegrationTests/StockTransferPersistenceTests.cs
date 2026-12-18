@@ -76,11 +76,17 @@ public sealed class StockTransferPersistenceTests
 
         var source = new ShopRecord
         {
-            CompanyId = company.Id, Code = "SOURCE", Name = "Source Shop", IsActive = true
+            CompanyId = company.Id,
+            Code = "SOURCE",
+            Name = "Source Shop",
+            IsActive = true
         };
         var destination = new ShopRecord
         {
-            CompanyId = company.Id, Code = "DEST", Name = "Destination Shop", IsActive = true
+            CompanyId = company.Id,
+            Code = "DEST",
+            Name = "Destination Shop",
+            IsActive = true
         };
         var employee = new EmployeeRecord
         {
