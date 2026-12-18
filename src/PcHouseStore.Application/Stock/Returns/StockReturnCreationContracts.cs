@@ -70,9 +70,6 @@ public sealed class StockReturnCreationValidator
             throw Invalid("Source item identifiers and return quantities must be positive whole numbers.");
         if (command.Lines.Select(line => line.SourceItemId).Distinct().Count() != command.Lines.Count)
             throw Invalid("A source item may appear only once in a StockReturn.");
-        if (command.Notes is not null &&
-            (string.IsNullOrWhiteSpace(command.Notes) || command.Notes.Length > 4000))
-            throw Invalid("Notes must be non-empty when supplied and cannot exceed 4000 characters.");
         if (command.EmployeeCredentials is null ||
             string.IsNullOrWhiteSpace(command.EmployeeCredentials.EmployeeCode) ||
             string.IsNullOrWhiteSpace(command.EmployeeCredentials.Password))

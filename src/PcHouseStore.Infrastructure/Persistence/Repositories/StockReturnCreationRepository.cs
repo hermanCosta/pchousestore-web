@@ -56,7 +56,7 @@ public sealed class StockReturnCreationRepository(
                 command.RefundPaymentTransactionId,
                 Lines = selections.OrderBy(line => line.SourceItemId)
                     .Select(line => new { line.SourceItemId, line.Quantity }).ToArray(),
-                Notes = command.Notes?.Trim()
+                Notes = string.IsNullOrWhiteSpace(command.Notes) ? null : command.Notes.Trim()
             };
             var requestHash = Convert.ToHexStringLower(SHA256.HashData(
                 Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, JsonOptions))));
@@ -91,7 +91,7 @@ public sealed class StockReturnCreationRepository(
                 EmployeeId = actor.EmployeeId,
                 Status = "RECEIVED",
                 ReturnedAt = now,
-                Notes = command.Notes?.Trim()
+                Notes = string.IsNullOrWhiteSpace(command.Notes) ? null : command.Notes.Trim()
             };
             db.StockReturns.Add(stockReturn);
             await db.SaveChangesAsync(cancellationToken);
