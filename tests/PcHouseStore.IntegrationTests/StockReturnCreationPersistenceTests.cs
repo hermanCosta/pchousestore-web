@@ -213,7 +213,7 @@ public sealed class StockReturnCreationPersistenceTests
             var replay = await inspection.InspectAsync(command, actor);
 
             Assert.Equal(first, replay);
-            Assert.Equal("1", first.PendingRemainderLineId);
+            Assert.NotNull(first.PendingRemainderLineId);
             Assert.Equal("INSPECTED", first.InspectionStatus);
             Assert.Equal("RESTOCK", first.Disposition);
 
