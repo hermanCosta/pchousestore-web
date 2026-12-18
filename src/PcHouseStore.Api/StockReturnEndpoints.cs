@@ -9,7 +9,7 @@ public static class StockReturnEndpoints
     public static IEndpointRouteBuilder MapStockReturnEndpoints(this IEndpointRouteBuilder routes)
     {
         var returns = routes.MapGroup("/api/v1/stock-returns").RequireAuthorization("ShopApi");
-        returns.MapPost("/", CreateAsync);
+        returns.MapPost("", CreateAsync);
         returns.MapPost("/{stockReturnId:long}/lines/{lineId:long}/inspection", InspectLineAsync);
         return routes;
     }

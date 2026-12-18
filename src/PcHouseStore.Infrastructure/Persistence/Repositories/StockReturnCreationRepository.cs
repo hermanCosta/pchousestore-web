@@ -48,12 +48,13 @@ public sealed class StockReturnCreationRepository(
                 throw new StockReturnCreationException("shop_session_required",
                     "The active ShopSession is no longer valid.", 401);
 
+            var selections = command.Lines!;
             var request = new
             {
                 command.SaleId,
                 command.ServiceOrderId,
                 command.RefundPaymentTransactionId,
-                Lines = command.Lines!.OrderBy(line => line.SourceItemId)
+                Lines = selections.OrderBy(line => line.SourceItemId)
                     .Select(line => new { line.SourceItemId, line.Quantity }).ToArray(),
                 Notes = command.Notes?.Trim()
             };
@@ -95,8 +96,8 @@ public sealed class StockReturnCreationRepository(
             db.StockReturns.Add(stockReturn);
             await db.SaveChangesAsync(cancellationToken);
 
-            var createdLines = new List<StockReturnCreatedLineDto>(command.Lines!.Count);
-            foreach (var selection in command.Lines)
+            var createdLines = new List<StockReturnCreatedLineDto>(selections.Count);
+            foreach (var selection in selections)
             {
                 var source = isSale
                     ? await ValidateSaleItemAsync(selection.SourceItemId, aggregateId, companyId, shopId,
