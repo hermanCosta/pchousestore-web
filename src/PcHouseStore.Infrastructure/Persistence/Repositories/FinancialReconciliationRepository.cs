@@ -13,6 +13,7 @@ public sealed class FinancialReconciliationRepository(
     TimeProvider timeProvider) : IFinancialReconciliationRepository
 {
     private sealed record ReconciliationSource(long Id, long ServiceOrderId, decimal AmountApplied);
+    private sealed record ReconciliationReference(string SourceType, long SourceId);
     private const string CheckSetVersion = "FIN-01-V1";
 
     public async Task<FinancialReconciliationRunDto> RunServiceOrderBalanceCheckAsync(
@@ -114,12 +115,12 @@ public sealed class FinancialReconciliationRepository(
                 ObservedAmount = observed,
                 CurrencyCode = order.CurrencyCode,
                 Message = $"Service Order #{order.DisplayNumber} has BalanceDue {observed:0.00} EUR; the ledger-derived balance is {expected:0.00} EUR.",
-                SourceReferencesJson = JsonSerializer.Serialize(new
-                {
-                    serviceOrderId = order.Id,
-                    paymentTransactionIds = orderPayments.Select(item => item.Id).ToArray(),
-                    depositApplicationIds = orderDeposits.Select(item => item.Id).ToArray()
-                }),
+                SourceReferencesJson = JsonSerializer.Serialize(
+                    new[] { new ReconciliationReference("SERVICE_ORDER", order.Id) }
+                        .Concat(orderPayments.Select(item =>
+                            new ReconciliationReference("PAYMENT_TRANSACTION", item.Id)))
+                        .Concat(orderDeposits.Select(item =>
+                            new ReconciliationReference("DEPOSIT_APPLICATION", item.Id)))) ,
                 CreatedAt = now
             });
         }
