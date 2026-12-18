@@ -246,14 +246,27 @@ public sealed class StockTransferPersistenceTests
 
     private static async Task<int> InventoryQuantityAsync(PcHouseStoreDbContext context, long shopId, long productId)
     {
-        await using var command = context.Database.GetDbConnection().CreateCommand();
-        command.CommandText = """
-            SELECT quantity_on_hand FROM shop_inventory
-            WHERE shop_id = @shop AND product_catalog_item_id = @product
-            """;
-        Add(command, "shop", NpgsqlDbType.Bigint, shopId);
-        Add(command, "product", NpgsqlDbType.Bigint, productId);
-        return Convert.ToInt32(await command.ExecuteScalarAsync());
+        var connection = context.Database.GetDbConnection();
+        var closeConnection = connection.State != ConnectionState.Open;
+        if (closeConnection)
+            await connection.OpenAsync();
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT quantity_on_hand FROM shop_inventory
+                WHERE shop_id = @shop AND product_catalog_item_id = @product
+                """;
+            Add(command, "shop", NpgsqlDbType.Bigint, shopId);
+            Add(command, "product", NpgsqlDbType.Bigint, productId);
+            return Convert.ToInt32(await command.ExecuteScalarAsync());
+        }
+        finally
+        {
+            if (closeConnection)
+                await connection.CloseAsync();
+        }
     }
 
     private static async Task<int> TransferOutstandingAsync(PcHouseStoreDbContext context, long transferId)
