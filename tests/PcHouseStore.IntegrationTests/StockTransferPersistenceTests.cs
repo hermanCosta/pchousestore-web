@@ -177,6 +177,23 @@ public sealed class StockTransferPersistenceTests
     {
         var connection = context.Database.GetDbConnection();
         await using var transaction = await context.Database.BeginTransactionAsync();
+        if (kind == "TRANSFER_IN")
+        {
+            await using var ensureInventory = connection.CreateCommand();
+            ensureInventory.Transaction = transaction.GetDbTransaction();
+            ensureInventory.CommandText = """
+                INSERT INTO shop_inventory
+                    (company_id, shop_id, product_catalog_item_id, is_quantity_tracked_product,
+                     quantity_on_hand, quantity_reserved)
+                VALUES (@company, @shop, @product, TRUE, 0, 0)
+                ON CONFLICT (shop_id, product_catalog_item_id) DO NOTHING
+                """;
+            Add(ensureInventory, "company", NpgsqlDbType.Bigint, seed.CompanyId);
+            Add(ensureInventory, "shop", NpgsqlDbType.Bigint, seed.DestinationShopId);
+            Add(ensureInventory, "product", NpgsqlDbType.Bigint, seed.ProductId);
+            await ensureInventory.ExecuteNonQueryAsync();
+        }
+
         await using var command = connection.CreateCommand();
         command.Transaction = transaction.GetDbTransaction();
         command.CommandText = """
@@ -212,10 +229,14 @@ public sealed class StockTransferPersistenceTests
 
     private static async Task<int> InventoryQuantityAsync(PcHouseStoreDbContext context, long shopId, long productId)
     {
-        var value = await ScalarAsync(context,
-            "SELECT quantity_on_hand FROM shop_inventory WHERE shop_id = @shop AND product_catalog_item_id = @product",
-            shopId, productId);
-        return Convert.ToInt32(value);
+        await using var command = context.Database.GetDbConnection().CreateCommand();
+        command.CommandText = """
+            SELECT quantity_on_hand FROM shop_inventory
+            WHERE shop_id = @shop AND product_catalog_item_id = @product
+            """;
+        Add(command, "shop", NpgsqlDbType.Bigint, shopId);
+        Add(command, "product", NpgsqlDbType.Bigint, productId);
+        return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
 
     private static async Task<int> TransferOutstandingAsync(PcHouseStoreDbContext context, long transferId)
@@ -242,10 +263,6 @@ public sealed class StockTransferPersistenceTests
         await using var command = context.Database.GetDbConnection().CreateCommand();
         command.CommandText = sql;
         Add(command, "id", NpgsqlDbType.Bigint, id);
-        if (sql.Contains("@shop", StringComparison.Ordinal))
-            Add(command, "shop", NpgsqlDbType.Bigint, id);
-        if (sql.Contains("@product", StringComparison.Ordinal))
-            Add(command, "product", NpgsqlDbType.Bigint, kind is null ? id : long.Parse(kind));
         if (sql.Contains("@kind", StringComparison.Ordinal))
             Add(command, "kind", NpgsqlDbType.Varchar, kind!);
         return await command.ExecuteScalarAsync();
