@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -276,12 +277,25 @@ public sealed class StockTransferPersistenceTests
     private static async Task<object?> ScalarAsync(
         PcHouseStoreDbContext context, string sql, long id, string? kind = null)
     {
-        await using var command = context.Database.GetDbConnection().CreateCommand();
-        command.CommandText = sql;
-        Add(command, "id", NpgsqlDbType.Bigint, id);
-        if (sql.Contains("@kind", StringComparison.Ordinal))
-            Add(command, "kind", NpgsqlDbType.Varchar, kind!);
-        return await command.ExecuteScalarAsync();
+        var connection = context.Database.GetDbConnection();
+        var closeConnection = connection.State != ConnectionState.Open;
+        if (closeConnection)
+            await connection.OpenAsync();
+
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            Add(command, "id", NpgsqlDbType.Bigint, id);
+            if (sql.Contains("@kind", StringComparison.Ordinal))
+                Add(command, "kind", NpgsqlDbType.Varchar, kind!);
+            return await command.ExecuteScalarAsync();
+        }
+        finally
+        {
+            if (closeConnection)
+                await connection.CloseAsync();
+        }
     }
 
     private static void Add(DbCommand command, string name, NpgsqlDbType type, object value) =>
