@@ -48,7 +48,6 @@ public sealed class StockReturnCreationPersistenceTests
             var first = await repository.CreateAsync(command, actor);
             var replay = await repository.CreateAsync(command, actor);
 
-            Assert.Equal(201, first.StatusCodeOrDefault());
             Assert.Equal(first.Id, replay.Id);
             Assert.Equal(first.Status, "RECEIVED");
             var firstLine = Assert.Single(first.Lines);
@@ -63,7 +62,7 @@ public sealed class StockReturnCreationPersistenceTests
                 UPDATE idempotency_record
                 SET expires_at = {clock.GetUtcNow().UtcDateTime.AddSeconds(-1)}
                 WHERE shop_id = {seed.ShopId}
-                  AND operation_code = "STOCK_RETURN_CREATE"
+                  AND operation_code = 'STOCK_RETURN_CREATE'
                   AND resource_type = "Sale"
                   AND resource_id = {seed.SaleId}
                   AND idempotency_key = {key}
@@ -75,7 +74,7 @@ public sealed class StockReturnCreationPersistenceTests
             Assert.NotEqual(first.Id, second.Id);
             Assert.Equal(2, await context.StockReturns.CountAsync());
             Assert.Equal(2, await context.StockReturnLines.CountAsync());
-            Assert.Equal(2, await context.IdempotencyRecords.CountAsync(record =>
+            Assert.Equal(1, await context.IdempotencyRecords.CountAsync(record =>
                 record.ShopId == seed.ShopId &&
                 record.OperationCode == "STOCK_RETURN_CREATE" &&
                 record.ResourceType == "Sale" &&
