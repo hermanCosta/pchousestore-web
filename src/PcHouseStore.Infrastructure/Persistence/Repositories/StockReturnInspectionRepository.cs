@@ -112,8 +112,6 @@ public sealed class StockReturnInspectionRepository(
                 db.StockReturnLines.Add(remainderLine);
                 await db.SaveChangesAsync(cancellationToken);
 
-                await db.Database.ExecuteSqlRawAsync(
-                    "SET LOCAL app.stock_return_line_split = 'on';", cancellationToken);
                 line.QuantityReceived = restockQuantity;
                 await db.SaveChangesAsync(cancellationToken);
                 remainderLineId = remainderLine.Id;
