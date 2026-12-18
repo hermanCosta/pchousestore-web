@@ -423,6 +423,7 @@ app.MapPartsToBuyEndpoints();
 app.MapServicePartRequirementEndpoints();
 app.MapCashClosingEndpoints();
 app.MapPaymentRefundEndpoints();
+app.MapStockReturnEndpoints();
 
 app.MapGet("/connect/logout", async (HttpContext context, PcHouseStoreDbContext db) =>
 {
