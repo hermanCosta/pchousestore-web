@@ -29,6 +29,7 @@
     <Compile Include="Persistence/Configurations/ServiceDepositConfigurations.cs" />
     <Compile Include="Persistence/Configurations/PaymentMethodConfigurations.cs" />
     <Compile Include="Persistence/Configurations/CashClosingConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/FinancialReconciliationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/PaymentTransactionConfigurations.cs" />
     <Compile Include="Persistence/Configurations/SalesConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderTransferRecordConfiguration.cs" />
@@ -61,6 +62,7 @@
     <Compile Include="Persistence/Migrations/20261217142115_AlignStockReturnInventoryMovementIndex.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261218010000_AlignStockReturnEligibilityWithRefundLifecycle.cs" />
     <Compile Include="Persistence/Migrations/20261218020000_AllowPartialStockReturnLineSplit.cs" />
+    <Compile Include="Persistence/Migrations/20261218030000_AddFinancialReconciliationLedger.cs" />
     <Compile Include="Persistence/Migrations/20261214010000_AddServicePartConsumptionReversals.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.Designer.cs" />
@@ -78,6 +80,7 @@
     <Compile Include="Persistence/Entities/ServiceDepositEntities.cs" />
     <Compile Include="Persistence/Entities/PaymentMethodEntities.cs" />
     <Compile Include="Persistence/Entities/CashClosingEntities.cs" />
+    <Compile Include="Persistence/Entities/FinancialReconciliationEntities.cs" />
     <Compile Include="Persistence/Entities/PaymentTransactionEntities.cs" />
     <Compile Include="Persistence/Entities/SalesEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderTransferEntities.cs" />
