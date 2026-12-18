@@ -53,10 +53,50 @@ public sealed class FinancialReconciliationPersistenceTests
 
             var created = await creation.CreateAsync(command, actor);
             var serviceOrderId = long.Parse(created.Resource.Id, System.Globalization.CultureInfo.InvariantCulture);
-            var expectedBalance = await context.ServiceOrders
+            var cashMethod = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
+            context.ShopPaymentMethods.Add(new ShopPaymentMethodRecord
+            {
+                ShopId = seed.ShopId,
+                PaymentMethodId = cashMethod.Id,
+                Enabled = true
+            });
+            await context.SaveChangesAsync();
+
+            var payment = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                ServiceOrderId = serviceOrderId,
+                Kind = "PAYMENT",
+                AmountApplied = 10m,
+                CurrencyCode = "EUR",
+                Status = "SETTLED",
+                CreatedAt = DateTime.UtcNow,
+                SettledAt = DateTime.UtcNow
+            };
+            await using (var paymentTransaction = await context.Database.BeginTransactionAsync())
+            {
+                context.PaymentTransactions.Add(payment);
+                await context.SaveChangesAsync();
+                context.PaymentAllocations.Add(new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = payment.Id,
+                    PaymentMethodId = cashMethod.Id,
+                    AmountApplied = 10m,
+                    AmountTendered = 10m,
+                    ChangeAmount = 0m
+                });
+                await context.SaveChangesAsync();
+                await paymentTransaction.CommitAsync();
+            }
+            context.ChangeTracker.Clear();
+
+            var orderTotal = await context.ServiceOrders
                 .Where(order => order.Id == serviceOrderId)
                 .Select(order => order.Total)
                 .SingleAsync();
+            var expectedBalance = orderTotal - 10m;
             var observedBalance = expectedBalance - 10m;
             await context.ServiceOrders
                 .Where(order => order.Id == serviceOrderId)
@@ -84,9 +124,24 @@ public sealed class FinancialReconciliationPersistenceTests
             var persistedFinding = await context.FinancialReconciliationFindings.SingleAsync();
             using var sourceReferences = JsonDocument.Parse(persistedFinding.SourceReferencesJson);
             Assert.Equal(JsonValueKind.Array, sourceReferences.RootElement.ValueKind);
-            var sourceReference = Assert.Single(sourceReferences.RootElement.EnumerateArray());
-            Assert.Equal("SERVICE_ORDER", sourceReference.GetProperty("sourceType").GetString());
-            Assert.Equal(serviceOrderId, sourceReference.GetProperty("sourceId").GetInt64());
+            var sourceEntries = sourceReferences.RootElement.EnumerateArray().ToArray();
+            Assert.Equal(2, sourceEntries.Length);
+            Assert.Contains(sourceEntries, source =>
+                source.GetProperty("sourceType").GetString() == "SERVICE_ORDER" &&
+                source.GetProperty("sourceId").GetInt64() == serviceOrderId);
+            Assert.Contains(sourceEntries, source =>
+                source.GetProperty("sourceType").GetString() == "PAYMENT_TRANSACTION" &&
+                source.GetProperty("sourceId").GetInt64() == payment.Id);
+
+            await context.ServiceOrders
+                .Where(order => order.Id == serviceOrderId)
+                .ExecuteUpdateAsync(update => update.SetProperty(order => order.BalanceDue, expectedBalance));
+            var passed = await repository.RunServiceOrderBalanceCheckAsync(actor);
+            Assert.Equal("PASSED", passed.Status);
+            Assert.Equal(0, passed.ErrorCount);
+            Assert.Empty(passed.Findings);
+            Assert.Equal(2, await context.FinancialReconciliationRuns.CountAsync());
+            Assert.Equal(1, await context.FinancialReconciliationFindings.CountAsync());
         }
         finally
         {
