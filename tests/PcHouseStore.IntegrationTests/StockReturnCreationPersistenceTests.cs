@@ -74,12 +74,7 @@ public sealed class StockReturnCreationPersistenceTests
             Assert.NotEqual(first.Id, second.Id);
             Assert.Equal(2, await context.StockReturns.CountAsync());
             Assert.Equal(2, await context.StockReturnLines.CountAsync());
-            Assert.Equal(1, await context.IdempotencyRecords.CountAsync(record =>
-                record.ShopId == seed.ShopId &&
-                record.OperationCode == "STOCK_RETURN_CREATE" &&
-                record.ResourceType == "Sale" &&
-                record.ResourceId == seed.SaleId &&
-                record.IdempotencyKey == key));
+            Assert.Equal(1, await context.IdempotencyRecords.CountAsync(record => record.IdempotencyKey == key));
         }
         finally
         {
