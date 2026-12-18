@@ -86,6 +86,85 @@ public sealed class StockReturnCreationPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task InspectAsync_RestockCreditsInventoryAndReplaysWithoutDuplicateMovement()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_return_inspect_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \\"{schema}\\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
+            var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+            var creation = new StockReturnCreationRepository(context, session, clock);
+            var creationKey = Guid.NewGuid();
+            var created = await creation.CreateAsync(new CreateStockReturnCommand(
+                seed.SaleId,
+                null,
+                null,
+                [new StockReturnLineSelection(seed.SaleItemId, 1)],
+                "Customer returned one item",
+                new EmployeeCredentialChallenge("employee", "secret"),
+                creationKey), actor);
+            var line = Assert.Single(created.Lines);
+
+            var inspection = new StockReturnInspectionRepository(context, session, clock);
+            var inspectionKey = Guid.NewGuid();
+            var command = new InspectStockReturnLineCommand(
+                long.Parse(created.Id),
+                long.Parse(line.Id),
+                "RESTOCK",
+                new EmployeeCredentialChallenge("employee", "secret"),
+                inspectionKey);
+
+            var first = await inspection.InspectAsync(command, actor);
+            var replay = await inspection.InspectAsync(command, actor);
+
+            Assert.Equal(first, replay);
+            Assert.Equal("INSPECTED", first.InspectionStatus);
+            Assert.Equal("RESTOCK", first.Disposition);
+            Assert.Equal(seed.EmployeeId, first.InspectedByEmployeeId);
+
+            var persistedReturn = await context.StockReturns.SingleAsync();
+            var persistedLine = await context.StockReturnLines.SingleAsync();
+            var inventory = await context.ShopInventories.SingleAsync();
+            var movement = await context.InventoryMovements.SingleAsync(item => item.MovementKind == "RETURN_IN");
+
+            Assert.Equal("DISPOSED", persistedReturn.Status);
+            Assert.Equal("INSPECTED", persistedLine.InspectionStatus);
+            Assert.Equal("RESTOCK", persistedLine.Disposition);
+            Assert.Equal(seed.EmployeeId, persistedLine.InspectedByEmployeeId);
+            Assert.Equal(4, inventory.QuantityOnHand);
+            Assert.Equal(1, movement.QuantityDelta);
+            Assert.Equal(persistedLine.Id, movement.StockReturnLineId);
+            Assert.Equal(1, await context.InventoryMovements.CountAsync(item => item.MovementKind == "RETURN_IN"));
+            Assert.Equal(1, await context.IdempotencyRecords.CountAsync(item =>
+                item.OperationCode == "STOCK_RETURN_INSPECTION" && item.IdempotencyKey == inspectionKey));
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \\"{schema}\\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
     {
         var now = DateTime.UtcNow;
