@@ -95,7 +95,7 @@ public sealed class StockReturnCreationPersistenceTests
         {
             await admin.OpenAsync();
             await using var create = admin.CreateCommand();
-            create.CommandText = $"CREATE SCHEMA \\"{schema}\\"";
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
             await create.ExecuteNonQueryAsync();
         }
 
@@ -160,7 +160,7 @@ public sealed class StockReturnCreationPersistenceTests
             await using var admin = new NpgsqlConnection(baseConnectionString);
             await admin.OpenAsync();
             await using var drop = admin.CreateCommand();
-            drop.CommandText = $"DROP SCHEMA IF EXISTS \\"{schema}\\" CASCADE";
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
             await drop.ExecuteNonQueryAsync();
         }
     }
