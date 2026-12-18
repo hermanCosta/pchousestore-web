@@ -61,7 +61,8 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.DailyCashCorrection or
             EmployeeProtectedOperation.PaymentRefundCreate or
             EmployeeProtectedOperation.PaymentRefundSettle or
-            EmployeeProtectedOperation.PaymentRefundVoid))
+            EmployeeProtectedOperation.PaymentRefundVoid or
+            EmployeeProtectedOperation.FinancialReconciliationRun))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -123,6 +124,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.PaymentRefundSettle or
             EmployeeProtectedOperation.PaymentRefundVoid => PaymentRefundPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.DailyCashMovement => CashMovementPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.FinancialReconciliationRun => FinancialReconciliationPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)

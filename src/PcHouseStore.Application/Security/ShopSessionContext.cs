@@ -39,7 +39,8 @@ public enum EmployeeProtectedOperation
     DailyCashCorrection,
     PaymentRefundCreate,
     PaymentRefundSettle,
-    PaymentRefundVoid
+    PaymentRefundVoid,
+    FinancialReconciliationRun
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -158,6 +159,12 @@ public static class CashMovementPermission
 {
     public static bool IsAllowedProfile(string? profile) =>
         profile?.Trim().ToUpperInvariant() is "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class FinancialReconciliationPermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "MANAGER" or "ADMIN";
 }
 
 public static class PaymentRefundPermission

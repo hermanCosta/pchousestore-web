@@ -21,6 +21,7 @@
     <Compile Include="Persistence/Repositories/ServiceDepositRepository.cs" />
     <Compile Include="Persistence/Repositories/CashClosingRepository.cs" />
     <Compile Include="Persistence/Repositories/PaymentRefundRepository.cs" />
+    <Compile Include="Persistence/Repositories/FinancialReconciliationRepository.cs" />
     <Compile Include="Persistence/Migrations/20261217030000_EnableOriginalTenderRefunds.cs" />
     <Compile Include="Persistence/Migrations/20261217040000_AllowFinalDepositRefundSettlement.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderSettlementStockConsumer.cs" />
