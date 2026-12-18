@@ -120,7 +120,8 @@ public sealed class FinancialReconciliationRepository(
                         .Concat(orderPayments.Select(item =>
                             new ReconciliationReference("PAYMENT_TRANSACTION", item.Id)))
                         .Concat(orderDeposits.Select(item =>
-                            new ReconciliationReference("DEPOSIT_APPLICATION", item.Id)))) ,
+                            new ReconciliationReference("DEPOSIT_APPLICATION", item.Id))),
+                    JsonSerializerOptions.Web),
                 CreatedAt = now
             });
         }
