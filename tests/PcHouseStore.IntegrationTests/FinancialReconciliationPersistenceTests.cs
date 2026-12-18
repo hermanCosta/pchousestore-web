@@ -137,6 +137,10 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.NotEqual(otherShopOrderId.ToString(System.Globalization.CultureInfo.InvariantCulture), finding.AggregateId);
             Assert.Equal(expectedBalance, finding.ExpectedAmount);
             Assert.Equal(observedBalance, finding.ObservedAmount);
+            Assert.Equal(observedBalance, await context.ServiceOrders
+                .Where(order => order.Id == serviceOrderId)
+                .Select(order => order.BalanceDue)
+                .SingleAsync());
 
             var persistedRun = await context.FinancialReconciliationRuns.SingleAsync();
             Assert.Equal("FAILED", persistedRun.Status);
