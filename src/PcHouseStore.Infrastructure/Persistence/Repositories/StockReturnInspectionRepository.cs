@@ -88,6 +88,27 @@ public sealed class StockReturnInspectionRepository(
                 await ApplyRestockAsync(stockReturn.Id, line, actor, now, cancellationToken);
             }
 
+            var pendingLines = await db.StockReturnLines.CountAsync(
+                item => item.StockReturnId == stockReturn.Id &&
+                        item.ShopId == shopId &&
+                        item.CompanyId == companyId &&
+                        item.InspectionStatus == "PENDING_INSPECTION",
+                cancellationToken);
+            var inspectedLines = await db.StockReturnLines.CountAsync(
+                item => item.StockReturnId == stockReturn.Id &&
+                        item.ShopId == shopId &&
+                        item.CompanyId == companyId &&
+                        item.InspectionStatus == "INSPECTED",
+                cancellationToken);
+            var nextStatus = pendingLines == 0
+                ? "DISPOSED"
+                : inspectedLines > 0 ? "PARTIALLY_DISPOSED" : "RECEIVED";
+            if (stockReturn.Status != nextStatus)
+            {
+                stockReturn.Status = nextStatus;
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
             var response = new StockReturnLineInspectionDto(stockReturn.Id.ToString(), line.Id.ToString(),
                 line.InspectionStatus, disposition, now, actor.EmployeeId, actor.EmployeeNameSnapshot);
             await CompleteIdempotencyAsync(shopId, line.Id, command.IdempotencyKey,
