@@ -62,8 +62,18 @@ public sealed class StockReturnInspectionRepository(
                     "The StockReturnLine was not found in this StockReturn.", 404);
 
             var disposition = command.Disposition!.Trim().ToUpperInvariant();
+            if (command.RestockQuantity is <= 0 ||
+                (command.RestockQuantity.HasValue && disposition != "RESTOCK"))
+                throw new StockReturnInspectionException("invalid_restock_quantity",
+                    "RestockQuantity must be a positive quantity and can only be supplied for RESTOCK.", 400);
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-                JsonSerializer.Serialize(new { command.StockReturnId, command.StockReturnLineId, disposition }, JsonOptions))));
+                JsonSerializer.Serialize(new
+                {
+                    command.StockReturnId,
+                    command.StockReturnLineId,
+                    disposition,
+                    command.RestockQuantity
+                }, JsonOptions))));
             var claim = await ClaimIdempotencyAsync(shopId, line.Id, command.IdempotencyKey, hash, cancellationToken);
             if (claim is IdempotencyReplay replay)
             {
@@ -75,6 +85,39 @@ public sealed class StockReturnInspectionRepository(
             if (line.InspectionStatus != "PENDING_INSPECTION")
                 throw new StockReturnInspectionException("stock_return_line_already_inspected",
                     "Only a line pending inspection can receive a disposition.", 409);
+
+            var restockQuantity = command.RestockQuantity ?? line.QuantityReceived;
+            if (restockQuantity > line.QuantityReceived)
+                throw new StockReturnInspectionException("invalid_restock_quantity",
+                    "RestockQuantity cannot exceed the quantity received on this line.", 400);
+
+            long? remainderLineId = null;
+            if (disposition == "RESTOCK" && restockQuantity < line.QuantityReceived)
+            {
+                var remainderLine = new PcHouseStore.Infrastructure.Persistence.Entities.StockReturnLineRecord
+                {
+                    CompanyId = line.CompanyId,
+                    ShopId = line.ShopId,
+                    StockReturnId = line.StockReturnId,
+                    SaleId = line.SaleId,
+                    ServiceOrderId = line.ServiceOrderId,
+                    SaleItemId = line.SaleItemId,
+                    ServiceOrderItemId = line.ServiceOrderItemId,
+                    ProductCatalogItemId = line.ProductCatalogItemId,
+                    SourceItemType = line.SourceItemType,
+                    QuantityReceived = line.QuantityReceived - restockQuantity,
+                    InspectionStatus = "PENDING_INSPECTION",
+                    Notes = line.Notes
+                };
+                db.StockReturnLines.Add(remainderLine);
+                await db.SaveChangesAsync(cancellationToken);
+
+                await db.Database.ExecuteSqlRawAsync(
+                    "SET LOCAL app.stock_return_line_split = 'on';", cancellationToken);
+                line.QuantityReceived = restockQuantity;
+                await db.SaveChangesAsync(cancellationToken);
+                remainderLineId = remainderLine.Id;
+            }
 
             var now = timeProvider.GetUtcNow().UtcDateTime;
             line.InspectionStatus = "INSPECTED";
@@ -110,7 +153,8 @@ public sealed class StockReturnInspectionRepository(
             }
 
             var response = new StockReturnLineInspectionDto(stockReturn.Id.ToString(), line.Id.ToString(),
-                line.InspectionStatus, disposition, now, actor.EmployeeId, actor.EmployeeNameSnapshot);
+                line.InspectionStatus, disposition, now, actor.EmployeeId, actor.EmployeeNameSnapshot,
+                remainderLineId?.ToString());
             await CompleteIdempotencyAsync(shopId, line.Id, command.IdempotencyKey,
                 JsonSerializer.Serialize(response, JsonOptions), now, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
