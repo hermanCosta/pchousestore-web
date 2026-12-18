@@ -149,6 +149,7 @@ public sealed class FinancialReconciliationPersistenceTests
                 .ExecuteUpdateAsync(update => update.SetProperty(
                     order => order.BalanceDue,
                     order => order.Total - 10m));
+            context.ChangeTracker.Clear();
             var application = await depositRepository.ApplyAsync(
                 new ApplyServiceDepositCommand(
                     serviceOrderId,
