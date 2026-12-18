@@ -71,9 +71,8 @@ public sealed class FinancialReconciliationPersistenceTests
                 Kind = "PAYMENT",
                 AmountApplied = 10m,
                 CurrencyCode = "EUR",
-                Status = "SETTLED",
-                CreatedAt = DateTime.UtcNow,
-                SettledAt = DateTime.UtcNow
+                Status = "PENDING",
+                CreatedAt = DateTime.UtcNow
             };
             await using (var paymentTransaction = await context.Database.BeginTransactionAsync())
             {
@@ -87,6 +86,9 @@ public sealed class FinancialReconciliationPersistenceTests
                     AmountTendered = 10m,
                     ChangeAmount = 0m
                 });
+                await context.SaveChangesAsync();
+                payment.Status = "SETTLED";
+                payment.SettledAt = DateTime.UtcNow;
                 await context.SaveChangesAsync();
                 await paymentTransaction.CommitAsync();
             }
