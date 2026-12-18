@@ -53,9 +53,14 @@ public sealed class FinancialReconciliationPersistenceTests
 
             var created = await creation.CreateAsync(command, actor);
             var serviceOrderId = long.Parse(created.Resource.Id, System.Globalization.CultureInfo.InvariantCulture);
+            var expectedBalance = await context.ServiceOrders
+                .Where(order => order.Id == serviceOrderId)
+                .Select(order => order.Total)
+                .SingleAsync();
+            var observedBalance = expectedBalance - 10m;
             await context.ServiceOrders
                 .Where(order => order.Id == serviceOrderId)
-                .ExecuteUpdateAsync(update => update.SetProperty(order => order.BalanceDue, 40m));
+                .ExecuteUpdateAsync(update => update.SetProperty(order => order.BalanceDue, observedBalance));
 
             var repository = new FinancialReconciliationRepository(context, session, TimeProvider.System);
             var result = await repository.RunServiceOrderBalanceCheckAsync(actor);
@@ -66,8 +71,8 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Equal("SERVICE_ORDER_BALANCE_MISMATCH", finding.CheckCode);
             Assert.Equal("SERVICE_ORDER", finding.AggregateType);
             Assert.Equal(serviceOrderId.ToString(System.Globalization.CultureInfo.InvariantCulture), finding.AggregateId);
-            Assert.Equal(50m, finding.ExpectedAmount);
-            Assert.Equal(40m, finding.ObservedAmount);
+            Assert.Equal(expectedBalance, finding.ExpectedAmount);
+            Assert.Equal(observedBalance, finding.ObservedAmount);
 
             var persistedRun = await context.FinancialReconciliationRuns.SingleAsync();
             Assert.Equal("FAILED", persistedRun.Status);
