@@ -42,7 +42,7 @@ public sealed class StockTransferPersistenceTests
             await InsertMovementAsync(context, seed, transferId, 2, "TRANSFER_IN", now.AddMinutes(5));
             Assert.Equal("PARTIALLY_RECEIVED", await TransferStatusAsync(context, transferId));
             Assert.Equal(2, await InventoryQuantityAsync(context, seed.DestinationShopId, seed.ProductId));
-            Assert.Equal(2, await TransferOutstandingAsync(context, transferId));
+            Assert.Equal(1, await TransferOutstandingAsync(context, transferId));
 
             await InsertMovementAsync(context, seed, transferId, 1, "TRANSFER_IN", now.AddMinutes(10));
             Assert.Equal("RECEIVED", await TransferStatusAsync(context, transferId));
