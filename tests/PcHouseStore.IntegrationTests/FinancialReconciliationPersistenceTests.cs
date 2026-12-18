@@ -2,7 +2,11 @@ using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using PcHouseStore.Application.Finance.PaymentReceipts;
+using PcHouseStore.Application.Finance.ServiceDeposits;
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.Stock.Settlement;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -115,11 +119,49 @@ public sealed class FinancialReconciliationPersistenceTests
             }
             context.ChangeTracker.Clear();
 
+            var depositRepository = new ServiceDepositRepository(
+                context,
+                session,
+                history,
+                new ServiceOrderSettlementStockConsumer(context),
+                TimeProvider.System);
+            var deposit = await depositRepository.CreateAsync(
+                new CreateServiceDepositCommand(
+                    serviceOrderId,
+                    "BOOKING_ADVANCE",
+                    20m,
+                    "Reconciliation test deposit terms.",
+                    null,
+                    null,
+                    new EmployeeCredentialChallenge("employee", "secret"),
+                    Guid.NewGuid()),
+                actor);
+            await depositRepository.RecordReceiptAsync(
+                new RecordServiceDepositReceiptCommand(
+                    serviceOrderId,
+                    long.Parse(deposit.Id, System.Globalization.CultureInfo.InvariantCulture),
+                    [new PaymentReceiptAllocation("CASH", 15m, 15m, 0m)],
+                    new EmployeeCredentialChallenge("employee", "secret"),
+                    Guid.NewGuid()),
+                actor);
+            var application = await depositRepository.ApplyAsync(
+                new ApplyServiceDepositCommand(
+                    serviceOrderId,
+                    long.Parse(deposit.Id, System.Globalization.CultureInfo.InvariantCulture),
+                    null,
+                    5m,
+                    new EmployeeCredentialChallenge("employee", "secret"),
+                    Guid.NewGuid()),
+                actor);
+            var depositApplicationId = long.Parse(
+                application.Id, System.Globalization.CultureInfo.InvariantCulture);
+            context.ChangeTracker.Clear();
+
             var orderTotal = await context.ServiceOrders
                 .Where(order => order.Id == serviceOrderId)
                 .Select(order => order.Total)
                 .SingleAsync();
-            var expectedBalance = orderTotal - 10m;
+            var expectedBalance = orderTotal - 10m - 5m;
             var observedBalance = expectedBalance - 10m;
             await context.ServiceOrders
                 .Where(order => order.Id == serviceOrderId)
@@ -153,13 +195,16 @@ public sealed class FinancialReconciliationPersistenceTests
             using var sourceReferences = JsonDocument.Parse(persistedFinding.SourceReferencesJson);
             Assert.Equal(JsonValueKind.Array, sourceReferences.RootElement.ValueKind);
             var sourceEntries = sourceReferences.RootElement.EnumerateArray().ToArray();
-            Assert.Equal(2, sourceEntries.Length);
+            Assert.Equal(3, sourceEntries.Length);
             Assert.Contains(sourceEntries, source =>
                 source.GetProperty("sourceType").GetString() == "SERVICE_ORDER" &&
                 source.GetProperty("sourceId").GetInt64() == serviceOrderId);
             Assert.Contains(sourceEntries, source =>
                 source.GetProperty("sourceType").GetString() == "PAYMENT_TRANSACTION" &&
                 source.GetProperty("sourceId").GetInt64() == payment.Id);
+            Assert.Contains(sourceEntries, source =>
+                source.GetProperty("sourceType").GetString() == "DEPOSIT_APPLICATION" &&
+                source.GetProperty("sourceId").GetInt64() == depositApplicationId);
 
             await context.ServiceOrders
                 .Where(order => order.Id == serviceOrderId)
