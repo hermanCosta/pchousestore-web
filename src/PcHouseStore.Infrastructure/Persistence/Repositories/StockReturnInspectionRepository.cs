@@ -83,6 +83,11 @@ public sealed class StockReturnInspectionRepository(
             line.InspectedAt = now;
             await db.SaveChangesAsync(cancellationToken);
 
+            if (disposition == "RESTOCK")
+            {
+                await ApplyRestockAsync(stockReturn.Id, line, actor, now, cancellationToken);
+            }
+
             var response = new StockReturnLineInspectionDto(stockReturn.Id.ToString(), line.Id.ToString(),
                 line.InspectionStatus, disposition, now, actor.EmployeeId, actor.EmployeeNameSnapshot);
             await CompleteIdempotencyAsync(shopId, line.Id, command.IdempotencyKey,
@@ -102,11 +107,91 @@ public sealed class StockReturnInspectionRepository(
                 "The StockReturn or line is being changed by another request. Retry with the same Idempotency-Key.",
                 409, exception);
         }
+        catch (PostgresException exception) when (exception.SqlState is "23503" or "23505" or "23514" or "22003")
+        {
+            db.ChangeTracker.Clear();
+            throw new StockReturnInspectionException("stock_return_restock_conflict",
+                "The returned quantity is not eligible for restocking, exceeds the remaining consumed quantity, or conflicts with the inventory ledger.",
+                409, exception);
+        }
         catch
         {
             db.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    private async Task ApplyRestockAsync(
+        long stockReturnId,
+        PcHouseStore.Infrastructure.Persistence.Entities.StockReturnLineRecord line,
+        ValidatedEmployee actor,
+        DateTime occurredAt,
+        CancellationToken cancellationToken)
+    {
+        var connection = db.Database.GetDbConnection();
+        var transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+
+        await using var inventoryLookup = connection.CreateCommand();
+        inventoryLookup.Transaction = transaction;
+        inventoryLookup.CommandText = """
+            SELECT id
+            FROM shop_inventory
+            WHERE shop_id = @shop_id
+              AND company_id = @company_id
+              AND product_catalog_item_id = @product_id
+            """;
+        Add(inventoryLookup, "shop_id", NpgsqlDbType.Bigint, shopSession.ShopId);
+        Add(inventoryLookup, "company_id", NpgsqlDbType.Bigint, shopSession.CompanyId);
+        Add(inventoryLookup, "product_id", NpgsqlDbType.Bigint, line.ProductCatalogItemId);
+
+        var inventoryIdValue = await inventoryLookup.ExecuteScalarAsync(cancellationToken);
+        if (inventoryIdValue is null or DBNull)
+            throw new StockReturnInspectionException("shop_inventory_not_found",
+                "No quantity-tracked ShopInventory exists for the returned product.", 409);
+
+        var inventoryId = Convert.ToInt64(inventoryIdValue);
+        await using (var movement = connection.CreateCommand())
+        {
+            movement.Transaction = transaction;
+            movement.CommandText = """
+                INSERT INTO inventory_movement
+                    (company_id, shop_id, product_catalog_item_id, shop_inventory_id,
+                     quantity_delta, movement_kind, employee_id, occurred_at, reason, stock_return_line_id)
+                VALUES
+                    (@company_id, @shop_id, @product_id, @inventory_id,
+                     @quantity, 'RETURN_IN', @employee_id, @occurred_at, @reason, @stock_return_line_id)
+                """;
+            Add(movement, "company_id", NpgsqlDbType.Bigint, shopSession.CompanyId);
+            Add(movement, "shop_id", NpgsqlDbType.Bigint, shopSession.ShopId);
+            Add(movement, "product_id", NpgsqlDbType.Bigint, line.ProductCatalogItemId);
+            Add(movement, "inventory_id", NpgsqlDbType.Bigint, inventoryId);
+            Add(movement, "quantity", NpgsqlDbType.Integer, line.QuantityReceived);
+            Add(movement, "employee_id", NpgsqlDbType.Bigint, actor.EmployeeId);
+            Add(movement, "occurred_at", NpgsqlDbType.TimestampTz, occurredAt);
+            Add(movement, "reason", NpgsqlDbType.Varchar,
+                $"Stock return {stockReturnId} line {line.Id} inspected as RESTOCK.");
+            Add(movement, "stock_return_line_id", NpgsqlDbType.Bigint, line.Id);
+            await movement.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using var inventoryUpdate = connection.CreateCommand();
+        inventoryUpdate.Transaction = transaction;
+        inventoryUpdate.CommandText = """
+            UPDATE shop_inventory
+            SET quantity_on_hand = quantity_on_hand + @quantity
+            WHERE id = @inventory_id
+              AND shop_id = @shop_id
+              AND company_id = @company_id
+              AND product_catalog_item_id = @product_id
+            """;
+        Add(inventoryUpdate, "quantity", NpgsqlDbType.Integer, line.QuantityReceived);
+        Add(inventoryUpdate, "inventory_id", NpgsqlDbType.Bigint, inventoryId);
+        Add(inventoryUpdate, "shop_id", NpgsqlDbType.Bigint, shopSession.ShopId);
+        Add(inventoryUpdate, "company_id", NpgsqlDbType.Bigint, shopSession.CompanyId);
+        Add(inventoryUpdate, "product_id", NpgsqlDbType.Bigint, line.ProductCatalogItemId);
+        if (await inventoryUpdate.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new StockReturnInspectionException("shop_inventory_not_found",
+                "The ShopInventory changed before the returned quantity could be restocked.", 409);
     }
 
     private async Task<IdempotencyClaim> ClaimIdempotencyAsync(
