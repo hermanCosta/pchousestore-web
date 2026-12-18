@@ -197,8 +197,6 @@ public sealed class AlignStockReturnEligibilityWithRefundLifecycle : Migration
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""
-            DROP FUNCTION IF EXISTS validate_stock_return_in_movement();
-
             CREATE OR REPLACE FUNCTION validate_stock_return_header_scope()
             RETURNS trigger LANGUAGE plpgsql AS $return$
             DECLARE
@@ -231,7 +229,7 @@ public sealed class AlignStockReturnEligibilityWithRefundLifecycle : Migration
             END;
             $return$;
 
-            CREATE FUNCTION validate_stock_return_in_movement()
+            CREATE OR REPLACE FUNCTION validate_stock_return_in_movement()
             RETURNS trigger LANGUAGE plpgsql AS $return$
             DECLARE
                 return_line stock_return_line%ROWTYPE;
