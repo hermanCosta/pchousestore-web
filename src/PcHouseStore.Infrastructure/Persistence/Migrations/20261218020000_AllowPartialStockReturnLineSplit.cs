@@ -29,7 +29,7 @@ public sealed class AllowPartialStockReturnLineSplit : Migration
                    IS DISTINCT FROM ROW(OLD.id, OLD.company_id, OLD.shop_id, OLD.stock_return_id, OLD.sale_id, OLD.service_order_id,
                        OLD.sale_item_id, OLD.service_order_item_id, OLD.product_catalog_item_id, OLD.source_item_type,
                        OLD.notes) THEN
-                    RAISE EXCEPTION 'stock_return_line_source_is_immutable' USING ERRCODE = '55000';
+                    RAISE EXCEPTION 'stock_return_line_source_fields_are_immutable' USING ERRCODE = '55000';
                 END IF;
 
                 IF NEW.quantity_received IS DISTINCT FROM OLD.quantity_received THEN
@@ -37,7 +37,7 @@ public sealed class AllowPartialStockReturnLineSplit : Migration
                        OR NEW.inspection_status <> 'PENDING_INSPECTION'
                        OR NEW.quantity_received <= 0
                        OR NEW.quantity_received >= OLD.quantity_received THEN
-                        RAISE EXCEPTION 'stock_return_line_source_is_immutable' USING ERRCODE = '55000';
+                        RAISE EXCEPTION 'stock_return_line_split_not_allowed' USING ERRCODE = '55000';
                     END IF;
 
                     SELECT COUNT(*), COALESCE(SUM(quantity_received), 0)
