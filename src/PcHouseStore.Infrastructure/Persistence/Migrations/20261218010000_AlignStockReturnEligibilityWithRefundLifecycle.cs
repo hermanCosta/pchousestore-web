@@ -199,6 +199,38 @@ public sealed class AlignStockReturnEligibilityWithRefundLifecycle : Migration
         migrationBuilder.Sql("""
             DROP FUNCTION IF EXISTS validate_stock_return_in_movement();
 
+            CREATE OR REPLACE FUNCTION validate_stock_return_header_scope()
+            RETURNS trigger LANGUAGE plpgsql AS $return$
+            DECLARE
+                target_shop_id bigint;
+                target_company_id bigint;
+                refund_kind text;
+                refund_sale_id bigint;
+                refund_order_id bigint;
+            BEGIN
+                IF NEW.sale_id IS NOT NULL THEN
+                    SELECT shop_id, company_id INTO target_shop_id, target_company_id
+                    FROM sale WHERE id = NEW.sale_id FOR UPDATE;
+                ELSE
+                    SELECT shop_id, company_id INTO target_shop_id, target_company_id
+                    FROM service_order WHERE id = NEW.service_order_id FOR UPDATE;
+                END IF;
+                IF target_shop_id IS DISTINCT FROM NEW.shop_id OR target_company_id IS DISTINCT FROM NEW.company_id THEN
+                    RAISE EXCEPTION 'stock_return_target_scope_mismatch' USING ERRCODE = '23503';
+                END IF;
+                IF NEW.refund_payment_transaction_id IS NOT NULL THEN
+                    SELECT kind, sale_id, service_order_id INTO refund_kind, refund_sale_id, refund_order_id
+                    FROM payment_transaction WHERE id = NEW.refund_payment_transaction_id;
+                    IF refund_kind IS DISTINCT FROM 'REFUND'
+                       OR refund_sale_id IS DISTINCT FROM NEW.sale_id
+                       OR refund_order_id IS DISTINCT FROM NEW.service_order_id THEN
+                        RAISE EXCEPTION 'stock_return_refund_target_mismatch' USING ERRCODE = '23514';
+                    END IF;
+                END IF;
+                RETURN NEW;
+            END;
+            $return$;
+
             CREATE FUNCTION validate_stock_return_in_movement()
             RETURNS trigger LANGUAGE plpgsql AS $return$
             DECLARE
