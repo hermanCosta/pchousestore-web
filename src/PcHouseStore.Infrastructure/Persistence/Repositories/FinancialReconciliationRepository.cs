@@ -51,7 +51,11 @@ public sealed class FinancialReconciliationRepository(
             .Where(order => order.CompanyId == companyId && order.ShopId == shopId)
             .Select(order => new
             {
-                order.Id, order.DisplayNumber, order.Total, order.BalanceDue, order.CurrencyCode
+                order.Id,
+                order.DisplayNumber,
+                order.Total,
+                order.BalanceDue,
+                order.CurrencyCode
             })
             .OrderBy(order => order.Id)
             .ToListAsync(cancellationToken);
