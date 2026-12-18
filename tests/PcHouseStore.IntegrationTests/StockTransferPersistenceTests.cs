@@ -123,10 +123,25 @@ public sealed class StockTransferPersistenceTests
             ShopId = source.Id,
             ProductCatalogItemId = product.Id,
             IsQuantityTrackedProduct = true,
-            QuantityOnHand = 5,
-            QuantityReserved = 2
+            QuantityOnHand = 0,
+            QuantityReserved = 0
         };
         context.ShopInventories.Add(sourceInventory);
+        await context.SaveChangesAsync();
+
+        context.InventoryMovements.Add(new InventoryMovementRecord
+        {
+            CompanyId = company.Id,
+            ShopId = source.Id,
+            ProductCatalogItemId = product.Id,
+            ShopInventoryId = sourceInventory.Id,
+            QuantityDelta = 5,
+            MovementKind = "RECEIPT",
+            EmployeeId = employee.Id,
+            OccurredAt = now,
+            Reason = "Initial stock for transfer test"
+        });
+        sourceInventory.QuantityOnHand = 5;
         await context.SaveChangesAsync();
 
         return new Seed(company.Id, source.Id, destination.Id, employee.Id, product.Id, sourceInventory.Id);
