@@ -41,6 +41,10 @@ public sealed class FinancialReconciliationRunRecordConfiguration : IEntityTypeC
         builder.HasIndex(x => new { x.CompanyId, x.ShopId, x.BusinessDate, x.StartedAt, x.Id })
             .IsDescending(false, false, false, true, true)
             .HasDatabaseName("ix_financial_reconciliation_run_scope_started");
+        builder.HasIndex(x => new { x.ShopId, x.CompanyId })
+            .HasDatabaseName("ix_financial_reconciliation_run_shop_id_company_id");
+        builder.HasIndex(x => new { x.InitiatedByEmployeeId, x.CompanyId })
+            .HasDatabaseName("ix_financial_reconciliation_run_initiated_by_employee_id_company_id");
         builder.HasIndex(x => new { x.ShopId, x.Status, x.StartedAt })
             .HasDatabaseName("ix_financial_reconciliation_run_shop_status_started");
 
@@ -89,6 +93,8 @@ public sealed class FinancialReconciliationFindingRecordConfiguration : IEntityT
 
         builder.HasIndex(x => new { x.RunId, x.Severity, x.Id })
             .HasDatabaseName("ix_financial_reconciliation_finding_run_severity");
+        builder.HasIndex(x => new { x.RunId, x.CompanyId, x.ShopId })
+            .HasDatabaseName("ix_financial_reconciliation_finding_run_id_company_id_shop_id");
         builder.HasIndex(x => new { x.CompanyId, x.ShopId, x.AggregateType, x.AggregateId })
             .HasDatabaseName("ix_financial_reconciliation_finding_aggregate");
 

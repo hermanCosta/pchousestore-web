@@ -250,6 +250,8 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<int>("WarningCount").HasColumnType("integer").HasColumnName("warning_count");
                     b.HasKey("Id");
                     b.HasAlternateKey("Id", "CompanyId", "ShopId").HasName("ak_financial_reconciliation_run_id_scope");
+                    b.HasIndex("InitiatedByEmployeeId", "CompanyId").HasDatabaseName("ix_financial_reconciliation_run_initiated_by_employee_id_company_id");
+                    b.HasIndex("ShopId", "CompanyId").HasDatabaseName("ix_financial_reconciliation_run_shop_id_company_id");
                     b.HasIndex("ShopId", "Status", "StartedAt").HasDatabaseName("ix_financial_reconciliation_run_shop_status_started");
                     b.HasIndex("CompanyId", "ShopId", "BusinessDate", "StartedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_financial_reconciliation_run_scope_started");
                     b.ToTable("financial_reconciliation_run", t =>
@@ -283,6 +285,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<string>("SourceReferencesJson").IsRequired().ValueGeneratedOnAdd().HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasColumnName("source_references_json");
                     b.HasKey("Id");
                     b.HasIndex("RunId", "Severity", "Id").HasDatabaseName("ix_financial_reconciliation_finding_run_severity");
+                    b.HasIndex("RunId", "CompanyId", "ShopId").HasDatabaseName("ix_financial_reconciliation_finding_run_id_company_id_shop_id");
                     b.HasIndex("CompanyId", "ShopId", "AggregateType", "AggregateId").HasDatabaseName("ix_financial_reconciliation_finding_aggregate");
                     b.ToTable("financial_reconciliation_finding", t =>
                     {

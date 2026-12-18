@@ -84,6 +84,16 @@ public sealed class AddFinancialReconciliationLedger : Migration
             columns: new[] { "company_id", "shop_id", "business_date", "started_at", "id" },
             descending: new[] { false, false, false, true, true });
         migrationBuilder.CreateIndex(
+            name: "ix_financial_reconciliation_run_shop_id_company_id",
+            table: "financial_reconciliation_run",
+            columns: new[] { "shop_id", "company_id" });
+
+        migrationBuilder.CreateIndex(
+            name: "ix_financial_reconciliation_run_initiated_by_employee_id_company_id",
+            table: "financial_reconciliation_run",
+            columns: new[] { "initiated_by_employee_id", "company_id" });
+
+        migrationBuilder.CreateIndex(
             name: "ix_financial_reconciliation_run_shop_status_started",
             table: "financial_reconciliation_run",
             columns: new[] { "shop_id", "status", "started_at" });
@@ -91,6 +101,11 @@ public sealed class AddFinancialReconciliationLedger : Migration
             name: "ix_financial_reconciliation_finding_run_severity",
             table: "financial_reconciliation_finding",
             columns: new[] { "run_id", "severity", "id" });
+        migrationBuilder.CreateIndex(
+            name: "ix_financial_reconciliation_finding_run_id_company_id_shop_id",
+            table: "financial_reconciliation_finding",
+            columns: new[] { "run_id", "company_id", "shop_id" });
+
         migrationBuilder.CreateIndex(
             name: "ix_financial_reconciliation_finding_aggregate",
             table: "financial_reconciliation_finding",
