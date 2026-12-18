@@ -166,6 +166,102 @@ public sealed class StockReturnCreationPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task InspectAsync_PartialRestockSplitsLineAndLeavesRemainderPending()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_return_partial_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \\"{schema}\\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
+            var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+            var creation = new StockReturnCreationRepository(context, session, clock);
+            var created = await creation.CreateAsync(new CreateStockReturnCommand(
+                seed.SaleId,
+                null,
+                null,
+                [new StockReturnLineSelection(seed.SaleItemId, 2)],
+                "Customer returned two items",
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid()), actor);
+            var originalLine = Assert.Single(created.Lines);
+            var inspection = new StockReturnInspectionRepository(context, session, clock);
+            var inspectionKey = Guid.NewGuid();
+            var command = new InspectStockReturnLineCommand(
+                long.Parse(created.Id),
+                long.Parse(originalLine.Id),
+                "RESTOCK",
+                new EmployeeCredentialChallenge("employee", "secret"),
+                inspectionKey,
+                1);
+
+            var first = await inspection.InspectAsync(command, actor);
+            var replay = await inspection.InspectAsync(command, actor);
+
+            Assert.Equal(first, replay);
+            Assert.Equal("1", first.PendingRemainderLineId);
+            Assert.Equal("INSPECTED", first.InspectionStatus);
+            Assert.Equal("RESTOCK", first.Disposition);
+
+            var persistedLines = await context.StockReturnLines.AsNoTracking()
+                .OrderBy(item => item.Id).ToListAsync();
+            Assert.Equal(2, persistedLines.Count);
+            Assert.Equal(1, persistedLines[0].QuantityReceived);
+            Assert.Equal("INSPECTED", persistedLines[0].InspectionStatus);
+            Assert.Equal("RESTOCK", persistedLines[0].Disposition);
+            Assert.Equal(1, persistedLines[1].QuantityReceived);
+            Assert.Equal("PENDING_INSPECTION", persistedLines[1].InspectionStatus);
+            Assert.Null(persistedLines[1].Disposition);
+            Assert.Equal(first.PendingRemainderLineId, persistedLines[1].Id.ToString());
+
+            var inventory = await context.ShopInventories.AsNoTracking().SingleAsync();
+            Assert.Equal(4, inventory.QuantityOnHand);
+            var movement = await context.InventoryMovements.AsNoTracking()
+                .SingleAsync(item => item.MovementKind == "RETURN_IN");
+            Assert.Equal(1, movement.QuantityDelta);
+            Assert.Equal(persistedLines[0].Id, movement.StockReturnLineId);
+            Assert.Equal(1, await context.InventoryMovements.CountAsync(item => item.MovementKind == "RETURN_IN"));
+            Assert.Equal("PARTIALLY_DISPOSED",
+                (await context.StockReturns.AsNoTracking().SingleAsync()).Status);
+
+            var remainderResult = await inspection.InspectAsync(new InspectStockReturnLineCommand(
+                long.Parse(created.Id),
+                long.Parse(first.PendingRemainderLineId!),
+                "DISPOSE",
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid()), actor);
+
+            Assert.Equal("INSPECTED", remainderResult.InspectionStatus);
+            Assert.Equal("DISPOSE", remainderResult.Disposition);
+            Assert.Equal("DISPOSED", (await context.StockReturns.AsNoTracking().SingleAsync()).Status);
+            Assert.Equal(4, (await context.ShopInventories.AsNoTracking().SingleAsync()).QuantityOnHand);
+            Assert.Equal(1, await context.InventoryMovements.CountAsync(item => item.MovementKind == "RETURN_IN"));
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \\"{schema}\\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
     public Task InspectAsync_QuarantineDoesNotCreditInventory() =>
         AssertNonRestockDispositionAsync("QUARANTINE");
 
