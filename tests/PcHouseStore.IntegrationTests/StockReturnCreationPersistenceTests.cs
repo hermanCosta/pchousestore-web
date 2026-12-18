@@ -141,7 +141,7 @@ public sealed class StockReturnCreationPersistenceTests
 
             var persistedReturn = await context.StockReturns.SingleAsync();
             var persistedLine = await context.StockReturnLines.SingleAsync();
-            var inventory = await context.ShopInventories.SingleAsync();
+            var inventory = await context.ShopInventories.AsNoTracking().SingleAsync();
             var movement = await context.InventoryMovements.SingleAsync(item => item.MovementKind == "RETURN_IN");
 
             Assert.Equal("DISPOSED", persistedReturn.Status);
