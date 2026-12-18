@@ -102,4 +102,4 @@ public sealed record CreateStockReturnHttpRequest(
 public sealed record CreateStockReturnLineHttpRequest(long SourceItemId, int Quantity);
 
 public sealed record InspectStockReturnLineHttpRequest(
-    string? Disposition, string? EmployeeCode, string? EmployeePassword);
+    string? Disposition, string? EmployeeCode, string? EmployeePassword, int? RestockQuantity = null);
