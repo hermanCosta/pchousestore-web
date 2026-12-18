@@ -22,6 +22,8 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<DailyClosingCashCountRecord> DailyClosingCashCounts => Set<DailyClosingCashCountRecord>();
     public DbSet<CashMovementRecord> CashMovements => Set<CashMovementRecord>();
     public DbSet<DailyClosingCorrectionRecord> DailyClosingCorrections => Set<DailyClosingCorrectionRecord>();
+    public DbSet<FinancialReconciliationRunRecord> FinancialReconciliationRuns => Set<FinancialReconciliationRunRecord>();
+    public DbSet<FinancialReconciliationFindingRecord> FinancialReconciliationFindings => Set<FinancialReconciliationFindingRecord>();
     public DbSet<ServiceDepositEventRecord> ServiceDepositEvents => Set<ServiceDepositEventRecord>();
     public DbSet<PaymentMethodRecord> PaymentMethods => Set<PaymentMethodRecord>();
     public DbSet<ShopPaymentMethodRecord> ShopPaymentMethods => Set<ShopPaymentMethodRecord>();
