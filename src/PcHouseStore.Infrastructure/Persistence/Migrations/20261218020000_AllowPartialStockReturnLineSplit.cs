@@ -33,8 +33,7 @@ public sealed class AllowPartialStockReturnLineSplit : Migration
                 END IF;
 
                 IF NEW.quantity_received IS DISTINCT FROM OLD.quantity_received THEN
-                    IF current_setting('app.stock_return_line_split', true) IS DISTINCT FROM 'on'
-                       OR OLD.inspection_status <> 'PENDING_INSPECTION'
+                    IF OLD.inspection_status <> 'PENDING_INSPECTION'
                        OR NEW.inspection_status <> 'PENDING_INSPECTION'
                        OR NEW.quantity_received <= 0
                        OR NEW.quantity_received >= OLD.quantity_received THEN
