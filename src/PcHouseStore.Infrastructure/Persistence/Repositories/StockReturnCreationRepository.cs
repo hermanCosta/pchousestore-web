@@ -337,7 +337,7 @@ public sealed class StockReturnCreationRepository(
         await using var query = connection.CreateCommand();
         query.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
         query.CommandText = """
-            SELECT request_hash, response_status, response_body::text
+            SELECT id, request_hash, response_status, response_body::text, expires_at
             FROM idempotency_record
             WHERE shop_id = @shop_id AND operation_code = @operation_code
               AND resource_type = @resource_type AND resource_id = @resource_id
@@ -352,10 +352,27 @@ public sealed class StockReturnCreationRepository(
         await using var reader = await query.ExecuteReaderAsync(cancellationToken);
         if (!await reader.ReadAsync(cancellationToken))
             throw new InvalidOperationException("The StockReturn idempotency record could not be loaded.");
-        var existingHash = reader.GetString(0).Trim();
-        var responseStatus = reader.IsDBNull(1) ? (int?)null : reader.GetInt32(1);
-        var responseBody = reader.IsDBNull(2) ? null : reader.GetString(2);
+        var existingId = reader.GetInt64(0);
+        var existingHash = reader.GetString(1).Trim();
+        var responseStatus = reader.IsDBNull(2) ? (int?)null : reader.GetInt32(2);
+        var responseBody = reader.IsDBNull(3) ? null : reader.GetString(3);
+        var expiresAt = reader.IsDBNull(4)
+            ? (DateTime?)null
+            : DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc);
         await reader.DisposeAsync();
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (expiresAt is DateTime expiry && expiry <= now)
+        {
+            await using var delete = connection.CreateCommand();
+            delete.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
+            delete.CommandText = "DELETE FROM idempotency_record WHERE id = @id AND expires_at <= @now";
+            Add(delete, "id", NpgsqlDbType.Bigint, existingId);
+            Add(delete, "now", NpgsqlDbType.TimestampTz, now);
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+            return await ClaimIdempotencyAsync(shopId, resourceType, resourceId, key, hash, cancellationToken);
+        }
+
         if (!string.Equals(existingHash, hash, StringComparison.Ordinal))
             throw new StockReturnCreationException("idempotency_key_reused",
                 "This Idempotency-Key was already used for a different StockReturn request.", 409);
