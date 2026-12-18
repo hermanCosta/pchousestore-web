@@ -230,6 +230,54 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.ToTable("OpenIddictTokens", (string)null);
                 });
 
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.FinancialReconciliationRunRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<DateOnly>("BusinessDate").HasColumnType("date").HasColumnName("business_date");
+                    b.Property<string>("CheckSetVersion").IsRequired().HasMaxLength(32).HasColumnType("character varying(32)").HasColumnName("check_set_version");
+                    b.Property<int>("ErrorCount").HasColumnType("integer").HasColumnName("error_count");
+                    b.Property<int>("InfoCount").HasColumnType("integer").HasColumnName("info_count");
+                    b.Property<long?>("InitiatedByEmployeeId").HasColumnType("bigint").HasColumnName("initiated_by_employee_id");
+                    b.Property<string>("InitiatorType").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("initiator_type");
+                    b.Property<string>("ScopeJson").IsRequired().HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb").HasColumnName("scope_json");
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<DateTime?>("CompletedAt").HasColumnType("timestamp with time zone").HasColumnName("completed_at");
+                    b.Property<DateTime>("StartedAt").HasColumnType("timestamp with time zone").HasColumnName("started_at");
+                    b.Property<string>("Status").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("status");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<string>("Trigger").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("trigger");
+                    b.Property<int>("WarningCount").HasColumnType("integer").HasColumnName("warning_count");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "CompanyId", "ShopId").HasName("ak_financial_reconciliation_run_id_scope");
+                    b.HasIndex("ShopId", "Status", "StartedAt").HasDatabaseName("ix_financial_reconciliation_run_shop_status_started");
+                    b.HasIndex("CompanyId", "ShopId", "BusinessDate", "StartedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_financial_reconciliation_run_scope_started");
+                    b.ToTable("financial_reconciliation_run", (string)null);
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.FinancialReconciliationFindingRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    b.Property<string>("AggregateId").IsRequired().HasMaxLength(128).HasColumnType("character varying(128)").HasColumnName("aggregate_id");
+                    b.Property<string>("AggregateType").IsRequired().HasMaxLength(40).HasColumnType("character varying(40)").HasColumnName("aggregate_type");
+                    b.Property<string>("CheckCode").IsRequired().HasMaxLength(80).HasColumnType("character varying(80)").HasColumnName("check_code");
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<string>("CurrencyCode").IsRequired().ValueGeneratedOnAdd().HasMaxLength(3).HasColumnType("character(3)").HasDefaultValue("EUR").HasColumnName("currency_code");
+                    b.Property<decimal?>("ExpectedAmount").HasColumnType("numeric(19,2)").HasColumnName("expected_amount");
+                    b.Property<long>("RunId").HasColumnType("bigint").HasColumnName("run_id");
+                    b.Property<string>("Message").IsRequired().HasColumnType("text").HasColumnName("message");
+                    b.Property<decimal?>("ObservedAmount").HasColumnType("numeric(19,2)").HasColumnName("observed_amount");
+                    b.Property<string>("Severity").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("severity");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<string>("SourceReferencesJson").IsRequired().ValueGeneratedOnAdd().HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasColumnName("source_references_json");
+                    b.HasKey("Id");
+                    b.HasIndex("RunId", "Severity", "Id").HasDatabaseName("ix_financial_reconciliation_finding_run_severity");
+                    b.HasIndex("CompanyId", "ShopId", "AggregateType", "AggregateId").HasDatabaseName("ix_financial_reconciliation_finding_aggregate");
+                    b.ToTable("financial_reconciliation_finding", (string)null);
+                });
+
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.CashMovementRecord", b =>
                 {
                     b.Property<long>("Id")
@@ -4207,6 +4255,34 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Navigation("Application");
 
                     b.Navigation("Authorization");
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.FinancialReconciliationFindingRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.FinancialReconciliationRunRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RunId", "CompanyId", "ShopId")
+                        .HasPrincipalKey("Id", "CompanyId", "ShopId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_reconciliation_finding_run_scope");
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.FinancialReconciliationRunRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null)
+                        .WithMany()
+                        .HasForeignKey("InitiatedByEmployeeId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_financial_reconciliation_run_employee_company");
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ShopId", "CompanyId")
+                        .HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_financial_reconciliation_run_shop_company");
                 });
 
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.CashMovementRecord", b =>
