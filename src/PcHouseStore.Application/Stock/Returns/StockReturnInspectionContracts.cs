@@ -8,7 +8,8 @@ public sealed record InspectStockReturnLineCommand(
 
 public sealed record StockReturnLineInspectionDto(
     string StockReturnId, string StockReturnLineId, string InspectionStatus,
-    string Disposition, DateTime InspectedAtUtc, long InspectedByEmployeeId, string EmployeeNameSnapshot,\n    string? PendingRemainderLineId = null);
+    string Disposition, DateTime InspectedAtUtc, long InspectedByEmployeeId, string EmployeeNameSnapshot,
+    string? PendingRemainderLineId = null);
 
 public sealed class StockReturnInspectionException(
     string code, string message, int statusCode, Exception? innerException = null)
