@@ -63,7 +63,7 @@ public sealed class StockReturnCreationPersistenceTests
                 SET expires_at = {clock.GetUtcNow().UtcDateTime.AddSeconds(-1)}
                 WHERE shop_id = {seed.ShopId}
                   AND operation_code = 'STOCK_RETURN_CREATE'
-                  AND resource_type = "Sale"
+                  AND resource_type = 'Sale'
                   AND resource_id = {seed.SaleId}
                   AND idempotency_key = {key}
                 """);
@@ -189,7 +189,7 @@ public sealed class StockReturnCreationPersistenceTests
             ShopId = shop.Id,
             ProductCatalogItemId = product.Id,
             IsQuantityTrackedProduct = true,
-            QuantityOnHand = 3,
+            QuantityOnHand = 0,
             QuantityReserved = 0
         };
         context.ShopInventories.Add(inventory);
@@ -222,6 +222,7 @@ public sealed class StockReturnCreationPersistenceTests
                 SaleId = sale.Id,
                 SaleItemId = saleItem.Id
             });
+        inventory.QuantityOnHand = 3;
         await context.SaveChangesAsync();
 
         return new Seed(company.Id, shop.Id, customer.Id, employee.Id, product.Id, sale.Id, saleItem.Id);
