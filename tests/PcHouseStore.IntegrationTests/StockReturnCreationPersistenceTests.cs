@@ -165,11 +165,15 @@ public sealed class StockReturnCreationPersistenceTests
         }
     }
 
-    [Theory]
-    [InlineData("QUARANTINE")]
-    [InlineData("DISPOSE")]
     [PostgreSqlFact]
-    public async Task InspectAsync_NonRestockDispositionDoesNotCreditInventory(string disposition)
+    public Task InspectAsync_QuarantineDoesNotCreditInventory() =>
+        AssertNonRestockDispositionAsync("QUARANTINE");
+
+    [PostgreSqlFact]
+    public Task InspectAsync_DisposeDoesNotCreditInventory() =>
+        AssertNonRestockDispositionAsync("DISPOSE");
+
+    private static async Task AssertNonRestockDispositionAsync(string disposition)
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
         var schema = $"pc_house_store_stock_return_{disposition.ToLowerInvariant()}_{Guid.NewGuid():N}";
