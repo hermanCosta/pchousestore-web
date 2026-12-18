@@ -49,7 +49,7 @@ public sealed class StockReturnCreationPersistenceTests
             var replay = await repository.CreateAsync(command, actor);
 
             Assert.Equal(first.Id, replay.Id);
-            Assert.Equal(first.Status, "RECEIVED");
+            Assert.Equal("RECEIVED", first.Status);
             var firstLine = Assert.Single(first.Lines);
             Assert.Equal(seed.SaleItemId.ToString(), firstLine.SourceItemId);
             Assert.Equal(seed.ProductId.ToString(), firstLine.ProductCatalogItemId);
