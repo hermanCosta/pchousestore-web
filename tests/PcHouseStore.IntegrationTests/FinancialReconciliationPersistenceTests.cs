@@ -144,6 +144,11 @@ public sealed class FinancialReconciliationPersistenceTests
                     new EmployeeCredentialChallenge("employee", "secret"),
                     Guid.NewGuid()),
                 actor);
+            await context.ServiceOrders
+                .Where(order => order.Id == serviceOrderId)
+                .ExecuteUpdateAsync(update => update.SetProperty(
+                    order => order.BalanceDue,
+                    order => order.Total - 10m));
             var application = await depositRepository.ApplyAsync(
                 new ApplyServiceDepositCommand(
                     serviceOrderId,
