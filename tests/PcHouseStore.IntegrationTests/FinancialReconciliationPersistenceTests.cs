@@ -53,6 +53,27 @@ public sealed class FinancialReconciliationPersistenceTests
 
             var created = await creation.CreateAsync(command, actor);
             var serviceOrderId = long.Parse(created.Resource.Id, System.Globalization.CultureInfo.InvariantCulture);
+
+            var otherShop = new ShopRecord
+            {
+                CompanyId = seed.CompanyId,
+                Code = "OTHER",
+                Name = "Other Shop",
+                TimeZone = "Europe/Dublin",
+                IsActive = true
+            };
+            context.Shops.Add(otherShop);
+            await context.SaveChangesAsync();
+            var otherShopCreation = new ServiceOrderCreationRepository(
+                context, history, new TestShopSession(seed.CompanyId, otherShop.Id), TimeProvider.System);
+            var otherShopOrder = await otherShopCreation.CreateAsync(
+                command with { IdempotencyKey = Guid.NewGuid() }, actor);
+            var otherShopOrderId = long.Parse(
+                otherShopOrder.Resource.Id, System.Globalization.CultureInfo.InvariantCulture);
+            await context.ServiceOrders
+                .Where(order => order.Id == otherShopOrderId)
+                .ExecuteUpdateAsync(update => update.SetProperty(order => order.BalanceDue, 0m));
+
             var cashMethod = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
             context.ShopPaymentMethods.Add(new ShopPaymentMethodRecord
             {
@@ -113,6 +134,7 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Equal("SERVICE_ORDER_BALANCE_MISMATCH", finding.CheckCode);
             Assert.Equal("SERVICE_ORDER", finding.AggregateType);
             Assert.Equal(serviceOrderId.ToString(System.Globalization.CultureInfo.InvariantCulture), finding.AggregateId);
+            Assert.NotEqual(otherShopOrderId.ToString(System.Globalization.CultureInfo.InvariantCulture), finding.AggregateId);
             Assert.Equal(expectedBalance, finding.ExpectedAmount);
             Assert.Equal(observedBalance, finding.ObservedAmount);
 
