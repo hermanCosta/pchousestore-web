@@ -60,7 +60,7 @@ public static class StockReturnEndpoints
         try
         {
             var result = await handler.HandleAsync(new InspectStockReturnLineCommand(
-                stockReturnId, lineId, request.Disposition, Credentials(request.EmployeeCode, request.EmployeePassword), key),
+                stockReturnId, lineId, request.Disposition, Credentials(request.EmployeeCode, request.EmployeePassword), key, request.RestockQuantity),
                 cancellationToken);
             return Results.Ok(result);
         }
