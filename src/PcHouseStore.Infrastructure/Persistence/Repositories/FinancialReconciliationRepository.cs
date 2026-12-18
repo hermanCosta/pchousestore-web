@@ -60,12 +60,13 @@ public sealed class FinancialReconciliationRepository(
         var payments = orderIds.Length == 0
             ? new List<ReconciliationSource>()
             : await db.PaymentTransactions.AsNoTracking()
-                .Where(payment => payment.CompanyId == companyId &&
-                                  payment.ShopId == shopId &&
-                                  payment.ServiceOrderId.HasValue &&
-                                  orderIds.Contains(payment.ServiceOrderId.Value) &&
-                                  payment.Kind == "PAYMENT" &&
-                                  payment.Status == "SETTLED")
+                .Where(payment =>
+                    payment.CompanyId == companyId &&
+                    payment.ShopId == shopId &&
+                    payment.ServiceOrderId.HasValue &&
+                    orderIds.Contains(payment.ServiceOrderId.Value) &&
+                    payment.Kind == "PAYMENT" &&
+                    payment.Status == "SETTLED")
                 .Select(payment => new ReconciliationSource(
                     payment.Id, payment.ServiceOrderId!.Value, payment.AmountApplied))
                 .ToListAsync(cancellationToken);
