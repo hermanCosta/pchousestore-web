@@ -240,7 +240,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<int>("InfoCount").HasColumnType("integer").HasColumnName("info_count");
                     b.Property<long?>("InitiatedByEmployeeId").HasColumnType("bigint").HasColumnName("initiated_by_employee_id");
                     b.Property<string>("InitiatorType").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("initiator_type");
-                    b.Property<string>("ScopeJson").IsRequired().HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb").HasColumnName("scope_json");
+                    b.Property<string>("ScopeJson").IsRequired().ValueGeneratedOnAdd().HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb").HasColumnName("scope_json");
                     b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
                     b.Property<DateTime?>("CompletedAt").HasColumnType("timestamp with time zone").HasColumnName("completed_at");
                     b.Property<DateTime>("StartedAt").HasColumnType("timestamp with time zone").HasColumnName("started_at");
@@ -252,7 +252,16 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasAlternateKey("Id", "CompanyId", "ShopId").HasName("ak_financial_reconciliation_run_id_scope");
                     b.HasIndex("ShopId", "Status", "StartedAt").HasDatabaseName("ix_financial_reconciliation_run_shop_status_started");
                     b.HasIndex("CompanyId", "ShopId", "BusinessDate", "StartedAt", "Id").IsDescending(false, false, false, true, true).HasDatabaseName("ix_financial_reconciliation_run_scope_started");
-                    b.ToTable("financial_reconciliation_run", (string)null);
+                    b.ToTable("financial_reconciliation_run", t =>
+                    {
+                        t.HasCheckConstraint("ck_financial_reconciliation_run_trigger", "trigger IN ('MANUAL', 'SCHEDULED')");
+                        t.HasCheckConstraint("ck_financial_reconciliation_run_initiator", "(initiator_type = 'EMPLOYEE' AND initiated_by_employee_id IS NOT NULL) OR (initiator_type = 'SYSTEM' AND initiated_by_employee_id IS NULL)");
+                        t.HasCheckConstraint("ck_financial_reconciliation_run_status", "status IN ('RUNNING', 'PASSED', 'FAILED', 'INCOMPLETE')");
+                        t.HasCheckConstraint("ck_financial_reconciliation_run_completion", "(status = 'RUNNING' AND completed_at IS NULL) OR (status <> 'RUNNING' AND completed_at IS NOT NULL)");
+                        t.HasCheckConstraint("ck_financial_reconciliation_run_counts", "error_count >= 0 AND warning_count >= 0 AND info_count >= 0");
+                        t.HasCheckConstraint("ck_financial_reconciliation_run_scope", "jsonb_typeof(scope_json) = 'object'");
+                        t.HasCheckConstraint("ck_financial_reconciliation_run_check_version", "length(btrim(check_set_version)) > 0");
+                    });
                 });
 
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.FinancialReconciliationFindingRecord", b =>
@@ -275,7 +284,15 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
                     b.HasIndex("RunId", "Severity", "Id").HasDatabaseName("ix_financial_reconciliation_finding_run_severity");
                     b.HasIndex("CompanyId", "ShopId", "AggregateType", "AggregateId").HasDatabaseName("ix_financial_reconciliation_finding_aggregate");
-                    b.ToTable("financial_reconciliation_finding", (string)null);
+                    b.ToTable("financial_reconciliation_finding", t =>
+                    {
+                        t.HasCheckConstraint("ck_financial_reconciliation_finding_severity", "severity IN ('ERROR', 'WARNING', 'INFO')");
+                        t.HasCheckConstraint("ck_financial_reconciliation_finding_currency", "currency_code = 'EUR'");
+                        t.HasCheckConstraint("ck_financial_reconciliation_finding_expected_amount", "expected_amount IS NULL OR abs(expected_amount) < 100000000000000000");
+                        t.HasCheckConstraint("ck_financial_reconciliation_finding_observed_amount", "observed_amount IS NULL OR abs(observed_amount) < 100000000000000000");
+                        t.HasCheckConstraint("ck_financial_reconciliation_finding_sources", "jsonb_typeof(source_references_json) = 'array'");
+                        t.HasCheckConstraint("ck_financial_reconciliation_finding_text", "length(btrim(check_code)) > 0 AND length(btrim(aggregate_type)) > 0 AND length(btrim(aggregate_id)) > 0 AND length(btrim(message)) > 0");
+                    });
                 });
 
             modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.CashMovementRecord", b =>
