@@ -69,7 +69,7 @@ public sealed class StockTransferDetailsPersistenceTests
 
             var product = new CatalogItemRecord
             {
-                CompanyId = company.Id, Kind = "PRODUCT", Name = "Details Widget", Sku = "DETAIL-001",
+                CompanyId = company.Id, Kind = "PRODUCT", Name = "Details Widget", Sku = "SKU-DTL00001",
                 ListPrice = 12m, ProductCategoryId = category.Id, InventoryTrackingMode = "QUANTITY",
                 IsActive = true, CreatedAt = now, UpdatedAt = now
             };
@@ -120,7 +120,7 @@ public sealed class StockTransferDetailsPersistenceTests
             Assert.Equal(lineId, detailLine.Id);
             Assert.Equal(product.Id, detailLine.ProductCatalogItemId);
             Assert.Equal("Details Widget", detailLine.ProductName);
-            Assert.Equal("DETAIL-001", detailLine.Sku);
+            Assert.Equal("SKU-DTL00001", detailLine.Sku);
             Assert.Equal(5, detailLine.QuantityRequested);
             Assert.Equal(0, detailLine.QuantityDispatched);
             Assert.Equal(0, detailLine.QuantityReceived);
