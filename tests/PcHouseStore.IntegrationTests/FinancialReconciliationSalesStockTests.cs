@@ -126,7 +126,9 @@ public sealed class FinancialReconciliationSalesStockTests
                 EmployeeId = employee.Id, OccurredAt = now.AddMinutes(2), Reason = $"Duplicate Sale {sale.Id} consumption.",
                 SaleId = sale.Id, SaleItemId = saleItem.Id
             });
-            inventory.QuantityOnHand = -1;
+            var persistedInventory = await context.ShopInventories
+                .SingleAsync(item => item.Id == inventory.Id);
+            persistedInventory.QuantityOnHand = -1;
             await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
             var duplicateRun = await repository.RunServiceOrderBalanceCheckAsync(actor);
