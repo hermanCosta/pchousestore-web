@@ -106,18 +106,47 @@ public sealed class StockTransferReceiptRepository(
             var occurredAt = new DateTime(utcNow.Ticks - utcNow.Ticks % 10, DateTimeKind.Utc);
             foreach (var line in lines)
             {
+                await using (var ensureInventory = CreateCommand("""
+                    INSERT INTO shop_inventory (
+                        company_id, shop_id, product_catalog_item_id,
+                        is_quantity_tracked_product, quantity_on_hand, quantity_reserved)
+                    VALUES (@company_id, @shop_id, @product_id, TRUE, 0, 0)
+                    ON CONFLICT (shop_id, product_catalog_item_id) DO NOTHING
+                    """))
+                {
+                    Add(ensureInventory, "company_id", NpgsqlDbType.Bigint, companyId);
+                    Add(ensureInventory, "shop_id", NpgsqlDbType.Bigint, destinationShopId);
+                    Add(ensureInventory, "product_id", NpgsqlDbType.Bigint, line.ProductCatalogItemId);
+                    await ensureInventory.ExecuteNonQueryAsync(cancellationToken);
+                }
+
+                long inventoryId;
+                await using (var inventoryQuery = CreateCommand("""
+                    SELECT id FROM shop_inventory
+                    WHERE company_id = @company_id AND shop_id = @shop_id
+                      AND product_catalog_item_id = @product_id
+                    FOR UPDATE
+                    """))
+                {
+                    Add(inventoryQuery, "company_id", NpgsqlDbType.Bigint, companyId);
+                    Add(inventoryQuery, "shop_id", NpgsqlDbType.Bigint, destinationShopId);
+                    Add(inventoryQuery, "product_id", NpgsqlDbType.Bigint, line.ProductCatalogItemId);
+                    inventoryId = Convert.ToInt64(await inventoryQuery.ExecuteScalarAsync(cancellationToken));
+                }
+
                 await using var movement = CreateCommand("""
                     INSERT INTO inventory_movement
-                        (company_id, shop_id, product_catalog_item_id, quantity_delta,
-                         movement_kind, employee_id, occurred_at, reason, stock_transfer_line_id)
+                        (company_id, shop_id, product_catalog_item_id, shop_inventory_id,
+                         quantity_delta, movement_kind, employee_id, occurred_at, reason, stock_transfer_line_id)
                     VALUES
-                        (@company_id, @shop_id, @product_id, @quantity_delta,
-                         'TRANSFER_IN', @employee_id, @occurred_at,
+                        (@company_id, @shop_id, @product_id, @inventory_id,
+                         @quantity_delta, 'TRANSFER_IN', @employee_id, @occurred_at,
                          'Inter-shop stock transfer receipt', @transfer_line_id)
                     """);
                 Add(movement, "company_id", NpgsqlDbType.Bigint, companyId);
                 Add(movement, "shop_id", NpgsqlDbType.Bigint, destinationShopId);
                 Add(movement, "product_id", NpgsqlDbType.Bigint, line.ProductCatalogItemId);
+                Add(movement, "inventory_id", NpgsqlDbType.Bigint, inventoryId);
                 Add(movement, "quantity_delta", NpgsqlDbType.Integer, line.QuantityReceived);
                 Add(movement, "employee_id", NpgsqlDbType.Bigint, actor.EmployeeId);
                 Add(movement, "occurred_at", NpgsqlDbType.TimestampTz, occurredAt);
