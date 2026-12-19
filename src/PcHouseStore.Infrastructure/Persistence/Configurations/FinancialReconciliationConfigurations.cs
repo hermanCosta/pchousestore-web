@@ -88,7 +88,7 @@ public sealed class FinancialReconciliationFindingRecordConfiguration : IEntityT
         builder.Property(x => x.ObservedAmount).HasColumnName("observed_amount").HasColumnType("numeric(19,2)");
         builder.Property(x => x.ExpectedQuantity).HasColumnName("expected_quantity").HasColumnType("bigint");
         builder.Property(x => x.ObservedQuantity).HasColumnName("observed_quantity").HasColumnType("bigint");
-        builder.Property(x => x.CurrencyCode).HasColumnName("currency_code").HasColumnType("character(3)").HasDefaultValue("EUR");
+        builder.Property(x => x.CurrencyCode).HasColumnName("currency_code").HasColumnType("character(3)");
         builder.Property(x => x.Message).HasColumnName("message").HasColumnType("text").IsRequired();
         builder.Property(x => x.SourceReferencesJson).HasColumnName("source_references_json").HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();

@@ -21,7 +21,7 @@ public sealed class AddQuantityFieldsToFinancialReconciliationFinding : Migratio
             type: "bigint", nullable: true);
         migrationBuilder.AlterColumn<string>(
             name: "currency_code", table: "financial_reconciliation_finding",
-            type: "character(3)", nullable: true, defaultValue: "EUR",
+            type: "character(3)", nullable: true,
             oldClrType: typeof(string), oldType: "character(3)", oldDefaultValue: "EUR");
         migrationBuilder.DropCheckConstraint(
             name: "ck_financial_reconciliation_finding_currency",
@@ -42,7 +42,7 @@ public sealed class AddQuantityFieldsToFinancialReconciliationFinding : Migratio
         migrationBuilder.AlterColumn<string>(
             name: "currency_code", table: "financial_reconciliation_finding",
             type: "character(3)", nullable: false, defaultValue: "EUR",
-            oldClrType: typeof(string), oldType: "character(3)", oldNullable: true, oldDefaultValue: "EUR");
+            oldClrType: typeof(string), oldType: "character(3)", oldNullable: true);
         migrationBuilder.AddCheckConstraint(
             name: "ck_financial_reconciliation_finding_currency",
             table: "financial_reconciliation_finding", sql: "currency_code = 'EUR'");
