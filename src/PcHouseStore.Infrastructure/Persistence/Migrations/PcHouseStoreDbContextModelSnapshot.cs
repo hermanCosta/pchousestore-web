@@ -275,7 +275,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<string>("CheckCode").IsRequired().HasMaxLength(80).HasColumnType("character varying(80)").HasColumnName("check_code");
                     b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
                     b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
-                    b.Property<string>("CurrencyCode").IsRequired().ValueGeneratedOnAdd().HasMaxLength(3).HasColumnType("character(3)").HasDefaultValue("EUR").HasColumnName("currency_code");
+                    b.Property<string>("CurrencyCode").ValueGeneratedOnAdd().HasMaxLength(3).HasColumnType("character(3)").HasDefaultValue("EUR").HasColumnName("currency_code");
                     b.Property<decimal?>("ExpectedAmount").HasColumnType("numeric(19,2)").HasColumnName("expected_amount");
                     b.Property<long?>("ExpectedQuantity").HasColumnType("bigint").HasColumnName("expected_quantity");
                     b.Property<long>("RunId").HasColumnType("bigint").HasColumnName("run_id");
