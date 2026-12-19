@@ -52,7 +52,9 @@ public sealed class FinancialReconciliationSalesStockTests
                 ListPrice = 10m,
                 ProductCategoryId = category.Id,
                 InventoryTrackingMode = "QUANTITY",
-                IsActive = true, CreatedAt = now, UpdatedAt = now
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
             };
             context.CatalogItems.Add(product);
             await context.SaveChangesAsync();
@@ -143,7 +145,8 @@ public sealed class FinancialReconciliationSalesStockTests
                 EmployeeId = employee.Id,
                 OccurredAt = now.AddMinutes(1),
                 Reason = $"Sale {sale.Id} full settlement.",
-                SaleId = sale.Id, SaleItemId = saleItem.Id
+                SaleId = sale.Id,
+                SaleItemId = saleItem.Id
             });
             var reconciledInventory = await context.ShopInventories
                 .SingleAsync(item => item.Id == inventory.Id);
@@ -156,7 +159,9 @@ public sealed class FinancialReconciliationSalesStockTests
 
             context.InventoryMovements.Add(new InventoryMovementRecord
             {
-                CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
+                CompanyId = company.Id,
+                ShopId = shop.Id,
+                ProductCatalogItemId = product.Id,
                 ShopInventoryId = inventory.Id,
                 QuantityDelta = -1,
                 MovementKind = "SALE_CONSUMPTION",
@@ -199,7 +204,8 @@ public sealed class FinancialReconciliationSalesStockTests
             Kind = "PAYMENT",
             AmountApplied = amount,
             CurrencyCode = "EUR",
-            Status = "PENDING", CreatedAt = createdAt
+            Status = "PENDING",
+            CreatedAt = createdAt
         };
         await using var transaction = await context.Database.BeginTransactionAsync();
         context.PaymentTransactions.Add(payment);
