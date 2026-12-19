@@ -114,7 +114,9 @@ public sealed class FinancialReconciliationSalesStockTests
                 EmployeeId = employee.Id, OccurredAt = now.AddMinutes(1), Reason = $"Sale {sale.Id} full settlement.",
                 SaleId = sale.Id, SaleItemId = saleItem.Id
             });
-            inventory.QuantityOnHand = 0;
+            var reconciledInventory = await context.ShopInventories
+                .SingleAsync(item => item.Id == inventory.Id);
+            reconciledInventory.QuantityOnHand = 0;
             await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
             var reconciledRun = await repository.RunServiceOrderBalanceCheckAsync(actor);
