@@ -18,7 +18,8 @@ public sealed class StockTransferHttpContractTests
             1001, 10, 20, "DRAFT", DateTime.UtcNow, 30, "Employee Name",
             [new StockTransferCreatedLineDto(2001, 3001, 4)]);
         var handler = new StubStockTransferCreationHandler(resource);
-        var context = CreateContext(out var body, out var loggerFactory);
+        var context = CreateContext(out var body, out var loggerFactory, out var services);
+        using var serviceProvider = services;
         var request = new CreateStockTransferHttpRequest(
             20,
             [new CreateStockTransferLineHttpRequest(3001, 4)],
@@ -49,9 +50,10 @@ public sealed class StockTransferHttpContractTests
     [Fact]
     public async Task CreateEndpoint_RejectsInvalidIdempotencyKeyBeforeCallingHandler()
     {
-        var handler = new StubStockTransferCreationHandler(new(
+        var handler = new StubStockTransferCreationHandler(new StockTransferCreatedDto(
             1001, 10, 20, "DRAFT", DateTime.UtcNow, 30, "Employee Name", []));
-        var context = CreateContext(out _, out var loggerFactory);
+        var context = CreateContext(out _, out var loggerFactory, out var services);
+        using var serviceProvider = services;
         var request = new CreateStockTransferHttpRequest(
             20, [new CreateStockTransferLineHttpRequest(3001, 4)], "EMP001", "secret");
         var endpoint = typeof(StockTransferEndpoints).GetMethod("CreateAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -69,7 +71,8 @@ public sealed class StockTransferHttpContractTests
     {
         var handler = new StubStockTransferCreationHandler(new StockTransferCreationException(
             "destination_shop_not_found", "Destination Shop was not found.", 404));
-        var context = CreateContext(out var body, out var loggerFactory);
+        var context = CreateContext(out var body, out var loggerFactory, out var services);
+        using var serviceProvider = services;
         var request = new CreateStockTransferHttpRequest(
             20, [new CreateStockTransferLineHttpRequest(3001, 4)], "EMP001", "secret");
         var endpoint = typeof(StockTransferEndpoints).GetMethod("CreateAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
@@ -85,10 +88,13 @@ public sealed class StockTransferHttpContractTests
         Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
     }
 
-    private static DefaultHttpContext CreateContext(out MemoryStream body, out ILoggerFactory loggerFactory)
+    private static DefaultHttpContext CreateContext(
+        out MemoryStream body,
+        out ILoggerFactory loggerFactory,
+        out ServiceProvider services)
     {
         var context = new DefaultHttpContext();
-        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
         context.RequestServices = services;
         body = new MemoryStream();
         context.Response.Body = body;
