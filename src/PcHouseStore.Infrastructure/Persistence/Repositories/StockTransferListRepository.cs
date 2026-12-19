@@ -41,7 +41,8 @@ public sealed class StockTransferListRepository(PcHouseStoreDbContext dbContext)
              AND destination_shop.company_id = transfer.company_id
             WHERE transfer.company_id = @companyId
               AND (
-                    @direction = 'ALL'
+                    (@direction = 'ALL' AND
+                        (transfer.source_shop_id = @shopId OR transfer.destination_shop_id = @shopId))
                     OR (@direction = 'OUTGOING' AND transfer.source_shop_id = @shopId)
                     OR (@direction = 'INCOMING' AND transfer.destination_shop_id = @shopId)
                   )
