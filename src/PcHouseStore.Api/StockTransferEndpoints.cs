@@ -9,10 +9,61 @@ public static class StockTransferEndpoints
     public static IEndpointRouteBuilder MapStockTransferEndpoints(this IEndpointRouteBuilder routes)
     {
         var transfers = routes.MapGroup("/api/v1/stock-transfers").RequireAuthorization("ShopApi");
+        transfers.MapGet("", ListAsync);
         transfers.MapPost("", CreateAsync);
         transfers.MapPost("/{stockTransferId:long}/dispatch", DispatchAsync);
         transfers.MapPost("/{stockTransferId:long}/receive", ReceiveAsync);
         return routes;
+    }
+
+    private static async Task<IResult> ListAsync(
+        [FromQuery] string? search,
+        [FromQuery] string? status,
+        [FromQuery] string? direction,
+        [FromQuery] DateTimeOffset? createdFrom,
+        [FromQuery] DateTimeOffset? createdTo,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        IStockTransferListQueryHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await handler.HandleAsync(new StockTransferListQuery(
+                search, status, direction ?? "ALL", createdFrom, createdTo, page ?? 1, pageSize ?? 20),
+                cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (StockTransferListValidationException exception)
+        {
+            return Results.Json(new
+            {
+                code = "validation_failed",
+                message = "One or more query parameters are invalid.",
+                errors = exception.Errors.Select(error => new
+                {
+                    field = error.Field,
+                    code = error.Code,
+                    message = error.Message
+                })
+            }, statusCode: StatusCodes.Status400BadRequest);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Error(context, 401, "shop_session_required", "An authenticated ShopSession is required.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("StockTransferListQuery").LogError(exception,
+                "StockTransfer list query failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The StockTransfers could not be listed.");
+        }
     }
 
     private static async Task<IResult> CreateAsync(
