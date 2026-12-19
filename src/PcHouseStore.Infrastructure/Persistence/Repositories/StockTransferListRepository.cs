@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
+using NpgsqlTypes;
 using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Infrastructure.Persistence;
 
@@ -97,8 +98,8 @@ public sealed class StockTransferListRepository(PcHouseStoreDbContext dbContext)
             OFFSET @offset LIMIT @pageSize
             """;
         AddParameters(listCommand, query, companyId, shopId);
-        AddParameter(listCommand, "offset", checked((query.Page - 1) * query.PageSize));
-        AddParameter(listCommand, "pageSize", query.PageSize);
+        AddParameter(listCommand, "offset", NpgsqlDbType.Integer, checked((query.Page - 1) * query.PageSize));
+        AddParameter(listCommand, "pageSize", NpgsqlDbType.Integer, query.PageSize);
 
         var items = new List<StockTransferListItemDto>();
         await using (var reader = await listCommand.ExecuteReaderAsync(cancellationToken))
@@ -134,18 +135,24 @@ public sealed class StockTransferListRepository(PcHouseStoreDbContext dbContext)
         long companyId,
         long shopId)
     {
-        AddParameter(command, "companyId", companyId);
-        AddParameter(command, "shopId", shopId);
-        AddParameter(command, "direction", query.Direction);
-        AddParameter(command, "status", (object?)query.Status ?? DBNull.Value);
-        AddParameter(command, "createdFrom", (object?)query.CreatedFrom?.UtcDateTime ?? DBNull.Value);
-        AddParameter(command, "createdTo", (object?)query.CreatedTo?.UtcDateTime ?? DBNull.Value);
-        AddParameter(command, "searchPattern",
+        AddParameter(command, "companyId", NpgsqlDbType.Bigint, companyId);
+        AddParameter(command, "shopId", NpgsqlDbType.Bigint, shopId);
+        AddParameter(command, "direction", NpgsqlDbType.Varchar, query.Direction);
+        AddParameter(command, "status", NpgsqlDbType.Varchar, (object?)query.Status ?? DBNull.Value);
+        AddParameter(command, "createdFrom", NpgsqlDbType.TimestampTz,
+            (object?)query.CreatedFrom?.UtcDateTime ?? DBNull.Value);
+        AddParameter(command, "createdTo", NpgsqlDbType.TimestampTz,
+            (object?)query.CreatedTo?.UtcDateTime ?? DBNull.Value);
+        AddParameter(command, "searchPattern", NpgsqlDbType.Text,
             query.Search is null ? DBNull.Value : $"%{EscapeLikePattern(query.Search)}%");
     }
 
-    private static void AddParameter(System.Data.Common.DbCommand command, string name, object value) =>
-        command.Parameters.Add(new NpgsqlParameter(name, value));
+    private static void AddParameter(
+        System.Data.Common.DbCommand command,
+        string name,
+        NpgsqlDbType type,
+        object value) =>
+        command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value });
 
     private static string EscapeLikePattern(string value) =>
         value.Replace("\\", "\\\\", StringComparison.Ordinal)
