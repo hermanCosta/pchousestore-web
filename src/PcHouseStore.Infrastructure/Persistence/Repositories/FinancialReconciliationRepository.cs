@@ -90,7 +90,7 @@ public sealed class FinancialReconciliationRepository(
                     payment.Id, payment.ServiceOrderId!.Value, payment.AmountApplied))
                 .ToListAsync(cancellationToken);
 
-        var depositApplications = orderIds.Length == 0
+        var orderDepositApplications = orderIds.Length == 0
             ? new List<ReconciliationSource>()
             : await db.DepositApplications.AsNoTracking()
                 .Where(application => application.CompanyId == companyId &&
@@ -101,7 +101,7 @@ public sealed class FinancialReconciliationRepository(
 
         var paymentsByOrder = payments.GroupBy(item => item.ServiceOrderId)
             .ToDictionary(group => group.Key, group => group.ToArray());
-        var depositsByOrder = depositApplications.GroupBy(item => item.ServiceOrderId)
+        var depositsByOrder = orderDepositApplications.GroupBy(item => item.ServiceOrderId)
             .ToDictionary(group => group.Key, group => group.ToArray());
 
         var findings = new List<FinancialReconciliationFindingRecord>();
