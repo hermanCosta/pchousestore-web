@@ -215,9 +215,15 @@ public sealed class StockTransferReceiptPersistenceTests
         await context.SaveChangesAsync();
         context.InventoryMovements.Add(new InventoryMovementRecord
         {
-            CompanyId = company.Id, ShopId = source.Id, ProductCatalogItemId = product.Id,
-            ShopInventoryId = inventory.Id, QuantityDelta = initialQuantity, MovementKind = "RECEIPT",
-            EmployeeId = employee.Id, OccurredAt = now, Reason = "Initial stock for receipt test"
+            CompanyId = company.Id,
+            ShopId = source.Id,
+            ProductCatalogItemId = product.Id,
+            ShopInventoryId = inventory.Id,
+            QuantityDelta = initialQuantity,
+            MovementKind = "RECEIPT",
+            EmployeeId = employee.Id,
+            OccurredAt = now,
+            Reason = "Initial stock for receipt test"
         });
         inventory.QuantityOnHand = initialQuantity;
         await context.SaveChangesAsync();
