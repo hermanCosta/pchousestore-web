@@ -101,6 +101,27 @@ public sealed class StockTransferListPersistenceTests
             Assert.Contains(productSearch.Items, item => item.Id == outgoingRecent);
             Assert.Contains(productSearch.Items, item => item.Id == incoming);
 
+            var percentSearch = await repository.ListAsync(
+                new StockTransferListQuery(Search: "%", Direction: "ALL"),
+                seed.CompanyId,
+                seed.ShopAId);
+            Assert.Empty(percentSearch.Items);
+            Assert.Equal(0, percentSearch.TotalCount);
+
+            var underscoreSearch = await repository.ListAsync(
+                new StockTransferListQuery(Search: "_", Direction: "ALL"),
+                seed.CompanyId,
+                seed.ShopAId);
+            Assert.Empty(underscoreSearch.Items);
+            Assert.Equal(0, underscoreSearch.TotalCount);
+
+            var backslashSearch = await repository.ListAsync(
+                new StockTransferListQuery(Search: "\\\\", Direction: "ALL"),
+                seed.CompanyId,
+                seed.ShopAId);
+            Assert.Empty(backslashSearch.Items);
+            Assert.Equal(0, backslashSearch.TotalCount);
+
             var idSearch = await repository.ListAsync(
                 new StockTransferListQuery(Search: outgoingOlder.ToString(), Direction: "ALL"),
                 seed.CompanyId,
