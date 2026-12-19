@@ -227,7 +227,8 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Equal(seed.CompanyId, persistedRun.CompanyId);
             Assert.Equal(destinationShop.Id, persistedRun.ShopId);
             Assert.Equal(seed.EmployeeId, persistedRun.InitiatedByEmployeeId);
-            Assert.Equal(1, persistedRun.ErrorCount);
+            Assert.Equal("FIN-01-V3", persistedRun.CheckSetVersion);
+            Assert.Equal(2, persistedRun.ErrorCount);
 
             var persistedFinding = await context.FinancialReconciliationFindings
                 .SingleAsync(item => item.CheckCode == "SERVICE_ORDER_BALANCE_MISMATCH");

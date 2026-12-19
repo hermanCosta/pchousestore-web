@@ -488,6 +488,11 @@ public sealed class FinancialReconciliationRepository(
                 if (cardAllocations.Any(allocation =>
                         allocation.AmountTendered.HasValue || allocation.ChangeAmount.HasValue))
                     issues.Add("card allocation contains cash tender or change values");
+                if (payment.Status == "SETTLED" &&
+                    cardAllocations.Any(allocation => string.IsNullOrWhiteSpace(allocation.ProviderReference)))
+                    issues.Add("settled card allocation has no provider reference");
+                if (paymentAllocations.Any(allocation => allocation.AmountApplied <= 0m))
+                    issues.Add("payment allocation amount is not positive");
 
                 var cashReceived = cashAllocations.Sum(allocation =>
                     (allocation.AmountTendered ?? 0m) - (allocation.ChangeAmount ?? 0m));
