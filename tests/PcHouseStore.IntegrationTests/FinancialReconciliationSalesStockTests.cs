@@ -70,7 +70,7 @@ public sealed class FinancialReconciliationSalesStockTests
             var inventory = new ShopInventoryRecord
             {
                 CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
-                IsQuantityTrackedProduct = true, QuantityOnHand = 5, QuantityReserved = 0
+                IsQuantityTrackedProduct = true, QuantityOnHand = 0, QuantityReserved = 0
             };
             context.AddRange(saleItem, inventory);
             await context.SaveChangesAsync();
@@ -80,6 +80,7 @@ public sealed class FinancialReconciliationSalesStockTests
                 ShopInventoryId = inventory.Id, QuantityDelta = 5, MovementKind = "RECEIPT",
                 EmployeeId = employee.Id, OccurredAt = now, Reason = "Initial reconciliation test stock receipt."
             });
+            inventory.QuantityOnHand = 5;
             await context.SaveChangesAsync();
 
             var cashMethod = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
