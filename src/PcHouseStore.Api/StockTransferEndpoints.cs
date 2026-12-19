@@ -11,6 +11,7 @@ public static class StockTransferEndpoints
         var transfers = routes.MapGroup("/api/v1/stock-transfers").RequireAuthorization("ShopApi");
         transfers.MapPost("", CreateAsync);
         transfers.MapPost("/{stockTransferId:long}/dispatch", DispatchAsync);
+        transfers.MapPost("/{stockTransferId:long}/receive", ReceiveAsync);
         return routes;
     }
 
@@ -91,6 +92,47 @@ public static class StockTransferEndpoints
         }
     }
 
+
+    private static async Task<IResult> ReceiveAsync(
+        long stockTransferId,
+        ReceiveStockTransferHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IStockTransferReceiptCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        try
+        {
+            var result = await handler.HandleAsync(new ReceiveStockTransferCommand(
+                stockTransferId,
+                request.Lines?.Select(line =>
+                    new StockTransferReceiptLineSelection(line.StockTransferLineId, line.QuantityReceived)).ToArray(),
+                Credentials(request.EmployeeCode, request.EmployeePassword),
+                key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (StockTransferReceiptException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("StockTransferReceipt").LogError(exception,
+                "StockTransfer receipt failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The StockTransfer could not be received.");
+        }
+    }
+
     private static EmployeeCredentialChallenge? Credentials(string? employeeCode, string? employeePassword) =>
         employeeCode is null || employeePassword is null
             ? null
@@ -114,3 +156,10 @@ public sealed record CreateStockTransferHttpRequest(
 public sealed record CreateStockTransferLineHttpRequest(long ProductCatalogItemId, int Quantity);
 
 public sealed record DispatchStockTransferHttpRequest(string? EmployeeCode, string? EmployeePassword);
+
+public sealed record ReceiveStockTransferHttpRequest(
+    IReadOnlyList<ReceiveStockTransferLineHttpRequest>? Lines,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ReceiveStockTransferLineHttpRequest(long StockTransferLineId, int QuantityReceived);

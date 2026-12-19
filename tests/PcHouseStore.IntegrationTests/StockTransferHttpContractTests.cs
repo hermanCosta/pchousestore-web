@@ -156,6 +156,80 @@ public sealed class StockTransferHttpContractTests
         Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
     }
 
+
+    [Fact]
+    public async Task ReceiveEndpoint_MapsRequestAndReturns200WithoutExposingCredentials()
+    {
+        var resource = new StockTransferReceivedDto(
+            1001, "PARTIALLY_RECEIVED", DateTime.UtcNow, 30, "Employee Name",
+            [new StockTransferReceivedLineDto(2001, 3001, 2, 2, 1)]);
+        var handler = new StubStockTransferReceiptHandler(resource);
+        var context = CreateContext(out var body, out var loggerFactory, out var services);
+        using var serviceProvider = services;
+        var request = new ReceiveStockTransferHttpRequest(
+            [new ReceiveStockTransferLineHttpRequest(2001, 2)], "EMP001", "secret");
+        var key = Guid.NewGuid();
+        var endpoint = typeof(StockTransferEndpoints).GetMethod("ReceiveAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(endpoint);
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint!.Invoke(null,
+            [1001L, request, key.ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(200, context.Response.StatusCode);
+        Assert.Equal(1001, handler.Command!.StockTransferId);
+        Assert.Equal(2001, handler.Command.Lines![0].StockTransferLineId);
+        Assert.Equal(2, handler.Command.Lines[0].QuantityReceived);
+        Assert.Equal("EMP001", handler.Command.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal("secret", handler.Command.EmployeeCredentials.Password);
+        Assert.Equal(key, handler.Command.IdempotencyKey);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("PARTIALLY_RECEIVED", json.RootElement.GetProperty("status").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ReceiveEndpoint_RejectsInvalidIdempotencyKeyBeforeCallingHandler()
+    {
+        var handler = new StubStockTransferReceiptHandler(new StockTransferReceivedDto(
+            1001, "PARTIALLY_RECEIVED", DateTime.UtcNow, 30, "Employee Name", []));
+        var context = CreateContext(out _, out var loggerFactory, out var services);
+        using var serviceProvider = services;
+        var request = new ReceiveStockTransferHttpRequest(
+            [new ReceiveStockTransferLineHttpRequest(2001, 1)], "EMP001", "secret");
+        var endpoint = typeof(StockTransferEndpoints).GetMethod("ReceiveAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint.Invoke(null,
+            [1001L, request, "not-a-guid", handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Command);
+    }
+
+    [Fact]
+    public async Task ReceiveEndpoint_MapsApplicationErrorsWithoutExposingCredentials()
+    {
+        var handler = new StubStockTransferReceiptHandler(new StockTransferReceiptException(
+            "stock_transfer_not_found", "StockTransfer was not found.", 404));
+        var context = CreateContext(out var body, out var loggerFactory, out var services);
+        using var serviceProvider = services;
+        var request = new ReceiveStockTransferHttpRequest(
+            [new ReceiveStockTransferLineHttpRequest(2001, 1)], "EMP001", "secret");
+        var endpoint = typeof(StockTransferEndpoints).GetMethod("ReceiveAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint.Invoke(null,
+            [1001L, request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(404, context.Response.StatusCode);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("stock_transfer_not_found", json.RootElement.GetProperty("code").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
     private static DefaultHttpContext CreateContext(
         out MemoryStream body,
         out ILoggerFactory loggerFactory,
@@ -168,6 +242,29 @@ public sealed class StockTransferHttpContractTests
         context.Response.Body = body;
         loggerFactory = LoggerFactory.Create(_ => { });
         return context;
+    }
+
+
+    private sealed class StubStockTransferReceiptHandler : IStockTransferReceiptCommandHandler
+    {
+        private readonly StockTransferReceivedDto? result;
+        private readonly StockTransferReceiptException? exception;
+
+        public StubStockTransferReceiptHandler(StockTransferReceivedDto result) => this.result = result;
+
+        public StubStockTransferReceiptHandler(StockTransferReceiptException exception) => this.exception = exception;
+
+        public ReceiveStockTransferCommand? Command { get; private set; }
+
+        public Task<StockTransferReceivedDto> HandleAsync(
+            ReceiveStockTransferCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            if (exception is not null)
+                throw exception;
+            return Task.FromResult(result!);
+        }
     }
 
     private sealed class StubStockTransferDispatchHandler : IStockTransferDispatchCommandHandler
