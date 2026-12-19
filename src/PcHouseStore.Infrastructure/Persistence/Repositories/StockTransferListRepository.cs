@@ -50,7 +50,7 @@ public sealed class StockTransferListRepository(PcHouseStoreDbContext dbContext)
               AND (@createdTo IS NULL OR transfer.created_at <= @createdTo)
               AND (
                     @searchPattern IS NULL
-                    OR transfer.id::text ILIKE @searchPattern ESCAPE E'\'
+                    OR transfer.id::text ILIKE @searchPattern ESCAPE E'\\'
                     OR EXISTS (
                         SELECT 1
                         FROM stock_transfer_line line
@@ -59,7 +59,7 @@ public sealed class StockTransferListRepository(PcHouseStoreDbContext dbContext)
                          AND item.company_id = line.company_id
                         WHERE line.transfer_id = transfer.id
                           AND line.company_id = transfer.company_id
-                          AND item.name ILIKE @searchPattern ESCAPE E'\'
+                          AND item.name ILIKE @searchPattern ESCAPE E'\\'
                     )
                   )
             """;
