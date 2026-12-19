@@ -181,6 +181,10 @@ public sealed class FinancialReconciliationPersistenceTests
                 .Where(item => item.ServiceOrderId == serviceOrderId)
                 .ExecuteUpdateAsync(update => update.SetProperty(item => item.ShopId, destinationShop.Id));
             context.ChangeTracker.Clear();
+            await context.ServiceDeposits
+                .Where(item => item.ServiceOrderId == serviceOrderId)
+                .ExecuteUpdateAsync(update => update.SetProperty(item => item.AvailableHeld, 9m));
+            context.ChangeTracker.Clear();
 
             var orderTotal = await context.ServiceOrders
                 .Where(order => order.Id == serviceOrderId)
@@ -197,9 +201,13 @@ public sealed class FinancialReconciliationPersistenceTests
             var result = await repository.RunServiceOrderBalanceCheckAsync(actor);
 
             Assert.Equal("FAILED", result.Status);
-            Assert.Equal(1, result.ErrorCount);
-            var finding = Assert.Single(result.Findings);
-            Assert.Equal("SERVICE_ORDER_BALANCE_MISMATCH", finding.CheckCode);
+            Assert.Equal(2, result.ErrorCount);
+            var finding = Assert.Single(result.Findings, item =>
+                item.CheckCode == "SERVICE_ORDER_BALANCE_MISMATCH");
+            var depositFinding = Assert.Single(result.Findings, item =>
+                item.CheckCode == "SERVICE_DEPOSIT_LIABILITY_MISMATCH");
+            Assert.Equal(10m, depositFinding.ExpectedAmount);
+            Assert.Equal(9m, depositFinding.ObservedAmount);
             Assert.Equal("SERVICE_ORDER", finding.AggregateType);
             Assert.Equal(serviceOrderId.ToString(System.Globalization.CultureInfo.InvariantCulture), finding.AggregateId);
             Assert.NotEqual(otherShopOrderId.ToString(System.Globalization.CultureInfo.InvariantCulture), finding.AggregateId);
@@ -217,7 +225,8 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Equal(seed.EmployeeId, persistedRun.InitiatedByEmployeeId);
             Assert.Equal(1, persistedRun.ErrorCount);
 
-            var persistedFinding = await context.FinancialReconciliationFindings.SingleAsync();
+            var persistedFinding = await context.FinancialReconciliationFindings
+                .SingleAsync(item => item.CheckCode == "SERVICE_ORDER_BALANCE_MISMATCH");
             using var sourceReferences = JsonDocument.Parse(persistedFinding.SourceReferencesJson);
             Assert.Equal(JsonValueKind.Array, sourceReferences.RootElement.ValueKind);
             var sourceEntries = sourceReferences.RootElement.EnumerateArray().ToArray();
@@ -235,12 +244,15 @@ public sealed class FinancialReconciliationPersistenceTests
             await context.ServiceOrders
                 .Where(order => order.Id == serviceOrderId)
                 .ExecuteUpdateAsync(update => update.SetProperty(order => order.BalanceDue, expectedBalance));
+            await context.ServiceDeposits
+                .Where(item => item.ServiceOrderId == serviceOrderId)
+                .ExecuteUpdateAsync(update => update.SetProperty(item => item.AvailableHeld, 10m));
             var passed = await repository.RunServiceOrderBalanceCheckAsync(actor);
             Assert.Equal("PASSED", passed.Status);
             Assert.Equal(0, passed.ErrorCount);
             Assert.Empty(passed.Findings);
             Assert.Equal(2, await context.FinancialReconciliationRuns.CountAsync());
-            Assert.Equal(1, await context.FinancialReconciliationFindings.CountAsync());
+            Assert.Equal(2, await context.FinancialReconciliationFindings.CountAsync());
         }
         finally
         {
