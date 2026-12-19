@@ -130,6 +130,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.FinancialReconciliationRun => FinancialReconciliationPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.StockTransferCreate => StockTransferCreatePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.StockTransferDispatch => StockTransferDispatchPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.StockTransferReceive => StockTransferReceivePermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)

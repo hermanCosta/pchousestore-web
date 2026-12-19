@@ -42,7 +42,8 @@ public enum EmployeeProtectedOperation
     PaymentRefundVoid,
     FinancialReconciliationRun,
     StockTransferCreate,
-    StockTransferDispatch
+    StockTransferDispatch,
+    StockTransferReceive
 }
 
 public static class ServiceOrderHistoryNotePermission

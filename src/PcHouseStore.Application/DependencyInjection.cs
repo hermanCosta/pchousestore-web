@@ -64,6 +64,8 @@ public static class DependencyInjection
         services.TryAddScoped<IStockTransferCreationCommandHandler, StockTransferCreationCommandHandler>();
         services.TryAddSingleton<StockTransferDispatchValidator>();
         services.TryAddScoped<IStockTransferDispatchCommandHandler, StockTransferDispatchCommandHandler>();
+        services.TryAddSingleton<StockTransferReceiptValidator>();
+        services.TryAddScoped<IStockTransferReceiptCommandHandler, StockTransferReceiptCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
