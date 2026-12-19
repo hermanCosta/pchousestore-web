@@ -141,10 +141,10 @@ public sealed class FinancialReconciliationRepository(
 
         var depositSnapshots = await db.ServiceDeposits.AsNoTracking()
             .Where(deposit => deposit.CompanyId == companyId && deposit.ShopId == shopId)
+            .OrderBy(deposit => deposit.Id)
             .Select(deposit => new DepositSnapshot(
                 deposit.Id, deposit.ServiceOrderId, deposit.CurrencyCode, deposit.TargetAmount,
                 deposit.AvailableHeld, deposit.Status, deposit.TermsSnapshot))
-            .OrderBy(deposit => deposit.Id)
             .ToListAsync(cancellationToken);
         var depositIds = depositSnapshots.Select(deposit => deposit.Id).ToArray();
         var depositPayments = depositIds.Length == 0
