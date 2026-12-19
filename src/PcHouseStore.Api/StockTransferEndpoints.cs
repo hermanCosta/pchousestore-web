@@ -10,6 +10,7 @@ public static class StockTransferEndpoints
     {
         var transfers = routes.MapGroup("/api/v1/stock-transfers").RequireAuthorization("ShopApi");
         transfers.MapPost("", CreateAsync);
+        transfers.MapPost("/{stockTransferId:long}/dispatch", DispatchAsync);
         return routes;
     }
 
@@ -52,6 +53,44 @@ public static class StockTransferEndpoints
         }
     }
 
+    private static async Task<IResult> DispatchAsync(
+        long stockTransferId,
+        DispatchStockTransferHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IStockTransferDispatchCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        try
+        {
+            var result = await handler.HandleAsync(new DispatchStockTransferCommand(
+                stockTransferId,
+                Credentials(request.EmployeeCode, request.EmployeePassword),
+                key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (StockTransferDispatchException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("StockTransferDispatch").LogError(exception,
+                "StockTransfer dispatch failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The StockTransfer could not be dispatched.");
+        }
+    }
+
     private static EmployeeCredentialChallenge? Credentials(string? employeeCode, string? employeePassword) =>
         employeeCode is null || employeePassword is null
             ? null
@@ -73,3 +112,5 @@ public sealed record CreateStockTransferHttpRequest(
     string? EmployeePassword);
 
 public sealed record CreateStockTransferLineHttpRequest(long ProductCatalogItemId, int Quantity);
+
+public sealed record DispatchStockTransferHttpRequest(string? EmployeeCode, string? EmployeePassword);
