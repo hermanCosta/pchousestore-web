@@ -73,6 +73,12 @@ public sealed class FinancialReconciliationSalesStockTests
                 IsQuantityTrackedProduct = true, QuantityOnHand = 5, QuantityReserved = 0
             };
             context.AddRange(saleItem, inventory);
+            context.InventoryMovements.Add(new InventoryMovementRecord
+            {
+                CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
+                ShopInventoryId = inventory.Id, QuantityDelta = 5, MovementKind = "RECEIPT",
+                EmployeeId = employee.Id, OccurredAt = now, Reason = "Initial reconciliation test stock receipt."
+            });
             await context.SaveChangesAsync();
 
             var cashMethod = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
@@ -106,6 +112,7 @@ public sealed class FinancialReconciliationSalesStockTests
                 EmployeeId = employee.Id, OccurredAt = now.AddMinutes(1), Reason = $"Sale {sale.Id} full settlement.",
                 SaleId = sale.Id, SaleItemId = saleItem.Id
             });
+            inventory.QuantityOnHand = 0;
             await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
             var reconciledRun = await repository.RunServiceOrderBalanceCheckAsync(actor);
@@ -119,6 +126,7 @@ public sealed class FinancialReconciliationSalesStockTests
                 EmployeeId = employee.Id, OccurredAt = now.AddMinutes(2), Reason = $"Duplicate Sale {sale.Id} consumption.",
                 SaleId = sale.Id, SaleItemId = saleItem.Id
             });
+            inventory.QuantityOnHand = -1;
             await context.SaveChangesAsync();
             context.ChangeTracker.Clear();
             var duplicateRun = await repository.RunServiceOrderBalanceCheckAsync(actor);
