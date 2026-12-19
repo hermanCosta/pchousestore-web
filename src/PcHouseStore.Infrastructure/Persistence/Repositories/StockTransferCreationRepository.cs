@@ -1,0 +1,360 @@
+using System.Data;
+using System.Data.Common;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+using NpgsqlTypes;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.Stock.Transfers;
+using PcHouseStore.Infrastructure.Persistence;
+
+namespace PcHouseStore.Infrastructure.Persistence.Repositories;
+
+public sealed class StockTransferCreationRepository(
+    PcHouseStoreDbContext dbContext,
+    TimeProvider timeProvider) : IStockTransferCreationRepository
+{
+    private const string OperationCode = "STOCK_TRANSFER_CREATE";
+    private const string ResourceType = "Shop";
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    public async Task<StockTransferCreatedDto> CreateAsync(
+        CreateStockTransferCommand command,
+        long companyId,
+        long sourceShopId,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default)
+    {
+        var lines = command.Lines!;
+        var orderedLines = lines.OrderBy(line => line.ProductCatalogItemId).ToArray();
+        var requestHash = CalculateRequestHash(command.DestinationShopId, orderedLines);
+
+        try
+        {
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(
+                IsolationLevel.ReadCommitted, cancellationToken);
+            await dbContext.Database.ExecuteSqlRawAsync(
+                "SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '15s';", cancellationToken);
+
+            var company = await dbContext.Companies.AsNoTracking()
+                .SingleOrDefaultAsync(record => record.Id == companyId && record.IsActive, cancellationToken);
+            var sourceShop = await dbContext.Shops.AsNoTracking()
+                .SingleOrDefaultAsync(shop =>
+                    shop.Id == sourceShopId && shop.CompanyId == companyId && shop.IsActive,
+                    cancellationToken);
+            if (company is null || sourceShop is null)
+                throw new StockTransferCreationException(
+                    "shop_session_required", "The active ShopSession is no longer valid.", 401);
+
+            var claim = await ClaimIdempotencyAsync(
+                sourceShopId, command.IdempotencyKey, requestHash, cancellationToken);
+            if (claim is IdempotencyReplay replay)
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return JsonSerializer.Deserialize<StockTransferCreatedDto>(replay.ResponseBody, JsonOptions)
+                    ?? throw new InvalidOperationException("The stored StockTransfer response is invalid.");
+            }
+
+            var destinationShop = await dbContext.Shops.AsNoTracking()
+                .SingleOrDefaultAsync(shop =>
+                    shop.Id == command.DestinationShopId && shop.CompanyId == companyId && shop.IsActive,
+                    cancellationToken);
+            if (destinationShop is null)
+                throw new StockTransferCreationException(
+                    "destination_shop_not_found",
+                    "The destination Shop was not found or is not active in this Company.",
+                    404);
+
+            if (destinationShop.Id == sourceShopId)
+                throw new StockTransferCreationException(
+                    "stock_transfer_same_shop",
+                    "The source and destination Shops must be different.",
+                    400);
+
+            var productIds = orderedLines.Select(line => line.ProductCatalogItemId).ToArray();
+            var products = await dbContext.CatalogItems.AsNoTracking()
+                .Where(item => item.CompanyId == companyId && productIds.Contains(item.Id))
+                .Select(item => new
+                {
+                    item.Id,
+                    item.Kind,
+                    item.InventoryTrackingMode,
+                    item.IsActive
+                })
+                .ToListAsync(cancellationToken);
+
+            if (products.Count != productIds.Length)
+                throw new StockTransferCreationException(
+                    "stock_transfer_product_not_found",
+                    "One or more selected Products were not found in this Company.",
+                    404);
+
+            if (products.Any(product => !product.IsActive))
+                throw new StockTransferCreationException(
+                    "stock_transfer_product_inactive",
+                    "All selected Products must be active.",
+                    409);
+
+            if (products.Any(product =>
+                    product.Kind != "PRODUCT" || product.InventoryTrackingMode != "QUANTITY"))
+                throw new StockTransferCreationException(
+                    "stock_transfer_product_not_quantity_tracked",
+                    "StockTransfers support quantity-tracked Products only.",
+                    409);
+
+            var now = timeProvider.GetUtcNow().UtcDateTime;
+            var transferId = await InsertTransferAsync(
+                companyId, sourceShopId, destinationShop.Id, actor.EmployeeId, now, cancellationToken);
+
+            var createdLines = new List<StockTransferCreatedLineDto>(orderedLines.Length);
+            foreach (var line in orderedLines)
+            {
+                var lineId = await InsertTransferLineAsync(
+                    transferId, companyId, sourceShopId, destinationShop.Id,
+                    line.ProductCatalogItemId, line.Quantity, cancellationToken);
+                createdLines.Add(new StockTransferCreatedLineDto(
+                    lineId, line.ProductCatalogItemId, line.Quantity));
+            }
+
+            var response = new StockTransferCreatedDto(
+                transferId,
+                sourceShopId,
+                destinationShop.Id,
+                "DRAFT",
+                now,
+                actor.EmployeeId,
+                actor.EmployeeNameSnapshot,
+                createdLines);
+
+            await CompleteIdempotencyAsync(
+                sourceShopId,
+                command.IdempotencyKey,
+                JsonSerializer.Serialize(response, JsonOptions),
+                now,
+                cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+            return response;
+        }
+        catch (StockTransferCreationException)
+        {
+            dbContext.ChangeTracker.Clear();
+            throw;
+        }
+        catch (PostgresException exception) when (exception.SqlState is "55P03" or "57014")
+        {
+            dbContext.ChangeTracker.Clear();
+            throw new StockTransferCreationException(
+                "stock_transfer_conflict",
+                "The transfer or inventory is being changed by another request. Retry with the same Idempotency-Key.",
+                409,
+                exception);
+        }
+        catch (PostgresException exception) when (exception.SqlState is "23503" or "23505" or "23514" or "22003")
+        {
+            dbContext.ChangeTracker.Clear();
+            throw new StockTransferCreationException(
+                "stock_transfer_persistence_conflict",
+                "The selected Shop or Product is no longer eligible for this StockTransfer.",
+                409,
+                exception);
+        }
+        catch
+        {
+            dbContext.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private async Task<long> InsertTransferAsync(
+        long companyId,
+        long sourceShopId,
+        long destinationShopId,
+        long employeeId,
+        DateTime createdAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = CreateCommand("""
+            INSERT INTO stock_transfer
+                (company_id, source_shop_id, destination_shop_id, status, created_by_employee_id, created_at)
+            VALUES
+                (@company_id, @source_shop_id, @destination_shop_id, 'DRAFT', @employee_id, @created_at)
+            RETURNING id
+            """);
+        Add(command, "company_id", NpgsqlDbType.Bigint, companyId);
+        Add(command, "source_shop_id", NpgsqlDbType.Bigint, sourceShopId);
+        Add(command, "destination_shop_id", NpgsqlDbType.Bigint, destinationShopId);
+        Add(command, "employee_id", NpgsqlDbType.Bigint, employeeId);
+        Add(command, "created_at", NpgsqlDbType.TimestampTz, createdAt);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
+    }
+
+    private async Task<long> InsertTransferLineAsync(
+        long transferId,
+        long companyId,
+        long sourceShopId,
+        long destinationShopId,
+        long productId,
+        int quantity,
+        CancellationToken cancellationToken)
+    {
+        await using var command = CreateCommand("""
+            INSERT INTO stock_transfer_line
+                (transfer_id, company_id, source_shop_id, destination_shop_id,
+                 product_catalog_item_id, is_quantity_tracked_product, quantity_requested)
+            VALUES
+                (@transfer_id, @company_id, @source_shop_id, @destination_shop_id,
+                 @product_id, TRUE, @quantity)
+            RETURNING id
+            """);
+        Add(command, "transfer_id", NpgsqlDbType.Bigint, transferId);
+        Add(command, "company_id", NpgsqlDbType.Bigint, companyId);
+        Add(command, "source_shop_id", NpgsqlDbType.Bigint, sourceShopId);
+        Add(command, "destination_shop_id", NpgsqlDbType.Bigint, destinationShopId);
+        Add(command, "product_id", NpgsqlDbType.Bigint, productId);
+        Add(command, "quantity", NpgsqlDbType.Integer, quantity);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
+    }
+
+    private async Task<IdempotencyClaim> ClaimIdempotencyAsync(
+        long shopId,
+        Guid key,
+        string requestHash,
+        CancellationToken cancellationToken)
+    {
+        var connection = dbContext.Database.GetDbConnection();
+        await using var command = CreateCommand("""
+            INSERT INTO idempotency_record
+                (shop_id, operation_code, resource_type, resource_id, idempotency_key, request_hash, created_at)
+            VALUES
+                (@shop_id, @operation_code, @resource_type, @resource_id, @idempotency_key, @request_hash, @created_at)
+            ON CONFLICT (shop_id, operation_code, resource_type, resource_id, idempotency_key) DO NOTHING
+            RETURNING id
+            """);
+        Add(command, "shop_id", NpgsqlDbType.Bigint, shopId);
+        Add(command, "operation_code", NpgsqlDbType.Varchar, OperationCode);
+        Add(command, "resource_type", NpgsqlDbType.Varchar, ResourceType);
+        Add(command, "resource_id", NpgsqlDbType.Bigint, shopId);
+        Add(command, "idempotency_key", NpgsqlDbType.Uuid, key);
+        Add(command, "request_hash", NpgsqlDbType.Char, requestHash);
+        Add(command, "created_at", NpgsqlDbType.TimestampTz, timeProvider.GetUtcNow().UtcDateTime);
+        if (await command.ExecuteScalarAsync(cancellationToken) is long)
+            return new IdempotencyClaimed();
+
+        await using var query = connection.CreateCommand();
+        query.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+        query.CommandText = """
+            SELECT id, request_hash, response_status, response_body::text, expires_at
+            FROM idempotency_record
+            WHERE shop_id = @shop_id AND operation_code = @operation_code
+              AND resource_type = @resource_type AND resource_id = @resource_id
+              AND idempotency_key = @idempotency_key
+            FOR UPDATE
+            """;
+        Add(query, "shop_id", NpgsqlDbType.Bigint, shopId);
+        Add(query, "operation_code", NpgsqlDbType.Varchar, OperationCode);
+        Add(query, "resource_type", NpgsqlDbType.Varchar, ResourceType);
+        Add(query, "resource_id", NpgsqlDbType.Bigint, shopId);
+        Add(query, "idempotency_key", NpgsqlDbType.Uuid, key);
+
+        await using var reader = await query.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            throw new InvalidOperationException("The StockTransfer idempotency claim could not be loaded.");
+
+        var id = reader.GetInt64(0);
+        var existingHash = reader.GetString(1).Trim();
+        var responseStatus = reader.IsDBNull(2) ? (int?)null : reader.GetInt32(2);
+        var responseBody = reader.IsDBNull(3) ? null : reader.GetString(3);
+        var expiresAt = reader.IsDBNull(4)
+            ? (DateTime?)null
+            : DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc);
+        await reader.DisposeAsync();
+
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        if (expiresAt is DateTime expiry && expiry <= now)
+        {
+            await using var delete = connection.CreateCommand();
+            delete.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+            delete.CommandText = "DELETE FROM idempotency_record WHERE id = @id AND expires_at <= @now";
+            Add(delete, "id", NpgsqlDbType.Bigint, id);
+            Add(delete, "now", NpgsqlDbType.TimestampTz, now);
+            await delete.ExecuteNonQueryAsync(cancellationToken);
+            return await ClaimIdempotencyAsync(shopId, key, requestHash, cancellationToken);
+        }
+
+        if (!string.Equals(existingHash, requestHash, StringComparison.Ordinal))
+            throw new StockTransferCreationException(
+                "idempotency_key_reused",
+                "This Idempotency-Key was already used for a different StockTransfer request.",
+                409);
+
+        if (responseStatus is null || responseBody is null)
+            throw new StockTransferCreationException(
+                "idempotency_request_in_progress",
+                "The StockTransfer request is still being processed. Retry with the same Idempotency-Key.",
+                409);
+
+        return new IdempotencyReplay(responseBody);
+    }
+
+    private async Task CompleteIdempotencyAsync(
+        long shopId,
+        Guid key,
+        string responseBody,
+        DateTime completedAt,
+        CancellationToken cancellationToken)
+    {
+        await using var command = CreateCommand("""
+            UPDATE idempotency_record
+            SET response_status = 201, response_body = @response_body,
+                completed_at = @completed_at, expires_at = @expires_at
+            WHERE shop_id = @shop_id AND operation_code = @operation_code
+              AND resource_type = @resource_type AND resource_id = @resource_id
+              AND idempotency_key = @idempotency_key AND completed_at IS NULL
+            """);
+        Add(command, "response_body", NpgsqlDbType.Jsonb, responseBody);
+        Add(command, "completed_at", NpgsqlDbType.TimestampTz, completedAt);
+        Add(command, "expires_at", NpgsqlDbType.TimestampTz, completedAt.AddHours(24));
+        Add(command, "shop_id", NpgsqlDbType.Bigint, shopId);
+        Add(command, "operation_code", NpgsqlDbType.Varchar, OperationCode);
+        Add(command, "resource_type", NpgsqlDbType.Varchar, ResourceType);
+        Add(command, "resource_id", NpgsqlDbType.Bigint, shopId);
+        Add(command, "idempotency_key", NpgsqlDbType.Uuid, key);
+        if (await command.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new InvalidOperationException("The StockTransfer idempotency claim could not be completed.");
+    }
+
+    private DbCommand CreateCommand(string commandText)
+    {
+        var command = dbContext.Database.GetDbConnection().CreateCommand();
+        command.Transaction = dbContext.Database.CurrentTransaction!.GetDbTransaction();
+        command.CommandText = commandText;
+        return command;
+    }
+
+    private static string CalculateRequestHash(
+        long destinationShopId,
+        IReadOnlyList<StockTransferLineSelection> lines)
+    {
+        var payload = JsonSerializer.Serialize(new
+        {
+            destinationShopId,
+            lines = lines.Select(line => new
+            {
+                productCatalogItemId = line.ProductCatalogItemId,
+                quantity = line.Quantity
+            }).ToArray()
+        }, JsonOptions);
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+    }
+
+    private static void Add(DbCommand command, string name, NpgsqlDbType type, object value) =>
+        command.Parameters.Add(new NpgsqlParameter(name, type) { Value = value });
+
+    private abstract record IdempotencyClaim;
+    private sealed record IdempotencyClaimed : IdempotencyClaim;
+    private sealed record IdempotencyReplay(string ResponseBody) : IdempotencyClaim;
+}

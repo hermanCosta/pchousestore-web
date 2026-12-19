@@ -47,7 +47,7 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(54, appendOnlyTriggers.Length);
+            Assert.Equal(59, appendOnlyTriggers.Length);
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains(
                     "trg_inventory_movement_validate_stock_return_in|inventory_movement",
@@ -63,6 +63,10 @@ public sealed class PostgreSqlPersistenceConstraintTests
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_payment_transaction_mutation_guard|payment_transaction", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_financial_reconciliation_run_guard|financial_reconciliation_run", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_financial_reconciliation_finding_guard|financial_reconciliation_finding", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_payment_allocation_mutation_guard|payment_allocation", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_payment_transaction_integrity|payment_transaction", StringComparison.Ordinal));
@@ -76,6 +80,12 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 value.Contains("trg_service_deposit_event_source_integrity|service_deposit_event", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_payment_transaction_requires_deposit_event|payment_transaction", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_stock_transfer_header_guard|stock_transfer", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_stock_transfer_line_guard|stock_transfer_line", StringComparison.Ordinal));
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains("trg_inventory_movement_apply_stock_transfer|inventory_movement", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains("trg_deposit_application_requires_event|deposit_application", StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>

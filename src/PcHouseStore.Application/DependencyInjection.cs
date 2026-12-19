@@ -21,6 +21,8 @@ using PcHouseStore.Application.Finance.ServiceDeposits;
 using PcHouseStore.Application.Finance.CashClosing;
 using PcHouseStore.Application.Finance.Refunds;
 using PcHouseStore.Application.Stock.Returns;
+using PcHouseStore.Application.Stock.Transfers;
+using PcHouseStore.Application.Finance.Reconciliation;
 
 namespace PcHouseStore.Application;
 
@@ -45,6 +47,7 @@ public static class DependencyInjection
         services.TryAddScoped<ICashClosingCommandHandler, CashClosingCommandHandler>();
         services.TryAddSingleton<PaymentRefundValidator>();
         services.TryAddScoped<IPaymentRefundCommandHandler, PaymentRefundCommandHandler>();
+        services.TryAddScoped<IFinancialReconciliationCommandHandler, FinancialReconciliationCommandHandler>();
         services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
         services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();
         services.TryAddScoped<ISaleDetailsQueryHandler, SaleDetailsQueryHandler>();
@@ -54,7 +57,17 @@ public static class DependencyInjection
         services.TryAddSingleton<SaleCancellationValidator>();
         services.TryAddScoped<ISaleCancellationCommandHandler, SaleCancellationCommandHandler>();
         services.TryAddSingleton<StockReturnInspectionValidator>();
+        services.TryAddSingleton<StockReturnCreationValidator>();
         services.TryAddScoped<IStockReturnInspectionCommandHandler, StockReturnInspectionCommandHandler>();
+        services.TryAddScoped<IStockReturnCreationCommandHandler, StockReturnCreationCommandHandler>();
+        services.TryAddSingleton<StockTransferListQueryValidator>();
+        services.TryAddScoped<IStockTransferListQueryHandler, StockTransferListQueryHandler>();
+        services.TryAddSingleton<StockTransferCreationValidator>();
+        services.TryAddScoped<IStockTransferCreationCommandHandler, StockTransferCreationCommandHandler>();
+        services.TryAddSingleton<StockTransferDispatchValidator>();
+        services.TryAddScoped<IStockTransferDispatchCommandHandler, StockTransferDispatchCommandHandler>();
+        services.TryAddSingleton<StockTransferReceiptValidator>();
+        services.TryAddScoped<IStockTransferReceiptCommandHandler, StockTransferReceiptCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();

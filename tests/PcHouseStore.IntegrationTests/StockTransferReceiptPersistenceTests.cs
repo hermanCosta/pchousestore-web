@@ -1,0 +1,286 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.Stock.Transfers;
+using PcHouseStore.Infrastructure.Persistence;
+using PcHouseStore.Infrastructure.Persistence.Entities;
+using PcHouseStore.Infrastructure.Persistence.Repositories;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class StockTransferReceiptPersistenceTests
+{
+    [PostgreSqlFact]
+    public async Task ReceiveAsync_SupportsPartialAndFullReceiptAndReplaysWithoutDuplicateMovements()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_receipt_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 5);
+            var transferId = await CreateAndDispatchAsync(context, seed, 3);
+            var repository = new StockTransferReceiptRepository(context, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Receipt Actor", "EMPLOYEE");
+            var lineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", transferId));
+
+            var partialCommand = new ReceiveStockTransferCommand(
+                transferId, [new StockTransferReceiptLineSelection(lineId, 2)],
+                new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+            var partial = await repository.ReceiveAsync(
+                partialCommand, seed.CompanyId, seed.DestinationShopId, actor);
+            var replay = await repository.ReceiveAsync(
+                partialCommand, seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("PARTIALLY_RECEIVED", partial.Status);
+            Assert.Equal(2, partial.Lines.Single().QuantityReceived);
+            Assert.Equal(2, partial.Lines.Single().QuantityReceivedTotal);
+            Assert.Equal(1, partial.Lines.Single().QuantityOutstanding);
+            Assert.Equal(partial.Status, replay.Status);
+            Assert.Equal(partial.Lines, replay.Lines);
+            Assert.Equal(2, await ScalarAsync(context,
+                "SELECT quantity_on_hand FROM shop_inventory WHERE shop_id = @shop AND product_catalog_item_id = @product",
+                ("shop", seed.DestinationShopId), ("product", seed.ProductId)));
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM inventory_movement WHERE stock_transfer_line_id = @line AND movement_kind = 'TRANSFER_IN'",
+                ("line", lineId)));
+
+            var final = await repository.ReceiveAsync(
+                new ReceiveStockTransferCommand(
+                    transferId, [new StockTransferReceiptLineSelection(lineId, 1)],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("RECEIVED", final.Status);
+            Assert.Equal(1, final.Lines.Single().QuantityReceived);
+            Assert.Equal(3, final.Lines.Single().QuantityReceivedTotal);
+            Assert.Equal(0, final.Lines.Single().QuantityOutstanding);
+            Assert.Equal(3, await ScalarAsync(context,
+                "SELECT quantity_on_hand FROM shop_inventory WHERE shop_id = @shop AND product_catalog_item_id = @product",
+                ("shop", seed.DestinationShopId), ("product", seed.ProductId)));
+            Assert.Equal(2, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM inventory_movement WHERE stock_transfer_line_id = @line AND movement_kind = 'TRANSFER_IN'",
+                ("line", lineId)));
+            Assert.Equal(3, await ScalarAsync(context,
+                "SELECT COALESCE(SUM(quantity_delta), 0) FROM inventory_movement WHERE stock_transfer_line_id = @line AND movement_kind = 'TRANSFER_IN'",
+                ("line", lineId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task ReceiveAsync_RejectsOverReceiptAndWrongDestinationWithoutInventoryMovement()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_receipt_invalid_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 5);
+            var transferId = await CreateAndDispatchAsync(context, seed, 3);
+            var lineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", transferId));
+            var repository = new StockTransferReceiptRepository(context, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Receipt Actor", "EMPLOYEE");
+
+            var overReceipt = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+                repository.ReceiveAsync(
+                    new ReceiveStockTransferCommand(
+                        transferId, [new StockTransferReceiptLineSelection(lineId, 4)],
+                        new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                    seed.CompanyId, seed.DestinationShopId, actor));
+            Assert.Equal("stock_transfer_receipt_quantity_exceeded", overReceipt.Code);
+
+            var wrongShop = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+                repository.ReceiveAsync(
+                    new ReceiveStockTransferCommand(
+                        transferId, [new StockTransferReceiptLineSelection(lineId, 1)],
+                        new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                    seed.CompanyId, seed.SourceShopId, actor));
+            Assert.Equal("stock_transfer_not_found", wrongShop.Code);
+            Assert.Equal("IN_TRANSIT", await TextAsync(context,
+                "SELECT status FROM stock_transfer WHERE id = @transfer", ("transfer", transferId)));
+            Assert.Equal(0, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM inventory_movement WHERE movement_kind = 'TRANSFER_IN'"));
+            Assert.Equal(0, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM shop_inventory WHERE shop_id = @shop AND product_catalog_item_id = @product",
+                ("shop", seed.DestinationShopId), ("product", seed.ProductId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    private static async Task CreateSchemaAsync(string connectionString, string schema)
+    {
+        await using var admin = new NpgsqlConnection(connectionString);
+        await admin.OpenAsync();
+        await using var command = admin.CreateCommand();
+        command.CommandText = $"CREATE SCHEMA \"{schema}\"";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task DropSchemaAsync(string connectionString, string schema)
+    {
+        await using var admin = new NpgsqlConnection(connectionString);
+        await admin.OpenAsync();
+        await using var command = admin.CreateCommand();
+        command.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context, int initialQuantity)
+    {
+        var now = DateTime.UtcNow;
+        var company = new CompanyRecord
+        {
+            Name = "Stock Transfer Receipt Test",
+            Address = "Test",
+            ContactOne = "Test",
+            IsActive = true
+        };
+        context.Companies.Add(company);
+        await context.SaveChangesAsync();
+        var source = new ShopRecord
+        {
+            CompanyId = company.Id,
+            Code = "SOURCE",
+            Name = "Source Shop",
+            IsActive = true
+        };
+        var destination = new ShopRecord
+        {
+            CompanyId = company.Id,
+            Code = "DEST",
+            Name = "Destination Shop",
+            IsActive = true
+        };
+        var employee = new EmployeeRecord
+        {
+            CompanyId = company.Id,
+            EmployeeCode = "employee",
+            PasswordHash = "unused",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var category = new ProductCategoryRecord
+        {
+            CompanyId = company.Id,
+            Name = "Transfer Products",
+            Code = "TRANSFER",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.AddRange(source, destination, employee, category);
+        await context.SaveChangesAsync();
+        var product = new CatalogItemRecord
+        {
+            CompanyId = company.Id,
+            Kind = "PRODUCT",
+            Name = "Transfer Product",
+            ListPrice = 10m,
+            ProductCategoryId = category.Id,
+            InventoryTrackingMode = "QUANTITY",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.CatalogItems.Add(product);
+        await context.SaveChangesAsync();
+        var inventory = new ShopInventoryRecord
+        {
+            CompanyId = company.Id,
+            ShopId = source.Id,
+            ProductCatalogItemId = product.Id,
+            IsQuantityTrackedProduct = true,
+            QuantityOnHand = 0,
+            QuantityReserved = 0
+        };
+        context.ShopInventories.Add(inventory);
+        await context.SaveChangesAsync();
+        context.InventoryMovements.Add(new InventoryMovementRecord
+        {
+            CompanyId = company.Id,
+            ShopId = source.Id,
+            ProductCatalogItemId = product.Id,
+            ShopInventoryId = inventory.Id,
+            QuantityDelta = initialQuantity,
+            MovementKind = "RECEIPT",
+            EmployeeId = employee.Id,
+            OccurredAt = now,
+            Reason = "Initial stock for receipt test"
+        });
+        inventory.QuantityOnHand = initialQuantity;
+        await context.SaveChangesAsync();
+        return new Seed(company.Id, source.Id, destination.Id, employee.Id, product.Id);
+    }
+
+    private static async Task<long> CreateAndDispatchAsync(PcHouseStoreDbContext context, Seed seed, int quantity)
+    {
+        var creation = new StockTransferCreationRepository(context, TimeProvider.System);
+        var created = await creation.CreateAsync(
+            new CreateStockTransferCommand(seed.DestinationShopId,
+                [new StockTransferLineSelection(seed.ProductId, quantity)],
+                new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+            seed.CompanyId, seed.SourceShopId,
+            new ValidatedEmployee(seed.EmployeeId, "Creator", "EMPLOYEE"));
+        var dispatch = new StockTransferDispatchRepository(context, TimeProvider.System);
+        await dispatch.DispatchAsync(
+            new DispatchStockTransferCommand(created.Id,
+                new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+            seed.CompanyId, seed.SourceShopId,
+            new ValidatedEmployee(seed.EmployeeId, "Dispatcher", "EMPLOYEE"));
+        return created.Id;
+    }
+
+    private static async Task<int> ScalarAsync(
+        PcHouseStoreDbContext context, string sql, params (string Name, object Value)[] parameters)
+    {
+        var connection = context.Database.GetDbConnection();
+        var close = connection.State != System.Data.ConnectionState.Open;
+        if (close) await connection.OpenAsync();
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            foreach (var (name, value) in parameters)
+                command.Parameters.Add(new NpgsqlParameter(name, value));
+            return Convert.ToInt32(await command.ExecuteScalarAsync());
+        }
+        finally { if (close) await connection.CloseAsync(); }
+    }
+
+    private static async Task<string> TextAsync(
+        PcHouseStoreDbContext context, string sql, params (string Name, object Value)[] parameters)
+    {
+        var connection = context.Database.GetDbConnection();
+        var close = connection.State != System.Data.ConnectionState.Open;
+        if (close) await connection.OpenAsync();
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            foreach (var (name, value) in parameters)
+                command.Parameters.Add(new NpgsqlParameter(name, value));
+            return (string)(await command.ExecuteScalarAsync())!;
+        }
+        finally { if (close) await connection.CloseAsync(); }
+    }
+
+    private sealed record Seed(long CompanyId, long SourceShopId, long DestinationShopId, long EmployeeId, long ProductId);
+}

@@ -8,9 +8,43 @@ public static class StockReturnEndpoints
 {
     public static IEndpointRouteBuilder MapStockReturnEndpoints(this IEndpointRouteBuilder routes)
     {
-        routes.MapGroup("/api/v1/stock-returns").RequireAuthorization("ShopApi")
-            .MapPost("/{stockReturnId:long}/lines/{lineId:long}/inspection", InspectLineAsync);
+        var returns = routes.MapGroup("/api/v1/stock-returns").RequireAuthorization("ShopApi");
+        returns.MapPost("", CreateAsync);
+        returns.MapPost("/{stockReturnId:long}/lines/{lineId:long}/inspection", InspectLineAsync);
         return routes;
+    }
+
+    private static async Task<IResult> CreateAsync(
+        CreateStockReturnHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IStockReturnCreationCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null) return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        try
+        {
+            var result = await handler.HandleAsync(new CreateStockReturnCommand(
+                request.SaleId, request.ServiceOrderId, request.RefundPaymentTransactionId,
+                request.Lines?.Select(line => new StockReturnLineSelection(line.SourceItemId, line.Quantity)).ToArray(),
+                request.Notes, Credentials(request.EmployeeCode, request.EmployeePassword), key), cancellationToken);
+            return Results.Json(result, statusCode: StatusCodes.Status201Created);
+        }
+        catch (StockReturnCreationException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("StockReturnCreation").LogError(exception,
+                "StockReturn creation failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The StockReturn could not be registered.");
+        }
     }
 
     private static async Task<IResult> InspectLineAsync(
@@ -23,12 +57,11 @@ public static class StockReturnEndpoints
         if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
             return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
 
-        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
-            ? null : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
         try
         {
             var result = await handler.HandleAsync(new InspectStockReturnLineCommand(
-                stockReturnId, lineId, request.Disposition, credentials, key), cancellationToken);
+                stockReturnId, lineId, request.Disposition, Credentials(request.EmployeeCode, request.EmployeePassword), key, request.RestockQuantity),
+                cancellationToken);
             return Results.Ok(result);
         }
         catch (StockReturnInspectionException exception)
@@ -44,6 +77,11 @@ public static class StockReturnEndpoints
         }
     }
 
+    private static EmployeeCredentialChallenge? Credentials(string? employeeCode, string? employeePassword) =>
+        employeeCode is null || employeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(employeeCode, employeePassword);
+
     private static IResult Error(HttpContext context, int statusCode, string code, string message)
     {
         var body = new Dictionary<string, object?> { ["code"] = code, ["message"] = message };
@@ -52,5 +90,16 @@ public static class StockReturnEndpoints
     }
 }
 
+public sealed record CreateStockReturnHttpRequest(
+    long? SaleId,
+    long? ServiceOrderId,
+    long? RefundPaymentTransactionId,
+    IReadOnlyList<CreateStockReturnLineHttpRequest>? Lines,
+    string? Notes,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record CreateStockReturnLineHttpRequest(long SourceItemId, int Quantity);
+
 public sealed record InspectStockReturnLineHttpRequest(
-    string? Disposition, string? EmployeeCode, string? EmployeePassword);
+    string? Disposition, string? EmployeeCode, string? EmployeePassword, int? RestockQuantity = null);

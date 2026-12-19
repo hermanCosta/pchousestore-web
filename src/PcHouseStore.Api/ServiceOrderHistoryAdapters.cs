@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.Sales.Delivery;
 using PcHouseStore.Application.Sales.Cancellation;
+using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.Pickup;
@@ -61,7 +62,10 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.DailyCashCorrection or
             EmployeeProtectedOperation.PaymentRefundCreate or
             EmployeeProtectedOperation.PaymentRefundSettle or
-            EmployeeProtectedOperation.PaymentRefundVoid))
+            EmployeeProtectedOperation.PaymentRefundVoid or
+            EmployeeProtectedOperation.FinancialReconciliationRun or
+            EmployeeProtectedOperation.StockTransferCreate or
+            EmployeeProtectedOperation.StockTransferDispatch))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -123,6 +127,10 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.PaymentRefundSettle or
             EmployeeProtectedOperation.PaymentRefundVoid => PaymentRefundPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.DailyCashMovement => CashMovementPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.FinancialReconciliationRun => FinancialReconciliationPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.StockTransferCreate => StockTransferCreatePermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.StockTransferDispatch => StockTransferDispatchPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.StockTransferReceive => StockTransferReceivePermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)

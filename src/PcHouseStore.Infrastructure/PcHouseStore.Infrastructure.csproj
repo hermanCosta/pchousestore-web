@@ -21,6 +21,7 @@
     <Compile Include="Persistence/Repositories/ServiceDepositRepository.cs" />
     <Compile Include="Persistence/Repositories/CashClosingRepository.cs" />
     <Compile Include="Persistence/Repositories/PaymentRefundRepository.cs" />
+    <Compile Include="Persistence/Repositories/FinancialReconciliationRepository.cs" />
     <Compile Include="Persistence/Migrations/20261217030000_EnableOriginalTenderRefunds.cs" />
     <Compile Include="Persistence/Migrations/20261217040000_AllowFinalDepositRefundSettlement.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderSettlementStockConsumer.cs" />
@@ -29,6 +30,7 @@
     <Compile Include="Persistence/Configurations/ServiceDepositConfigurations.cs" />
     <Compile Include="Persistence/Configurations/PaymentMethodConfigurations.cs" />
     <Compile Include="Persistence/Configurations/CashClosingConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/FinancialReconciliationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/PaymentTransactionConfigurations.cs" />
     <Compile Include="Persistence/Configurations/SalesConfigurations.cs" />
     <Compile Include="Persistence/Configurations/ServiceOrderTransferRecordConfiguration.cs" />
@@ -56,9 +58,13 @@
     <Compile Include="Persistence/Migrations/20261217020000_AddDailyClosingForeignKeyIndexes.cs" />
     <Compile Include="Persistence/Migrations/20261217050000_AddStockReturnHeaderPersistence.cs" />
     <Compile Include="Persistence/Migrations/20261217060000_AddStockReturnLinePersistence.cs" />
+    <Compile Include="Persistence/Migrations/20261218040000_AddInterShopStockTransferPersistence.cs" />
     <Compile Include="Persistence/Migrations/20261217070000_AddStockReturnInventoryMovement.cs" />
     <Compile Include="Persistence/Migrations/20261217142115_AlignStockReturnInventoryMovementIndex.cs" />
     <Compile Include="Persistence/Migrations/20261217142115_AlignStockReturnInventoryMovementIndex.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261218010000_AlignStockReturnEligibilityWithRefundLifecycle.cs" />
+    <Compile Include="Persistence/Migrations/20261218020000_AllowPartialStockReturnLineSplit.cs" />
+    <Compile Include="Persistence/Migrations/20261218030000_AddFinancialReconciliationLedger.cs" />
     <Compile Include="Persistence/Migrations/20261214010000_AddServicePartConsumptionReversals.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.cs" />
     <Compile Include="Persistence/Migrations/20261213040000_AddManualPartsToBuyEntriesAndProductReferenceUrls.Designer.cs" />
@@ -76,6 +82,7 @@
     <Compile Include="Persistence/Entities/ServiceDepositEntities.cs" />
     <Compile Include="Persistence/Entities/PaymentMethodEntities.cs" />
     <Compile Include="Persistence/Entities/CashClosingEntities.cs" />
+    <Compile Include="Persistence/Entities/FinancialReconciliationEntities.cs" />
     <Compile Include="Persistence/Entities/PaymentTransactionEntities.cs" />
     <Compile Include="Persistence/Entities/SalesEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderTransferEntities.cs" />
@@ -107,6 +114,11 @@
     <Compile Include="Persistence/Repositories/SaleCancellationStockConsumer.cs" />
     <Compile Include="Persistence/Repositories/SaleCancellationRepository.cs" />
     <Compile Include="Persistence/Repositories/StockReturnInspectionRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockReturnCreationRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockTransferListRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockTransferCreationRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockTransferDispatchRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockTransferReceiptRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderStartWorkRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderDiagnosisRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderMarkNotFixedRepository.cs" />

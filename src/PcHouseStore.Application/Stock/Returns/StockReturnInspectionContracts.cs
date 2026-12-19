@@ -4,11 +4,12 @@ namespace PcHouseStore.Application.Stock.Returns;
 
 public sealed record InspectStockReturnLineCommand(
     long StockReturnId, long StockReturnLineId, string? Disposition,
-    EmployeeCredentialChallenge? EmployeeCredentials, Guid IdempotencyKey);
+    EmployeeCredentialChallenge? EmployeeCredentials, Guid IdempotencyKey, int? RestockQuantity = null);
 
 public sealed record StockReturnLineInspectionDto(
     string StockReturnId, string StockReturnLineId, string InspectionStatus,
-    string Disposition, DateTime InspectedAtUtc, long InspectedByEmployeeId, string EmployeeNameSnapshot);
+    string Disposition, DateTime InspectedAtUtc, long InspectedByEmployeeId, string EmployeeNameSnapshot,
+    string? PendingRemainderLineId = null);
 
 public sealed class StockReturnInspectionException(
     string code, string message, int statusCode, Exception? innerException = null)
