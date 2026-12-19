@@ -426,6 +426,7 @@ app.MapPaymentRefundEndpoints();
 app.MapFinancialReconciliationEndpoints();
 app.MapStockReturnEndpoints();
 app.MapStockTransferEndpoints();
+app.MapStockTransferDetailsEndpoints();
 
 app.MapGet("/connect/logout", async (HttpContext context, PcHouseStoreDbContext db) =>
 {
