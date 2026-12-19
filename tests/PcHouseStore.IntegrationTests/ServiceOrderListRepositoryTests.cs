@@ -4,7 +4,6 @@ using Npgsql;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Listing;
-using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
 using PcHouseStore.Infrastructure.Persistence.Queries;
