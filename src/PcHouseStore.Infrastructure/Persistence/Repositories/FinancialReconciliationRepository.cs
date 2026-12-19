@@ -23,7 +23,13 @@ public sealed class FinancialReconciliationRepository(
     private sealed record DepositEventSource(long Id, long ServiceDepositId, long ServiceOrderId,
         long ShopId, long EmployeeId, string EventType, decimal Amount, long? PaymentTransactionId,
         long? DepositApplicationId, string? Reason, string? TermsSnapshot, string? EvidenceReference);
-    private const string CheckSetVersion = "FIN-01-V2";
+    private sealed record PaymentSnapshot(long Id, long ShopId, long? SaleId, long? ServiceOrderId,
+        long? ServiceDepositId, string Kind, string Status, string CurrencyCode, decimal AmountApplied,
+        decimal CashRoundingAdjustment, long? OriginalTransactionId, DateTime? SettledAt);
+    private sealed record AllocationSnapshot(long Id, long PaymentTransactionId, string MethodCode,
+        decimal AmountApplied, decimal? AmountTendered, decimal? ChangeAmount, decimal? CashPaidOut,
+        decimal? CardRefundedAmount, long? OriginalPaymentAllocationId, string? ProviderReference);
+    private const string CheckSetVersion = "FIN-01-V3";
 
     public async Task<FinancialReconciliationRunDto> RunServiceOrderBalanceCheckAsync(
         ValidatedEmployee actor, CancellationToken cancellationToken = default)
@@ -298,6 +304,279 @@ public sealed class FinancialReconciliationRepository(
                             .Concat(eventsForDeposit.Select(item =>
                                 new ReconciliationReference("SERVICE_DEPOSIT_EVENT", item.Id))),
                         JsonSerializerOptions.Web),
+                    CreatedAt = now
+                });
+            }
+        }
+
+        var saleIds = await db.Sales.AsNoTracking()
+            .Where(sale => sale.CompanyId == companyId && sale.ShopId == shopId)
+            .Select(sale => sale.Id)
+            .ToArrayAsync(cancellationToken);
+        var scopedPayments = await db.PaymentTransactions.AsNoTracking()
+            .Where(payment => payment.CompanyId == companyId &&
+                (payment.ShopId == shopId ||
+                 (payment.ServiceOrderId.HasValue && orderIds.Contains(payment.ServiceOrderId.Value)) ||
+                 (payment.ServiceDepositId.HasValue && depositIds.Contains(payment.ServiceDepositId.Value)) ||
+                 (payment.SaleId.HasValue && saleIds.Contains(payment.SaleId.Value))))
+            .Select(payment => new PaymentSnapshot(
+                payment.Id, payment.ShopId, payment.SaleId, payment.ServiceOrderId,
+                payment.ServiceDepositId, payment.Kind, payment.Status, payment.CurrencyCode,
+                payment.AmountApplied, payment.CashRoundingAdjustment,
+                payment.OriginalTransactionId, payment.SettledAt))
+            .ToListAsync(cancellationToken);
+        var scopedPaymentIds = scopedPayments.Select(payment => payment.Id).ToArray();
+        var originalTransactionIds = scopedPayments
+            .Where(payment => payment.Kind is "PAYMENT" or "DEPOSIT_RECEIPT")
+            .Select(payment => payment.Id)
+            .Concat(scopedPayments.Where(payment => payment.OriginalTransactionId.HasValue)
+                .Select(payment => payment.OriginalTransactionId!.Value))
+            .Distinct()
+            .ToArray();
+        var originalAllocationIds = originalTransactionIds.Length == 0
+            ? Array.Empty<long>()
+            : await db.PaymentAllocations.AsNoTracking()
+                .Where(allocation => originalTransactionIds.Contains(allocation.PaymentTransactionId) &&
+                                     allocation.OriginalPaymentAllocationId == null)
+                .Select(allocation => allocation.Id)
+                .ToArrayAsync(cancellationToken);
+        var refundsByHeader = originalTransactionIds.Length == 0
+            ? Array.Empty<long>()
+            : await db.PaymentTransactions.AsNoTracking()
+                .Where(payment => payment.CompanyId == companyId &&
+                                  payment.OriginalTransactionId.HasValue &&
+                                  originalTransactionIds.Contains(payment.OriginalTransactionId.Value) &&
+                                  (payment.Kind == "REFUND" || payment.Kind == "DEPOSIT_REFUND"))
+                .Select(payment => payment.Id)
+                .ToArrayAsync(cancellationToken);
+        var refundsByAllocation = originalAllocationIds.Length == 0
+            ? Array.Empty<long>()
+            : await db.PaymentAllocations.AsNoTracking()
+                .Where(allocation => allocation.OriginalPaymentAllocationId.HasValue &&
+                                     originalAllocationIds.Contains(allocation.OriginalPaymentAllocationId.Value))
+                .Select(allocation => allocation.PaymentTransactionId)
+                .Distinct()
+                .ToArrayAsync(cancellationToken);
+        var relevantPaymentIds = scopedPaymentIds
+            .Concat(originalTransactionIds)
+            .Concat(refundsByHeader)
+            .Concat(refundsByAllocation)
+            .Distinct()
+            .ToArray();
+        var paymentRows = relevantPaymentIds.Length == 0
+            ? new List<PaymentSnapshot>()
+            : await db.PaymentTransactions.AsNoTracking()
+                .Where(payment => payment.CompanyId == companyId && relevantPaymentIds.Contains(payment.Id))
+                .Select(payment => new PaymentSnapshot(
+                    payment.Id, payment.ShopId, payment.SaleId, payment.ServiceOrderId,
+                    payment.ServiceDepositId, payment.Kind, payment.Status, payment.CurrencyCode,
+                    payment.AmountApplied, payment.CashRoundingAdjustment,
+                    payment.OriginalTransactionId, payment.SettledAt))
+                .ToListAsync(cancellationToken);
+        var allocationRows = relevantPaymentIds.Length == 0
+            ? new List<AllocationSnapshot>()
+            : await (
+                from allocation in db.PaymentAllocations.AsNoTracking()
+                join method in db.PaymentMethods.AsNoTracking()
+                    on allocation.PaymentMethodId equals method.Id
+                where relevantPaymentIds.Contains(allocation.PaymentTransactionId)
+                select new AllocationSnapshot(
+                    allocation.Id, allocation.PaymentTransactionId, method.Code,
+                    allocation.AmountApplied, allocation.AmountTendered, allocation.ChangeAmount,
+                    allocation.CashPaidOut, allocation.CardRefundedAmount,
+                    allocation.OriginalPaymentAllocationId, allocation.ProviderReference))
+                .ToListAsync(cancellationToken);
+        var paymentsById = paymentRows.ToDictionary(payment => payment.Id);
+        var allocationsByPayment = allocationRows.GroupBy(allocation => allocation.PaymentTransactionId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        var allocationsById = allocationRows.ToDictionary(allocation => allocation.Id);
+
+        foreach (var payment in paymentRows)
+        {
+            var paymentAllocations = allocationsByPayment.GetValueOrDefault(payment.Id) ?? [];
+            var allocationTotal = paymentAllocations.Sum(allocation => allocation.AmountApplied);
+            var issues = new List<string>();
+            if (payment.AmountApplied <= 0m || allocationTotal != payment.AmountApplied)
+                issues.Add("transaction amount does not equal its allocation total");
+            if (payment.CurrencyCode != "EUR")
+                issues.Add("transaction currency is not EUR");
+            if ((payment.Status is "SETTLED" or "REVERSED") != payment.SettledAt.HasValue)
+                issues.Add("settlement timestamp does not match transaction status");
+
+            var isRefund = payment.Kind is "REFUND" or "DEPOSIT_REFUND";
+            if (!isRefund && payment.OriginalTransactionId.HasValue)
+                issues.Add("non-refund transaction has an original transaction reference");
+            if (isRefund)
+            {
+                if (!payment.OriginalTransactionId.HasValue ||
+                    !paymentsById.TryGetValue(payment.OriginalTransactionId.Value, out var original))
+                {
+                    issues.Add("refund original transaction is missing");
+                }
+                else
+                {
+                    var expectedOriginalKind = payment.Kind == "REFUND" ? "PAYMENT" : "DEPOSIT_RECEIPT";
+                    var targetMatches = payment.Kind == "REFUND"
+                        ? original.SaleId == payment.SaleId &&
+                          original.ServiceOrderId == payment.ServiceOrderId &&
+                          payment.ServiceDepositId is null
+                        : original.ServiceDepositId == payment.ServiceDepositId &&
+                          payment.SaleId is null && payment.ServiceOrderId is null;
+                    if (original.Kind != expectedOriginalKind || original.Status != "SETTLED" ||
+                        original.CurrencyCode != payment.CurrencyCode || !targetMatches)
+                        issues.Add("refund original transaction kind, status, target or currency is inconsistent");
+                }
+
+                foreach (var allocation in paymentAllocations)
+                {
+                    if (!allocation.OriginalPaymentAllocationId.HasValue ||
+                        !allocationsById.TryGetValue(allocation.OriginalPaymentAllocationId.Value, out var originalAllocation))
+                    {
+                        issues.Add("refund allocation does not reference an original tender allocation");
+                        continue;
+                    }
+
+                    if (originalAllocation.PaymentTransactionId != payment.OriginalTransactionId ||
+                        originalAllocation.MethodCode != allocation.MethodCode)
+                        issues.Add("refund allocation does not match its original transaction and tender");
+
+                    if (allocation.AmountTendered.HasValue || allocation.ChangeAmount.HasValue)
+                        issues.Add("refund allocation contains incoming tender or change values");
+                    if (payment.Status is "PENDING" or "FAILED" or "VOIDED")
+                    {
+                        if (allocation.CashPaidOut.HasValue || allocation.CardRefundedAmount.HasValue)
+                            issues.Add("unsettled refund contains an actual payout");
+                    }
+                    else if (payment.Status is "SETTLED" or "REVERSED")
+                    {
+                        if (allocation.MethodCode == "CASH" &&
+                            (allocation.CashPaidOut != allocation.AmountApplied ||
+                             allocation.CardRefundedAmount.HasValue))
+                            issues.Add("settled cash refund payout does not equal its allocation");
+                        else if (allocation.MethodCode == "CARD" &&
+                                 (allocation.CardRefundedAmount != allocation.AmountApplied ||
+                                  allocation.CashPaidOut.HasValue ||
+                                  string.IsNullOrWhiteSpace(allocation.ProviderReference)))
+                            issues.Add("settled card refund payout or provider reference is invalid");
+                    }
+                }
+
+                if (payment.CashRoundingAdjustment != 0m)
+                    issues.Add("refund transaction contains a cash rounding adjustment");
+            }
+            else
+            {
+                if (paymentAllocations.Any(allocation =>
+                        allocation.OriginalPaymentAllocationId.HasValue ||
+                        allocation.CashPaidOut.HasValue ||
+                        allocation.CardRefundedAmount.HasValue))
+                    issues.Add("incoming payment allocation contains refund-only fields");
+
+                var cashAllocations = paymentAllocations
+                    .Where(allocation => allocation.MethodCode == "CASH").ToArray();
+                var cardAllocations = paymentAllocations
+                    .Where(allocation => allocation.MethodCode == "CARD").ToArray();
+                if (paymentAllocations.Any(allocation =>
+                        allocation.MethodCode is not ("CASH" or "CARD")))
+                    issues.Add("transaction contains an unsupported tender method");
+                if (cashAllocations.Any(allocation =>
+                        !allocation.AmountTendered.HasValue ||
+                        !allocation.ChangeAmount.HasValue ||
+                        allocation.AmountTendered < allocation.ChangeAmount ||
+                        allocation.ChangeAmount < 0m))
+                    issues.Add("cash tender or change values are invalid");
+                if (cardAllocations.Any(allocation =>
+                        allocation.AmountTendered.HasValue || allocation.ChangeAmount.HasValue))
+                    issues.Add("card allocation contains cash tender or change values");
+
+                var cashReceived = cashAllocations.Sum(allocation =>
+                    (allocation.AmountTendered ?? 0m) - (allocation.ChangeAmount ?? 0m));
+                var cashApplied = cashAllocations.Sum(allocation => allocation.AmountApplied);
+                if (cashAllocations.Length == paymentAllocations.Length && cashAllocations.Length > 0)
+                {
+                    if (cashReceived != payment.AmountApplied + payment.CashRoundingAdjustment)
+                        issues.Add("cash tender and rounding adjustment do not reconcile");
+                }
+                else if (payment.CashRoundingAdjustment != 0m || cashReceived != cashApplied)
+                {
+                    issues.Add("mixed-tender cash amount does not reconcile");
+                }
+            }
+
+            if (issues.Count > 0)
+            {
+                var sourceReferences = new List<ReconciliationReference>
+                {
+                    new("PAYMENT_TRANSACTION", payment.Id)
+                };
+                if (payment.OriginalTransactionId.HasValue)
+                    sourceReferences.Add(new ReconciliationReference(
+                        "PAYMENT_TRANSACTION", payment.OriginalTransactionId.Value));
+                sourceReferences.AddRange(paymentAllocations.Select(allocation =>
+                    new ReconciliationReference("PAYMENT_ALLOCATION", allocation.Id)));
+                findings.Add(new FinancialReconciliationFindingRecord
+                {
+                    CompanyId = companyId,
+                    ShopId = shopId,
+                    CheckCode = "PAYMENT_TRANSACTION_INTEGRITY_MISMATCH",
+                    Severity = "ERROR",
+                    AggregateType = "PAYMENT_TRANSACTION",
+                    AggregateId = payment.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ExpectedAmount = allocationTotal,
+                    ObservedAmount = payment.AmountApplied,
+                    CurrencyCode = payment.CurrencyCode,
+                    Message = $"Payment Transaction #{payment.Id} failed integrity checks: {string.Join("; ", issues.Distinct())}.",
+                    SourceReferencesJson = JsonSerializer.Serialize(sourceReferences, JsonSerializerOptions.Web),
+                    CreatedAt = now
+                });
+            }
+        }
+
+        foreach (var originalAllocationId in originalAllocationIds)
+        {
+            if (!allocationsById.TryGetValue(originalAllocationId, out var originalAllocation) ||
+                !paymentsById.TryGetValue(originalAllocation.PaymentTransactionId, out var originalPayment))
+                continue;
+
+            var capacity = originalAllocation.MethodCode == "CASH"
+                ? (originalAllocation.AmountTendered ?? 0m) - (originalAllocation.ChangeAmount ?? 0m)
+                : originalAllocation.AmountApplied;
+            var refundAllocations = allocationRows
+                .Where(allocation => allocation.OriginalPaymentAllocationId == originalAllocationId)
+                .ToArray();
+            var reserved = refundAllocations
+                .Where(allocation =>
+                    paymentsById.TryGetValue(allocation.PaymentTransactionId, out var refundPayment) &&
+                    refundPayment.Kind is "REFUND" or "DEPOSIT_REFUND" &&
+                    refundPayment.Status is "PENDING" or "SETTLED" or "REVERSED")
+                .Sum(allocation => allocation.AmountApplied);
+            if (reserved > capacity)
+            {
+                var sourceReferences = new List<ReconciliationReference>
+                {
+                    new("PAYMENT_TRANSACTION", originalPayment.Id),
+                    new("PAYMENT_ALLOCATION", originalAllocationId)
+                };
+                sourceReferences.AddRange(refundAllocations.Select(allocation =>
+                    new ReconciliationReference("PAYMENT_ALLOCATION", allocation.Id)));
+                sourceReferences.AddRange(refundAllocations
+                    .Select(allocation => allocation.PaymentTransactionId)
+                    .Distinct()
+                    .Where(paymentsById.ContainsKey)
+                    .Select(id => new ReconciliationReference("PAYMENT_TRANSACTION", id)));
+                findings.Add(new FinancialReconciliationFindingRecord
+                {
+                    CompanyId = companyId,
+                    ShopId = shopId,
+                    CheckCode = "PAYMENT_REFUND_CAPACITY_EXCEEDED",
+                    Severity = "ERROR",
+                    AggregateType = "PAYMENT_ALLOCATION",
+                    AggregateId = originalAllocationId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ExpectedAmount = capacity,
+                    ObservedAmount = reserved,
+                    CurrencyCode = originalPayment.CurrencyCode,
+                    Message = $"Refunds reserved {reserved:0.00} {originalPayment.CurrencyCode} against original allocation #{originalAllocationId}, exceeding its refundable capacity of {capacity:0.00}.",
+                    SourceReferencesJson = JsonSerializer.Serialize(sourceReferences, JsonSerializerOptions.Web),
                     CreatedAt = now
                 });
             }
