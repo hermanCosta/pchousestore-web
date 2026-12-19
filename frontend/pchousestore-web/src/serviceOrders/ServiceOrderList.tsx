@@ -346,6 +346,7 @@ export default function ServiceOrderList() {
             Clear filters
           </button>
         </div>
+        </div>
           <p id="service-order-date-format" className="service-order-date-help">
             Date format: dd/mm/yyyy
           </p>
