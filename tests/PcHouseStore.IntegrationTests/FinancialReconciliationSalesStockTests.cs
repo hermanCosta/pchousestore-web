@@ -46,8 +46,12 @@ public sealed class FinancialReconciliationSalesStockTests
 
             var product = new CatalogItemRecord
             {
-                CompanyId = company.Id, Kind = "PRODUCT", Name = "Reconciliation Memory",
-                ListPrice = 10m, ProductCategoryId = category.Id, InventoryTrackingMode = "QUANTITY",
+                CompanyId = company.Id,
+                Kind = "PRODUCT",
+                Name = "Reconciliation Memory",
+                ListPrice = 10m,
+                ProductCategoryId = category.Id,
+                InventoryTrackingMode = "QUANTITY",
                 IsActive = true, CreatedAt = now, UpdatedAt = now
             };
             context.CatalogItems.Add(product);
@@ -55,30 +59,51 @@ public sealed class FinancialReconciliationSalesStockTests
 
             var sale = new SaleRecord
             {
-                CompanyId = company.Id, ShopId = shop.Id, CustomerId = customer.Id,
-                CreatedByEmployeeId = employee.Id, Status = "OPEN", CurrencyCode = "EUR",
-                Total = 50m, CreatedAt = now, UpdatedAt = now
+                CompanyId = company.Id,
+                ShopId = shop.Id,
+                CustomerId = customer.Id,
+                CreatedByEmployeeId = employee.Id,
+                Status = "OPEN",
+                CurrencyCode = "EUR",
+                Total = 50m,
+                CreatedAt = now,
+                UpdatedAt = now
             };
             context.Sales.Add(sale);
             await context.SaveChangesAsync();
             var saleItem = new SaleItemRecord
             {
-                CompanyId = company.Id, SaleId = sale.Id, CatalogItemId = product.Id,
-                ItemKindSnapshot = "PRODUCT", DescriptionSnapshot = "Reconciliation Memory",
-                Quantity = 5, UnitPrice = 10m, LineTotal = 50m
+                CompanyId = company.Id,
+                SaleId = sale.Id,
+                CatalogItemId = product.Id,
+                ItemKindSnapshot = "PRODUCT",
+                DescriptionSnapshot = "Reconciliation Memory",
+                Quantity = 5,
+                UnitPrice = 10m,
+                LineTotal = 50m
             };
             var inventory = new ShopInventoryRecord
             {
-                CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
-                IsQuantityTrackedProduct = true, QuantityOnHand = 0, QuantityReserved = 0
+                CompanyId = company.Id,
+                ShopId = shop.Id,
+                ProductCatalogItemId = product.Id,
+                IsQuantityTrackedProduct = true,
+                QuantityOnHand = 0,
+                QuantityReserved = 0
             };
             context.AddRange(saleItem, inventory);
             await context.SaveChangesAsync();
             context.InventoryMovements.Add(new InventoryMovementRecord
             {
-                CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
-                ShopInventoryId = inventory.Id, QuantityDelta = 5, MovementKind = "RECEIPT",
-                EmployeeId = employee.Id, OccurredAt = now, Reason = "Initial reconciliation test stock receipt."
+                CompanyId = company.Id,
+                ShopId = shop.Id,
+                ProductCatalogItemId = product.Id,
+                ShopInventoryId = inventory.Id,
+                QuantityDelta = 5,
+                MovementKind = "RECEIPT",
+                EmployeeId = employee.Id,
+                OccurredAt = now,
+                Reason = "Initial reconciliation test stock receipt."
             });
             inventory.QuantityOnHand = 5;
             await context.SaveChangesAsync();
@@ -109,9 +134,15 @@ public sealed class FinancialReconciliationSalesStockTests
 
             context.InventoryMovements.Add(new InventoryMovementRecord
             {
-                CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
-                ShopInventoryId = inventory.Id, QuantityDelta = -5, MovementKind = "SALE_CONSUMPTION",
-                EmployeeId = employee.Id, OccurredAt = now.AddMinutes(1), Reason = $"Sale {sale.Id} full settlement.",
+                CompanyId = company.Id,
+                ShopId = shop.Id,
+                ProductCatalogItemId = product.Id,
+                ShopInventoryId = inventory.Id,
+                QuantityDelta = -5,
+                MovementKind = "SALE_CONSUMPTION",
+                EmployeeId = employee.Id,
+                OccurredAt = now.AddMinutes(1),
+                Reason = $"Sale {sale.Id} full settlement.",
                 SaleId = sale.Id, SaleItemId = saleItem.Id
             });
             var reconciledInventory = await context.ShopInventories
@@ -126,8 +157,12 @@ public sealed class FinancialReconciliationSalesStockTests
             context.InventoryMovements.Add(new InventoryMovementRecord
             {
                 CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
-                ShopInventoryId = inventory.Id, QuantityDelta = -1, MovementKind = "SALE_CONSUMPTION",
-                EmployeeId = employee.Id, OccurredAt = now.AddMinutes(2), Reason = $"Duplicate Sale {sale.Id} consumption.",
+                ShopInventoryId = inventory.Id,
+                QuantityDelta = -1,
+                MovementKind = "SALE_CONSUMPTION",
+                EmployeeId = employee.Id,
+                OccurredAt = now.AddMinutes(2),
+                Reason = $"Duplicate Sale {sale.Id} consumption.",
                 SaleId = sale.Id, SaleItemId = saleItem.Id
             });
             var persistedInventory = await context.ShopInventories
@@ -157,8 +192,13 @@ public sealed class FinancialReconciliationSalesStockTests
     {
         var payment = new PaymentTransactionRecord
         {
-            CompanyId = companyId, ShopId = shopId, EmployeeId = employeeId, SaleId = saleId,
-            Kind = "PAYMENT", AmountApplied = amount, CurrencyCode = "EUR",
+            CompanyId = companyId,
+            ShopId = shopId,
+            EmployeeId = employeeId,
+            SaleId = saleId,
+            Kind = "PAYMENT",
+            AmountApplied = amount,
+            CurrencyCode = "EUR",
             Status = "PENDING", CreatedAt = createdAt
         };
         await using var transaction = await context.Database.BeginTransactionAsync();
@@ -166,8 +206,11 @@ public sealed class FinancialReconciliationSalesStockTests
         await context.SaveChangesAsync();
         context.PaymentAllocations.Add(new PaymentAllocationRecord
         {
-            PaymentTransactionId = payment.Id, PaymentMethodId = paymentMethodId,
-            AmountApplied = amount, AmountTendered = amount, ChangeAmount = 0m
+            PaymentTransactionId = payment.Id,
+            PaymentMethodId = paymentMethodId,
+            AmountApplied = amount,
+            AmountTendered = amount,
+            ChangeAmount = 0m
         });
         await context.SaveChangesAsync();
         payment.Status = "SETTLED";

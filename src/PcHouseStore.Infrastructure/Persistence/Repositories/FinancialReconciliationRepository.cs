@@ -383,11 +383,15 @@ public sealed class FinancialReconciliationRepository(
                 sources.AddRange(itemMovements.Select(movement => new ReconciliationReference("INVENTORY_MOVEMENT", movement.Id)));
                 findings.Add(new FinancialReconciliationFindingRecord
                 {
-                    CompanyId = companyId, ShopId = shopId,
-                    CheckCode = "SALE_SETTLEMENT_STOCK_MISMATCH", Severity = "ERROR",
+                    CompanyId = companyId,
+                    ShopId = shopId,
+                    CheckCode = "SALE_SETTLEMENT_STOCK_MISMATCH",
+                    Severity = "ERROR",
                     AggregateType = "SALE_ITEM",
                     AggregateId = item.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ExpectedQuantity = expectedQuantity, ObservedQuantity = observedQuantity, CurrencyCode = null,
+                    ExpectedQuantity = expectedQuantity,
+                    ObservedQuantity = observedQuantity,
+                    CurrencyCode = null,
                     Message = $"Sale #{sale.Id}, item #{item.Id}: expected stock consumption {expectedQuantity}; observed {observedQuantity}. {string.Join("; ", issues.Distinct())}.",
                     SourceReferencesJson = JsonSerializer.Serialize(sources, JsonSerializerOptions.Web),
                     CreatedAt = now
@@ -408,7 +412,9 @@ public sealed class FinancialReconciliationRepository(
                     CheckCode = "SALE_SETTLEMENT_STOCK_MISMATCH", Severity = "ERROR",
                     AggregateType = "SALE",
                     AggregateId = sale.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    ExpectedQuantity = 0, ObservedQuantity = observedQuantity, CurrencyCode = null,
+                    ExpectedQuantity = 0,
+                    ObservedQuantity = observedQuantity,
+                    CurrencyCode = null,
                     Message = $"Sale #{sale.Id} has {unassigned.Length} SALE_CONSUMPTION movement(s) that do not reference a Product SaleItem.",
                     SourceReferencesJson = JsonSerializer.Serialize(sources, JsonSerializerOptions.Web),
                     CreatedAt = now
