@@ -117,6 +117,7 @@
     <Compile Include="Persistence/Repositories/StockReturnCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferDispatchRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockTransferReceiptRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderStartWorkRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderDiagnosisRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderMarkNotFixedRepository.cs" />
