@@ -202,6 +202,10 @@ public sealed class FinancialReconciliationPersistenceTests
 
             Assert.Equal("FAILED", result.Status);
             Assert.Equal(2, result.ErrorCount);
+            Assert.DoesNotContain(result.Findings, item =>
+                item.CheckCode == "PAYMENT_TRANSACTION_INTEGRITY_MISMATCH");
+            Assert.DoesNotContain(result.Findings, item =>
+                item.CheckCode == "PAYMENT_REFUND_CAPACITY_EXCEEDED");
             var finding = Assert.Single(result.Findings, item =>
                 item.CheckCode == "SERVICE_ORDER_BALANCE_MISMATCH");
             var depositFinding = Assert.Single(result.Findings, item =>

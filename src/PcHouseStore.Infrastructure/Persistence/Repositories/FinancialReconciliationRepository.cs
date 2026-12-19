@@ -16,7 +16,7 @@ public sealed class FinancialReconciliationRepository(
     private sealed record ReconciliationReference(string SourceType, long SourceId);
     private sealed record DepositSnapshot(long Id, long ServiceOrderId, string CurrencyCode,
         decimal TargetAmount, decimal AvailableHeld, string Status, string TermsSnapshot);
-    private sealed record DepositPaymentSource(long Id, long ServiceDepositId, long ServiceOrderId,
+    private sealed record DepositPaymentSource(long Id, long ServiceDepositId,
         long ShopId, string Kind, string Status, string CurrencyCode, decimal AmountApplied);
     private sealed record DepositApplicationSource(long Id, long ServiceDepositId, long ServiceOrderId,
         long ShopId, decimal AmountApplied);
@@ -155,8 +155,8 @@ public sealed class FinancialReconciliationRepository(
                                   depositIds.Contains(payment.ServiceDepositId.Value) &&
                                   (payment.Kind == "DEPOSIT_RECEIPT" || payment.Kind == "DEPOSIT_REFUND"))
                 .Select(payment => new DepositPaymentSource(
-                    payment.Id, payment.ServiceDepositId!.Value, payment.ServiceOrderId ?? 0,
-                    payment.ShopId, payment.Kind, payment.Status, payment.CurrencyCode, payment.AmountApplied))
+                    payment.Id, payment.ServiceDepositId!.Value, payment.ShopId,
+                    payment.Kind, payment.Status, payment.CurrencyCode, payment.AmountApplied))
                 .ToListAsync(cancellationToken);
         var depositApplications = depositIds.Length == 0
             ? new List<DepositApplicationSource>()
@@ -200,7 +200,6 @@ public sealed class FinancialReconciliationRepository(
             var forfeituresTotal = forfeitures.Sum(item => item.Amount);
             var expectedHeld = receiptsTotal - applicationsTotal - refundsTotal - forfeituresTotal;
             var hasSourceMismatch = paymentsForDeposit.Any(payment =>
-                    payment.ServiceOrderId != deposit.ServiceOrderId ||
                     payment.CurrencyCode != deposit.CurrencyCode) ||
                 applicationsForDeposit.Any(application => application.ServiceOrderId != deposit.ServiceOrderId);
 
@@ -240,7 +239,8 @@ public sealed class FinancialReconciliationRepository(
                         : "DEPOSIT_REFUND";
                     if (source is null || source.Kind != expectedKind || source.Status != "SETTLED" ||
                         source.AmountApplied != depositEvent.Amount ||
-                        source.ShopId != depositEvent.ShopId)
+                        source.ShopId != depositEvent.ShopId ||
+                        depositEvent.ServiceOrderId != deposit.ServiceOrderId)
                         hasSourceMismatch = true;
                 }
                 else if (depositEvent.EventType == "APPLIED")
@@ -547,8 +547,8 @@ public sealed class FinancialReconciliationRepository(
             var reserved = refundAllocations
                 .Where(allocation =>
                     paymentsById.TryGetValue(allocation.PaymentTransactionId, out var refundPayment) &&
-                    refundPayment.Kind is "REFUND" or "DEPOSIT_REFUND" &&
-                    refundPayment.Status is "PENDING" or "SETTLED" or "REVERSED")
+                    (refundPayment.Kind is "REFUND" or "DEPOSIT_REFUND") &&
+                    (refundPayment.Status is "PENDING" or "SETTLED" or "REVERSED"))
                 .Sum(allocation => allocation.AmountApplied);
             if (reserved > capacity)
             {
