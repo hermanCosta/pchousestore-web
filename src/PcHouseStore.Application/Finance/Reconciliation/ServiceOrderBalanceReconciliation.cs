@@ -7,7 +7,8 @@ public sealed record RunServiceOrderBalanceReconciliationCommand(EmployeeCredent
 
 public sealed record FinancialReconciliationFindingDto(
     string CheckCode, string Severity, string AggregateType, string AggregateId,
-    decimal ExpectedAmount, decimal ObservedAmount, string CurrencyCode, string Message);
+    decimal? ExpectedAmount, decimal? ObservedAmount, long? ExpectedQuantity, long? ObservedQuantity,
+    string? CurrencyCode, string Message);
 
 public sealed record FinancialReconciliationRunDto(
     long Id, DateOnly BusinessDate, string Trigger, string Status, DateTime StartedAt,

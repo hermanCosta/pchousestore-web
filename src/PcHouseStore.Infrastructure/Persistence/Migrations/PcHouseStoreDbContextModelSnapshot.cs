@@ -275,11 +275,13 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.Property<string>("CheckCode").IsRequired().HasMaxLength(80).HasColumnType("character varying(80)").HasColumnName("check_code");
                     b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
                     b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
-                    b.Property<string>("CurrencyCode").IsRequired().ValueGeneratedOnAdd().HasMaxLength(3).HasColumnType("character(3)").HasDefaultValue("EUR").HasColumnName("currency_code");
+                    b.Property<string>("CurrencyCode").HasMaxLength(3).HasColumnType("character(3)").HasColumnName("currency_code");
                     b.Property<decimal?>("ExpectedAmount").HasColumnType("numeric(19,2)").HasColumnName("expected_amount");
+                    b.Property<long?>("ExpectedQuantity").HasColumnType("bigint").HasColumnName("expected_quantity");
                     b.Property<long>("RunId").HasColumnType("bigint").HasColumnName("run_id");
                     b.Property<string>("Message").IsRequired().HasColumnType("text").HasColumnName("message");
                     b.Property<decimal?>("ObservedAmount").HasColumnType("numeric(19,2)").HasColumnName("observed_amount");
+                    b.Property<long?>("ObservedQuantity").HasColumnType("bigint").HasColumnName("observed_quantity");
                     b.Property<string>("Severity").IsRequired().HasMaxLength(16).HasColumnType("character varying(16)").HasColumnName("severity");
                     b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
                     b.Property<string>("SourceReferencesJson").IsRequired().ValueGeneratedOnAdd().HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").HasColumnName("source_references_json");
@@ -290,7 +292,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.ToTable("financial_reconciliation_finding", t =>
                     {
                         t.HasCheckConstraint("ck_financial_reconciliation_finding_severity", "severity IN ('ERROR', 'WARNING', 'INFO')");
-                        t.HasCheckConstraint("ck_financial_reconciliation_finding_currency", "currency_code = 'EUR'");
+                        t.HasCheckConstraint("ck_financial_reconciliation_finding_measurement", "((expected_amount IS NOT NULL AND observed_amount IS NOT NULL AND expected_quantity IS NULL AND observed_quantity IS NULL AND currency_code = 'EUR') OR (expected_amount IS NULL AND observed_amount IS NULL AND expected_quantity IS NOT NULL AND observed_quantity IS NOT NULL AND expected_quantity >= 0 AND observed_quantity >= 0 AND currency_code IS NULL))");
                         t.HasCheckConstraint("ck_financial_reconciliation_finding_expected_amount", "expected_amount IS NULL OR abs(expected_amount) < 100000000000000000");
                         t.HasCheckConstraint("ck_financial_reconciliation_finding_observed_amount", "observed_amount IS NULL OR abs(observed_amount) < 100000000000000000");
                         t.HasCheckConstraint("ck_financial_reconciliation_finding_sources", "jsonb_typeof(source_references_json) = 'array'");

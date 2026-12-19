@@ -56,47 +56,35 @@ public sealed class ServiceOrderListRepository(PcHouseStoreDbContext dbContext) 
                 EF.Functions.ILike(row.Device.SerialNumber, pattern, "\\"));
         }
 
-        var projected = rows.Select(row => new ServiceOrderListProjection(
-            row.Order.Id,
-            row.Order.DisplayNumber,
-            row.Order.Status,
-            row.Order.TechnicalOutcome,
-            row.Order.CreatedAt,
-            row.Customer.Id,
-            (row.Person.FirstName + " " + row.Person.LastName).Trim(),
-            row.Customer.PhoneE164,
-            row.Person.Email,
-            row.Device.Brand,
-            row.Device.Model,
-            row.Device.SerialNumber,
-            row.Order.BalanceDue));
-
-        var totalItems = await projected.LongCountAsync(cancellationToken);
+        var totalItems = await rows.LongCountAsync(cancellationToken);
         var descending = query.SortDirection == "desc";
         var ordered = query.SortBy.Equals("displayNumber", StringComparison.OrdinalIgnoreCase)
             ? descending
-                ? projected.OrderByDescending(row => row.DisplayNumber).ThenByDescending(row => row.Id)
-                : projected.OrderBy(row => row.DisplayNumber).ThenBy(row => row.Id)
+                ? rows.OrderByDescending(row => row.Order.DisplayNumber).ThenByDescending(row => row.Order.Id)
+                : rows.OrderBy(row => row.Order.DisplayNumber).ThenBy(row => row.Order.Id)
             : descending
-                ? projected.OrderByDescending(row => row.CreatedAtUtc).ThenByDescending(row => row.Id)
-                : projected.OrderBy(row => row.CreatedAtUtc).ThenBy(row => row.Id);
+                ? rows.OrderByDescending(row => row.Order.CreatedAt).ThenByDescending(row => row.Order.Id)
+                : rows.OrderBy(row => row.Order.CreatedAt).ThenBy(row => row.Order.Id);
 
         var pageRows = await ordered
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
             .Select(row => new ServiceOrderListItemDto(
-                row.Id.ToString(),
-                row.DisplayNumber,
-                row.Status,
-                row.TechnicalOutcome,
-                row.CreatedAtUtc,
+                row.Order.Id.ToString(),
+                row.Order.DisplayNumber,
+                row.Order.Status,
+                row.Order.TechnicalOutcome,
+                row.Order.CreatedAt,
                 new ServiceOrderListCustomerDto(
-                    row.CustomerId.ToString(),
-                    row.CustomerDisplayName,
-                    row.CustomerPhone,
-                    row.CustomerEmail),
-                new ServiceOrderListDeviceDto(row.DeviceBrand, row.DeviceModel, row.DeviceSerialNumber),
-                row.BalanceDue))
+                    row.Customer.Id.ToString(),
+                    (row.Person.FirstName + " " + row.Person.LastName).Trim(),
+                    row.Customer.PhoneE164,
+                    row.Person.Email),
+                new ServiceOrderListDeviceDto(
+                    row.Device.Brand,
+                    row.Device.Model,
+                    row.Device.SerialNumber),
+                row.Order.BalanceDue))
             .ToListAsync(cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
@@ -109,18 +97,4 @@ public sealed class ServiceOrderListRepository(PcHouseStoreDbContext dbContext) 
             .Replace("%", "\\%", StringComparison.Ordinal)
             .Replace("_", "\\_", StringComparison.Ordinal);
 
-    private sealed record ServiceOrderListProjection(
-        long Id,
-        long DisplayNumber,
-        string Status,
-        string? TechnicalOutcome,
-        DateTime CreatedAtUtc,
-        long CustomerId,
-        string CustomerDisplayName,
-        string CustomerPhone,
-        string? CustomerEmail,
-        string DeviceBrand,
-        string DeviceModel,
-        string DeviceSerialNumber,
-        decimal BalanceDue);
 }
