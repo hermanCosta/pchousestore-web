@@ -78,6 +78,17 @@ public sealed class FinancialReconciliationPersistenceTests
                 .Where(order => order.Id == otherShopOrderId)
                 .ExecuteUpdateAsync(update => update.SetProperty(order => order.BalanceDue, 0m));
 
+            var destinationShop = new ShopRecord
+            {
+                CompanyId = seed.CompanyId,
+                Code = "DEST",
+                Name = "Destination Shop",
+                TimeZone = "Europe/Dublin",
+                IsActive = true
+            };
+            context.Shops.Add(destinationShop);
+            await context.SaveChangesAsync();
+
             var cashMethod = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
             context.ShopPaymentMethods.Add(new ShopPaymentMethodRecord
             {
@@ -163,6 +174,14 @@ public sealed class FinancialReconciliationPersistenceTests
                 application.Id, System.Globalization.CultureInfo.InvariantCulture);
             context.ChangeTracker.Clear();
 
+            await context.ServiceOrders
+                .Where(order => order.Id == serviceOrderId)
+                .ExecuteUpdateAsync(update => update.SetProperty(order => order.ShopId, destinationShop.Id));
+            await context.ServiceDeposits
+                .Where(item => item.ServiceOrderId == serviceOrderId)
+                .ExecuteUpdateAsync(update => update.SetProperty(item => item.ShopId, destinationShop.Id));
+            context.ChangeTracker.Clear();
+
             var orderTotal = await context.ServiceOrders
                 .Where(order => order.Id == serviceOrderId)
                 .Select(order => order.Total)
@@ -173,7 +192,8 @@ public sealed class FinancialReconciliationPersistenceTests
                 .Where(order => order.Id == serviceOrderId)
                 .ExecuteUpdateAsync(update => update.SetProperty(order => order.BalanceDue, observedBalance));
 
-            var repository = new FinancialReconciliationRepository(context, session, TimeProvider.System);
+            var destinationSession = new TestShopSession(seed.CompanyId, destinationShop.Id);
+            var repository = new FinancialReconciliationRepository(context, destinationSession, TimeProvider.System);
             var result = await repository.RunServiceOrderBalanceCheckAsync(actor);
 
             Assert.Equal("FAILED", result.Status);
@@ -193,7 +213,7 @@ public sealed class FinancialReconciliationPersistenceTests
             var persistedRun = await context.FinancialReconciliationRuns.SingleAsync();
             Assert.Equal("FAILED", persistedRun.Status);
             Assert.Equal(seed.CompanyId, persistedRun.CompanyId);
-            Assert.Equal(seed.ShopId, persistedRun.ShopId);
+            Assert.Equal(destinationShop.Id, persistedRun.ShopId);
             Assert.Equal(seed.EmployeeId, persistedRun.InitiatedByEmployeeId);
             Assert.Equal(1, persistedRun.ErrorCount);
 

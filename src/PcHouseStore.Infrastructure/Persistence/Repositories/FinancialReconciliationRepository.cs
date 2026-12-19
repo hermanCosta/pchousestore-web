@@ -67,7 +67,6 @@ public sealed class FinancialReconciliationRepository(
             : await db.PaymentTransactions.AsNoTracking()
                 .Where(payment =>
                     payment.CompanyId == companyId &&
-                    payment.ShopId == shopId &&
                     payment.ServiceOrderId.HasValue &&
                     orderIds.Contains(payment.ServiceOrderId.Value) &&
                     payment.Kind == "PAYMENT" &&
@@ -80,7 +79,6 @@ public sealed class FinancialReconciliationRepository(
             ? new List<ReconciliationSource>()
             : await db.DepositApplications.AsNoTracking()
                 .Where(application => application.CompanyId == companyId &&
-                                      application.ShopId == shopId &&
                                       orderIds.Contains(application.ServiceOrderId))
                 .Select(application => new ReconciliationSource(
                     application.Id, application.ServiceOrderId, application.AmountApplied))
