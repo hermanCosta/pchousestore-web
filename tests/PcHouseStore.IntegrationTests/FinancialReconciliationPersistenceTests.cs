@@ -318,13 +318,73 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Equal(100m, closed.ExpectedCash);
             Assert.Equal(100m, closed.CountedCash);
 
-            // Simulate a corrupted but constraint-valid persisted closing snapshot.
-            await context.DailyClosings
-                .Where(item => item.Id == closingId)
-                .ExecuteUpdateAsync(update => update
-                    .SetProperty(item => item.ExpectedCash, 99m)
-                    .SetProperty(item => item.CashVariance, 1m)
-                    .SetProperty(item => item.VarianceReason, "Injected snapshot corruption."));
+            var history = new ServiceOrderHistoryRepository(
+                context,
+                new ServiceOrderHistoryCursor(new EphemeralDataProtectionProvider()));
+            var creation = new ServiceOrderCreationRepository(
+                context,
+                history,
+                session,
+                TimeProvider.System);
+            var createdOrder = await creation.CreateAsync(
+                new CreateServiceOrderCommand(
+                    seed.CustomerId,
+                    seed.DeviceId,
+                    null,
+                    [seed.FaultId],
+                    [new ServiceOrderCreationLine(seed.CatalogItemId, 1)],
+                    null,
+                    null,
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            var serviceOrderId = long.Parse(
+                createdOrder.Resource.Id,
+                System.Globalization.CultureInfo.InvariantCulture);
+
+            var cashMethod = await context.PaymentMethods.SingleAsync(method => method.Code == "CASH");
+            context.ShopPaymentMethods.Add(new ShopPaymentMethodRecord
+            {
+                ShopId = seed.ShopId,
+                PaymentMethodId = cashMethod.Id,
+                Enabled = true
+            });
+            await context.SaveChangesAsync();
+
+            var businessDate = DateOnly.Parse(
+                closed.BusinessDate,
+                System.Globalization.CultureInfo.InvariantCulture);
+            var settledAt = TimeZoneInfo.ConvertTimeToUtc(
+                businessDate.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Unspecified),
+                TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin"));
+            var payment = new PaymentTransactionRecord
+            {
+                CompanyId = seed.CompanyId,
+                ShopId = seed.ShopId,
+                EmployeeId = seed.EmployeeId,
+                ServiceOrderId = serviceOrderId,
+                Kind = "PAYMENT",
+                AmountApplied = 20m,
+                CurrencyCode = "EUR",
+                Status = "SETTLED",
+                CreatedAt = settledAt,
+                SettledAt = settledAt
+            };
+            await using (var paymentTransaction = await context.Database.BeginTransactionAsync())
+            {
+                context.PaymentTransactions.Add(payment);
+                await context.SaveChangesAsync();
+                context.PaymentAllocations.Add(new PaymentAllocationRecord
+                {
+                    PaymentTransactionId = payment.Id,
+                    PaymentMethodId = cashMethod.Id,
+                    AmountApplied = 20m,
+                    AmountTendered = 20m,
+                    ChangeAmount = 0m
+                });
+                await context.SaveChangesAsync();
+                await paymentTransaction.CommitAsync();
+            }
             context.ChangeTracker.Clear();
 
             var reconciliation = new FinancialReconciliationRepository(
@@ -334,7 +394,6 @@ public sealed class FinancialReconciliationPersistenceTests
             var result = await reconciliation.RunServiceOrderBalanceCheckAsync(actor);
 
             Assert.Equal("FAILED", result.Status);
-            Assert.Equal(1, result.ErrorCount);
             var finding = Assert.Single(
                 result.Findings,
                 item => item.CheckCode == "DAILY_CASH_CLOSING_MISMATCH");
@@ -342,17 +401,17 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Equal(
                 closingId.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 finding.AggregateId);
-            Assert.Equal(100m, finding.ExpectedAmount);
-            Assert.Equal(99m, finding.ObservedAmount);
+            Assert.Equal(120m, finding.ExpectedAmount);
+            Assert.Equal(100m, finding.ObservedAmount);
 
             var persistedClosing = await context.DailyClosings
                 .AsNoTracking()
                 .SingleAsync(item => item.Id == closingId);
             Assert.Equal("CLOSED", persistedClosing.Status);
-            Assert.Equal(99m, persistedClosing.ExpectedCash);
+            Assert.Equal(100m, persistedClosing.ExpectedCash);
             Assert.Equal(100m, persistedClosing.CountedCash);
-            Assert.Equal(1m, persistedClosing.CashVariance);
-            Assert.Equal("Injected snapshot corruption.", persistedClosing.VarianceReason);
+            Assert.Equal(0m, persistedClosing.CashVariance);
+            Assert.Null(persistedClosing.VarianceReason);
 
             var persistedFinding = await context.FinancialReconciliationFindings
                 .SingleAsync(item => item.CheckCode == "DAILY_CASH_CLOSING_MISMATCH");
@@ -361,6 +420,11 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Contains(sources, source =>
                 source.GetProperty("sourceType").GetString() == "DAILY_CLOSING" &&
                 source.GetProperty("sourceId").GetInt64() == closingId);
+            Assert.Contains(sources, source =>
+                source.GetProperty("sourceType").GetString() == "PAYMENT_TRANSACTION" &&
+                source.GetProperty("sourceId").GetInt64() == payment.Id);
+            Assert.Contains(sources, source =>
+                source.GetProperty("sourceType").GetString() == "PAYMENT_ALLOCATION");
             Assert.Contains(sources, source =>
                 source.GetProperty("sourceType").GetString() == "DAILY_CLOSING_CASH_COUNT");
         }
