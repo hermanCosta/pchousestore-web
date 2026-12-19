@@ -1104,6 +1104,30 @@ button:disabled {
   gap: 1.25rem;
   margin-top: 1.5rem;
 }
+.service-order-filter-panel {
+  display: grid;
+  gap: 0.85rem;
+}
+.service-order-filter-toggle {
+  justify-self: start;
+  min-height: 2.8rem;
+  border: 1px solid var(--app-border);
+  background: var(--pc-surface-0);
+  color: var(--pc-navy-900);
+}
+.service-order-filter-content {
+  display: grid;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.75rem;
+  background: var(--app-card);
+}
+.service-order-date-help {
+  margin: -0.35rem 0 0;
+  color: var(--app-text-muted);
+  font-size: 0.8rem;
+}
 .service-order-list-toolbar {
   display: grid;
   grid-template-columns: minmax(16rem, 2fr) repeat(2, minmax(10rem, 1fr));

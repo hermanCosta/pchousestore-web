@@ -56,15 +56,22 @@ export default function ServiceOrderList() {
   const [startWorkError, setStartWorkError] = useState<string | null>(null);
   const [startWorkNotice, setStartWorkNotice] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
+  const createdFromIso = useMemo(() => parseDateInput(createdFrom), [createdFrom]);
+  const createdToIso = useMemo(() => parseDateInput(createdTo), [createdTo]);
   const createdFromUtc = useMemo(
-    () => (createdFrom ? localDateStartUtc(createdFrom) : undefined),
-    [createdFrom],
+    () => (createdFromIso ? localDateStartUtc(createdFromIso) : undefined),
+    [createdFromIso],
   );
   const createdToExclusiveUtc = useMemo(
-    () => (createdTo ? nextLocalDateStartUtc(createdTo) : undefined),
-    [createdTo],
+    () => (createdToIso ? nextLocalDateStartUtc(createdToIso) : undefined),
+    [createdToIso],
   );
+  const invalidDateFilter =
+    (createdFrom.length > 0 && !createdFromIso) ||
+    (createdTo.length > 0 && !createdToIso) ||
+    Boolean(createdFromIso && createdToIso && createdFromIso > createdToIso);
 
   useEffect(() => {
     const timeout = window.setTimeout(
@@ -78,6 +85,13 @@ export default function ServiceOrderList() {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
+    if (invalidDateFilter) {
+      setLoading(false);
+      setError(
+        "Enter valid dates in dd/mm/yyyy format and ensure the start date is not after the end date.",
+      );
+      return;
+    }
 
     void getServiceOrdersPage({
       search: debouncedSearch,
@@ -109,6 +123,7 @@ export default function ServiceOrderList() {
   }, [
     debouncedSearch,
     selectedStatuses,
+    invalidDateFilter,
     createdFromUtc,
     createdToExclusiveUtc,
     page,
@@ -130,7 +145,7 @@ export default function ServiceOrderList() {
     event: ChangeEvent<HTMLInputElement>,
     setter: (value: string) => void,
   ) {
-    setter(event.currentTarget.value);
+    setter(formatDateInput(event.currentTarget.value));
     setPage(1);
   }
 
@@ -220,6 +235,19 @@ export default function ServiceOrderList() {
           }}
         />
       )}
+      <div className="service-order-filter-panel">
+        <button
+          className="secondary service-order-filter-toggle"
+          type="button"
+          aria-expanded={filtersOpen}
+          aria-controls="service-order-filter-content"
+          onClick={() => setFiltersOpen((value) => !value)}
+        >
+          {filtersOpen ? "Hide filters" : "Filters"}
+          {hasFilters ? " (active)" : ""}
+        </button>
+        {filtersOpen && (
+          <div id="service-order-filter-content" className="service-order-filter-content">
       <div className="service-order-list-toolbar">
         <label className="auth-field service-order-search">
           Search service orders
@@ -236,17 +264,27 @@ export default function ServiceOrderList() {
         <label className="auth-field">
           Created from
           <input
-            type="date"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={10}
+            placeholder="dd/mm/yyyy"
             value={createdFrom}
             onChange={(event) => updateDate(event, setCreatedFrom)}
+            aria-describedby="service-order-date-format"
           />
         </label>
         <label className="auth-field">
           Created to
           <input
-            type="date"
+            type="text"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={10}
+            placeholder="dd/mm/yyyy"
             value={createdTo}
             onChange={(event) => updateDate(event, setCreatedTo)}
+            aria-describedby="service-order-date-format"
           />
         </label>
       </div>
@@ -308,6 +346,11 @@ export default function ServiceOrderList() {
             Clear filters
           </button>
         </div>
+          <p id="service-order-date-format" className="service-order-date-help">
+            Date format: dd/mm/yyyy
+          </p>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -486,6 +529,26 @@ function formatStatus(status: string): string {
 function formatDate(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
+}
+
+function formatDateInput(value: string): string {
+  const digits = value.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 4) return digits.slice(0, 2) + "/" + digits.slice(2);
+  return digits.slice(0, 2) + "/" + digits.slice(2, 4) + "/" + digits.slice(4);
+}
+
+function parseDateInput(value: string): string | null {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
+  if (!match) return null;
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return null;
+  }
+  return match[3] + "-" + match[2] + "-" + match[1];
 }
 
 function localDateStartUtc(value: string): string {

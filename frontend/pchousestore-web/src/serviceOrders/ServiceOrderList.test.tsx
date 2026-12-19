@@ -106,6 +106,15 @@ describe("ServiceOrderList", () => {
     vi.restoreAllMocks();
   });
 
+  it("keeps filters collapsed until the operator expands the panel", async () => {
+    render(<ServiceOrderList />);
+    await screen.findByText("#125");
+    expect(screen.queryByRole("searchbox", { name: "Search service orders" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    expect(screen.getByRole("searchbox", { name: "Search service orders" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide filters" })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("loads and displays the Shop-scoped list projection", async () => {
     render(<ServiceOrderList />);
 
@@ -197,6 +206,7 @@ describe("ServiceOrderList", () => {
     vi.useFakeTimers();
     getPageMock.mockResolvedValue(page([sampleItem], 25, 2));
     render(<ServiceOrderList />);
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
 
     const search = screen.getByRole("searchbox", {
       name: "Search service orders",
@@ -221,6 +231,7 @@ describe("ServiceOrderList", () => {
     render(<ServiceOrderList />);
 
     await screen.findByText("#125");
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() =>
       expect(getPageMock).toHaveBeenLastCalledWith(
@@ -243,11 +254,12 @@ describe("ServiceOrderList", () => {
     render(<ServiceOrderList />);
 
     await screen.findByText("#125");
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Created from"), {
-      target: { value: "2026-12-01" },
+      target: { value: "01/12/2026" },
     });
     fireEvent.change(screen.getByLabelText("Created to"), {
-      target: { value: "2026-12-10" },
+      target: { value: "10/12/2026" },
     });
 
     await waitFor(() => {
@@ -259,6 +271,18 @@ describe("ServiceOrderList", () => {
         new Date(2026, 11, 11, 0, 0, 0, 0).toISOString(),
       );
     });
+  });
+
+  it("rejects invalid dates in the dd/mm/yyyy filter format", async () => {
+    render(<ServiceOrderList />);
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.change(screen.getByLabelText("Created from"), {
+      target: { value: "31/02/2026" },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Enter valid dates in dd/mm/yyyy format",
+    );
+    expect(getPageMock).toHaveBeenCalledTimes(1);
   });
 
   it("opens the booking form and refreshes the list after creation", async () => {
@@ -300,6 +324,7 @@ describe("ServiceOrderList", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Service orders are unavailable.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     expect(
       screen.getByRole("searchbox", { name: "Search service orders" }),
     ).toBeInTheDocument();
