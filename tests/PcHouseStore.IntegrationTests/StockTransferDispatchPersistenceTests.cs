@@ -136,46 +136,76 @@ public sealed class StockTransferDispatchPersistenceTests
 
         var source = new ShopRecord
         {
-            CompanyId = company.Id, Code = "SOURCE", Name = "Source Shop", IsActive = true
+            CompanyId = company.Id,
+            Code = "SOURCE",
+            Name = "Source Shop",
+            IsActive = true
         };
         var destination = new ShopRecord
         {
-            CompanyId = company.Id, Code = "DEST", Name = "Destination Shop", IsActive = true
+            CompanyId = company.Id,
+            Code = "DEST",
+            Name = "Destination Shop",
+            IsActive = true
         };
         var employee = new EmployeeRecord
         {
-            CompanyId = company.Id, EmployeeCode = "employee", PasswordHash = "unused",
-            IsActive = true, CreatedAt = now, UpdatedAt = now
+            CompanyId = company.Id,
+            EmployeeCode = "employee",
+            PasswordHash = "unused",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
         };
         var category = new ProductCategoryRecord
         {
-            CompanyId = company.Id, Name = "Transfer Products", Code = "TRANSFER",
-            IsActive = true, CreatedAt = now, UpdatedAt = now
+            CompanyId = company.Id,
+            Name = "Transfer Products",
+            Code = "TRANSFER",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
         };
         context.AddRange(source, destination, employee, category);
         await context.SaveChangesAsync();
 
         var product = new CatalogItemRecord
         {
-            CompanyId = company.Id, Kind = "PRODUCT", Name = "Transfer Product",
-            ListPrice = 10m, ProductCategoryId = category.Id, InventoryTrackingMode = "QUANTITY",
-            IsActive = true, CreatedAt = now, UpdatedAt = now
+            CompanyId = company.Id,
+            Kind = "PRODUCT",
+            Name = "Transfer Product",
+            ListPrice = 10m,
+            ProductCategoryId = category.Id,
+            InventoryTrackingMode = "QUANTITY",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
         };
         context.CatalogItems.Add(product);
         await context.SaveChangesAsync();
 
         var inventory = new ShopInventoryRecord
         {
-            CompanyId = company.Id, ShopId = source.Id, ProductCatalogItemId = product.Id,
-            IsQuantityTrackedProduct = true, QuantityOnHand = 0, QuantityReserved = 0
+            CompanyId = company.Id,
+            ShopId = source.Id,
+            ProductCatalogItemId = product.Id,
+            IsQuantityTrackedProduct = true,
+            QuantityOnHand = 0,
+            QuantityReserved = 0
         };
         context.ShopInventories.Add(inventory);
         await context.SaveChangesAsync();
         context.InventoryMovements.Add(new InventoryMovementRecord
         {
-            CompanyId = company.Id, ShopId = source.Id, ProductCatalogItemId = product.Id,
-            ShopInventoryId = inventory.Id, QuantityDelta = initialQuantity, MovementKind = "RECEIPT",
-            EmployeeId = employee.Id, OccurredAt = now, Reason = "Initial stock for dispatch test"
+            CompanyId = company.Id,
+            ShopId = source.Id,
+            ProductCatalogItemId = product.Id,
+            ShopInventoryId = inventory.Id,
+            QuantityDelta = initialQuantity,
+            MovementKind = "RECEIPT",
+            EmployeeId = employee.Id,
+            OccurredAt = now,
+            Reason = "Initial stock for dispatch test"
         });
         inventory.QuantityOnHand = initialQuantity;
         await context.SaveChangesAsync();
