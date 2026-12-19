@@ -228,7 +228,7 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Equal(seed.CompanyId, persistedRun.CompanyId);
             Assert.Equal(destinationShop.Id, persistedRun.ShopId);
             Assert.Equal(seed.EmployeeId, persistedRun.InitiatedByEmployeeId);
-            Assert.Equal("FIN-01-V4", persistedRun.CheckSetVersion);
+            Assert.Equal("FIN-01-V5", persistedRun.CheckSetVersion);
             Assert.Equal(2, persistedRun.ErrorCount);
 
             var persistedFinding = await context.FinancialReconciliationFindings

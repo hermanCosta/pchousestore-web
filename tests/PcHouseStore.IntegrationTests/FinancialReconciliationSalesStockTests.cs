@@ -73,6 +73,7 @@ public sealed class FinancialReconciliationSalesStockTests
                 IsQuantityTrackedProduct = true, QuantityOnHand = 5, QuantityReserved = 0
             };
             context.AddRange(saleItem, inventory);
+            await context.SaveChangesAsync();
             context.InventoryMovements.Add(new InventoryMovementRecord
             {
                 CompanyId = company.Id, ShopId = shop.Id, ProductCatalogItemId = product.Id,
