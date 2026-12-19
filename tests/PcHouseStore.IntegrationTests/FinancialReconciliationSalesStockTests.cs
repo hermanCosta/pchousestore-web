@@ -168,7 +168,8 @@ public sealed class FinancialReconciliationSalesStockTests
                 EmployeeId = employee.Id,
                 OccurredAt = now.AddMinutes(2),
                 Reason = $"Duplicate Sale {sale.Id} consumption.",
-                SaleId = sale.Id, SaleItemId = saleItem.Id
+                SaleId = sale.Id,
+                SaleItemId = saleItem.Id
             });
             var persistedInventory = await context.ShopInventories
                 .SingleAsync(item => item.Id == inventory.Id);
