@@ -31,7 +31,9 @@ public sealed class FinancialReconciliationFindingRecord
     public string AggregateId { get; set; } = string.Empty;
     public decimal? ExpectedAmount { get; set; }
     public decimal? ObservedAmount { get; set; }
-    public string CurrencyCode { get; set; } = "EUR";
+    public long? ExpectedQuantity { get; set; }
+    public long? ObservedQuantity { get; set; }
+    public string? CurrencyCode { get; set; } = "EUR";
     public string Message { get; set; } = string.Empty;
     public string SourceReferencesJson { get; set; } = "[]";
     public DateTime CreatedAt { get; set; }

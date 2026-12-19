@@ -29,7 +29,10 @@ public sealed class FinancialReconciliationRepository(
     private sealed record AllocationSnapshot(long Id, long PaymentTransactionId, string MethodCode,
         decimal AmountApplied, decimal? AmountTendered, decimal? ChangeAmount, decimal? CashPaidOut,
         decimal? CardRefundedAmount, long? OriginalPaymentAllocationId, string? ProviderReference);
-    private const string CheckSetVersion = "FIN-01-V4";
+    private sealed record SaleSnapshot(long Id, decimal Total);
+    private sealed record SaleItemSnapshot(long Id, long SaleId, long CatalogItemId, int Quantity, string ItemKindSnapshot);
+    private sealed record SaleConsumptionSnapshot(long Id, long SaleId, long? SaleItemId, long ShopId, long ProductCatalogItemId, int QuantityDelta);
+    private const string CheckSetVersion = "FIN-01-V5";
 
     public async Task<FinancialReconciliationRunDto> RunServiceOrderBalanceCheckAsync(
         ValidatedEmployee actor, CancellationToken cancellationToken = default)
@@ -313,6 +316,106 @@ public sealed class FinancialReconciliationRepository(
             .Where(sale => sale.CompanyId == companyId && sale.ShopId == shopId)
             .Select(sale => sale.Id)
             .ToArrayAsync(cancellationToken);
+        var saleSnapshots = saleIds.Length == 0
+            ? new List<SaleSnapshot>()
+            : await db.Sales.AsNoTracking()
+                .Where(sale => saleIds.Contains(sale.Id) && sale.CompanyId == companyId)
+                .Select(sale => new SaleSnapshot(sale.Id, sale.Total))
+                .ToListAsync(cancellationToken);
+        var saleItems = saleIds.Length == 0
+            ? new List<SaleItemSnapshot>()
+            : await db.SaleItems.AsNoTracking()
+                .Where(item => item.CompanyId == companyId && saleIds.Contains(item.SaleId))
+                .Select(item => new SaleItemSnapshot(item.Id, item.SaleId, item.CatalogItemId, item.Quantity, item.ItemKindSnapshot))
+                .ToListAsync(cancellationToken);
+        var saleConsumptionMovements = saleIds.Length == 0
+            ? new List<SaleConsumptionSnapshot>()
+            : await db.InventoryMovements.AsNoTracking()
+                .Where(movement => movement.CompanyId == companyId && movement.SaleId.HasValue &&
+                    saleIds.Contains(movement.SaleId.Value) && movement.MovementKind == "SALE_CONSUMPTION")
+                .Select(movement => new SaleConsumptionSnapshot(movement.Id, movement.SaleId!.Value,
+                    movement.SaleItemId, movement.ShopId, movement.ProductCatalogItemId, movement.QuantityDelta))
+                .ToListAsync(cancellationToken);
+        var settledSalePayments = saleIds.Length == 0
+            ? new List<ReconciliationSource>()
+            : await db.PaymentTransactions.AsNoTracking()
+                .Where(payment => payment.CompanyId == companyId && payment.SaleId.HasValue &&
+                    saleIds.Contains(payment.SaleId.Value) && payment.Kind == "PAYMENT" && payment.Status == "SETTLED")
+                .Select(payment => new ReconciliationSource(payment.Id, payment.SaleId!.Value, payment.AmountApplied))
+                .ToListAsync(cancellationToken);
+        var salePaymentsBySale = settledSalePayments.GroupBy(payment => payment.ServiceOrderId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        var saleItemsBySale = saleItems.GroupBy(item => item.SaleId)
+            .ToDictionary(group => group.Key, group => group.ToArray());
+
+        foreach (var sale in saleSnapshots)
+        {
+            var salePayments = salePaymentsBySale.GetValueOrDefault(sale.Id) ?? [];
+            var fullySettled = sale.Total > 0m && salePayments.Sum(payment => payment.AmountApplied) >= sale.Total;
+            var saleItemsForSale = saleItemsBySale.GetValueOrDefault(sale.Id) ?? [];
+            var productItems = saleItemsForSale.Where(item => item.ItemKindSnapshot == "PRODUCT").ToArray();
+            var productItemIds = productItems.Select(item => item.Id).ToHashSet();
+            var movementsForSale = saleConsumptionMovements.Where(movement => movement.SaleId == sale.Id).ToArray();
+
+            foreach (var item in productItems)
+            {
+                var itemMovements = movementsForSale.Where(movement => movement.SaleItemId == item.Id).ToArray();
+                var expectedQuantity = fullySettled ? item.Quantity : 0;
+                var observedQuantity = itemMovements.Where(movement => movement.QuantityDelta < 0)
+                    .Sum(movement => -(long)movement.QuantityDelta);
+                var issues = new List<string>();
+                if (itemMovements.Any(movement => movement.ShopId != shopId ||
+                    movement.ProductCatalogItemId != item.CatalogItemId))
+                    issues.Add("consumption movement Shop or Product does not match the SaleItem");
+                if (itemMovements.Any(movement => movement.QuantityDelta >= 0))
+                    issues.Add("consumption movement does not reduce stock");
+                if (observedQuantity != expectedQuantity)
+                    issues.Add(fullySettled
+                        ? "consumed quantity does not equal the fully settled SaleItem quantity"
+                        : "stock was consumed before the Sale was fully settled");
+                if (issues.Count == 0) continue;
+
+                var sources = new List<ReconciliationReference>
+                {
+                    new("SALE", sale.Id), new("SALE_ITEM", item.Id)
+                };
+                sources.AddRange(salePayments.Select(payment => new ReconciliationReference("PAYMENT_TRANSACTION", payment.Id)));
+                sources.AddRange(itemMovements.Select(movement => new ReconciliationReference("INVENTORY_MOVEMENT", movement.Id)));
+                findings.Add(new FinancialReconciliationFindingRecord
+                {
+                    CompanyId = companyId, ShopId = shopId,
+                    CheckCode = "SALE_SETTLEMENT_STOCK_MISMATCH", Severity = "ERROR",
+                    AggregateType = "SALE_ITEM",
+                    AggregateId = item.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ExpectedQuantity = expectedQuantity, ObservedQuantity = observedQuantity, CurrencyCode = null,
+                    Message = $"Sale #{sale.Id}, item #{item.Id}: expected stock consumption {expectedQuantity}; observed {observedQuantity}. {string.Join("; ", issues.Distinct())}.",
+                    SourceReferencesJson = JsonSerializer.Serialize(sources, JsonSerializerOptions.Web),
+                    CreatedAt = now
+                });
+            }
+
+            var unassigned = movementsForSale.Where(movement => !movement.SaleItemId.HasValue ||
+                !productItemIds.Contains(movement.SaleItemId.Value)).ToArray();
+            if (unassigned.Length > 0)
+            {
+                var observedQuantity = unassigned.Where(movement => movement.QuantityDelta < 0)
+                    .Sum(movement => -(long)movement.QuantityDelta);
+                var sources = new List<ReconciliationReference> { new("SALE", sale.Id) };
+                sources.AddRange(unassigned.Select(movement => new ReconciliationReference("INVENTORY_MOVEMENT", movement.Id)));
+                findings.Add(new FinancialReconciliationFindingRecord
+                {
+                    CompanyId = companyId, ShopId = shopId,
+                    CheckCode = "SALE_SETTLEMENT_STOCK_MISMATCH", Severity = "ERROR",
+                    AggregateType = "SALE",
+                    AggregateId = sale.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    ExpectedQuantity = 0, ObservedQuantity = observedQuantity, CurrencyCode = null,
+                    Message = $"Sale #{sale.Id} has {unassigned.Length} SALE_CONSUMPTION movement(s) that do not reference a Product SaleItem.",
+                    SourceReferencesJson = JsonSerializer.Serialize(sources, JsonSerializerOptions.Web),
+                    CreatedAt = now
+                });
+            }
+        }
+
         var scopedPayments = await db.PaymentTransactions.AsNoTracking()
             .Where(payment => payment.CompanyId == companyId &&
                 (payment.ShopId == shopId ||
@@ -722,7 +825,8 @@ public sealed class FinancialReconciliationRepository(
                     "SERVICE_DEPOSIT_LIABILITY_MISMATCH",
                     "PAYMENT_TRANSACTION_INTEGRITY_MISMATCH",
                     "PAYMENT_REFUND_CAPACITY_EXCEEDED",
-                    "DAILY_CASH_CLOSING_MISMATCH"
+                    "DAILY_CASH_CLOSING_MISMATCH",
+                    "SALE_SETTLEMENT_STOCK_MISMATCH"
                 }
             })
         };
@@ -745,7 +849,8 @@ public sealed class FinancialReconciliationRepository(
             run.ErrorCount,
             findings.Select(finding => new FinancialReconciliationFindingDto(
                 finding.CheckCode, finding.Severity, finding.AggregateType, finding.AggregateId,
-                finding.ExpectedAmount!.Value, finding.ObservedAmount!.Value,
+                finding.ExpectedAmount, finding.ObservedAmount,
+                finding.ExpectedQuantity, finding.ObservedQuantity,
                 finding.CurrencyCode, finding.Message)).ToArray());
     }
 }

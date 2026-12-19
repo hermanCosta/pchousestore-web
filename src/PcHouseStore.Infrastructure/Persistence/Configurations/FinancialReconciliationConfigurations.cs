@@ -68,7 +68,7 @@ public sealed class FinancialReconciliationFindingRecordConfiguration : IEntityT
         builder.ToTable("financial_reconciliation_finding", table =>
         {
             table.HasCheckConstraint("ck_financial_reconciliation_finding_severity", "severity IN ('ERROR', 'WARNING', 'INFO')");
-            table.HasCheckConstraint("ck_financial_reconciliation_finding_currency", "currency_code = 'EUR'");
+            table.HasCheckConstraint("ck_financial_reconciliation_finding_measurement", "((expected_amount IS NOT NULL AND observed_amount IS NOT NULL AND expected_quantity IS NULL AND observed_quantity IS NULL AND currency_code = 'EUR') OR (expected_amount IS NULL AND observed_amount IS NULL AND expected_quantity IS NOT NULL AND observed_quantity IS NOT NULL AND expected_quantity >= 0 AND observed_quantity >= 0 AND currency_code IS NULL))");
             table.HasCheckConstraint("ck_financial_reconciliation_finding_expected_amount", "expected_amount IS NULL OR abs(expected_amount) < 100000000000000000");
             table.HasCheckConstraint("ck_financial_reconciliation_finding_observed_amount", "observed_amount IS NULL OR abs(observed_amount) < 100000000000000000");
             table.HasCheckConstraint("ck_financial_reconciliation_finding_sources", "jsonb_typeof(source_references_json) = 'array'");
@@ -86,7 +86,9 @@ public sealed class FinancialReconciliationFindingRecordConfiguration : IEntityT
         builder.Property(x => x.AggregateId).HasColumnName("aggregate_id").HasMaxLength(128).IsRequired();
         builder.Property(x => x.ExpectedAmount).HasColumnName("expected_amount").HasColumnType("numeric(19,2)");
         builder.Property(x => x.ObservedAmount).HasColumnName("observed_amount").HasColumnType("numeric(19,2)");
-        builder.Property(x => x.CurrencyCode).HasColumnName("currency_code").HasColumnType("character(3)").HasDefaultValue("EUR").IsRequired();
+        builder.Property(x => x.ExpectedQuantity).HasColumnName("expected_quantity").HasColumnType("bigint");
+        builder.Property(x => x.ObservedQuantity).HasColumnName("observed_quantity").HasColumnType("bigint");
+        builder.Property(x => x.CurrencyCode).HasColumnName("currency_code").HasColumnType("character(3)").HasDefaultValue("EUR");
         builder.Property(x => x.Message).HasColumnName("message").HasColumnType("text").IsRequired();
         builder.Property(x => x.SourceReferencesJson).HasColumnName("source_references_json").HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
