@@ -30,6 +30,7 @@
     <Compile Include="PaymentRefundEndpoints.cs" />
     <Compile Include="FinancialReconciliationEndpoints.cs" />
     <Compile Include="StockReturnEndpoints.cs" />
+    <Compile Include="StockTransferEndpoints.cs" />
   </ItemGroup>
 
   <ItemGroup>

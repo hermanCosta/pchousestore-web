@@ -1,0 +1,75 @@
+using Microsoft.AspNetCore.Mvc;
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.Stock.Transfers;
+
+namespace PcHouseStore.Api;
+
+public static class StockTransferEndpoints
+{
+    public static IEndpointRouteBuilder MapStockTransferEndpoints(this IEndpointRouteBuilder routes)
+    {
+        var transfers = routes.MapGroup("/api/v1/stock-transfers").RequireAuthorization("ShopApi");
+        transfers.MapPost("", CreateAsync);
+        return routes;
+    }
+
+    private static async Task<IResult> CreateAsync(
+        CreateStockTransferHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IStockTransferCreationCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        try
+        {
+            var result = await handler.HandleAsync(new CreateStockTransferCommand(
+                request.DestinationShopId,
+                request.Lines?.Select(line =>
+                    new StockTransferLineSelection(line.ProductCatalogItemId, line.Quantity)).ToArray(),
+                Credentials(request.EmployeeCode, request.EmployeePassword),
+                key), cancellationToken);
+            return Results.Json(result, statusCode: StatusCodes.Status201Created);
+        }
+        catch (StockTransferCreationException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("StockTransferCreation").LogError(exception,
+                "StockTransfer creation failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The StockTransfer could not be created.");
+        }
+    }
+
+    private static EmployeeCredentialChallenge? Credentials(string? employeeCode, string? employeePassword) =>
+        employeeCode is null || employeePassword is null
+            ? null
+            : new EmployeeCredentialChallenge(employeeCode, employeePassword);
+
+    private static IResult Error(HttpContext context, int statusCode, string code, string message)
+    {
+        var body = new Dictionary<string, object?> { ["code"] = code, ["message"] = message };
+        if (statusCode == 500)
+            body["traceId"] = context.TraceIdentifier;
+        return Results.Json(body, statusCode: statusCode);
+    }
+}
+
+public sealed record CreateStockTransferHttpRequest(
+    long DestinationShopId,
+    IReadOnlyList<CreateStockTransferLineHttpRequest>? Lines,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record CreateStockTransferLineHttpRequest(long ProductCatalogItemId, int Quantity);
