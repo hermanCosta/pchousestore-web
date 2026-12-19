@@ -29,7 +29,7 @@ public sealed class FinancialReconciliationRepository(
     private sealed record AllocationSnapshot(long Id, long PaymentTransactionId, string MethodCode,
         decimal AmountApplied, decimal? AmountTendered, decimal? ChangeAmount, decimal? CashPaidOut,
         decimal? CardRefundedAmount, long? OriginalPaymentAllocationId, string? ProviderReference);
-    private const string CheckSetVersion = "FIN-01-V3";
+    private const string CheckSetVersion = "FIN-01-V4";
 
     public async Task<FinancialReconciliationRunDto> RunServiceOrderBalanceCheckAsync(
         ValidatedEmployee actor, CancellationToken cancellationToken = default)
@@ -587,6 +587,121 @@ public sealed class FinancialReconciliationRepository(
             }
         }
 
+        var closedCashDrawers = await db.DailyClosings.AsNoTracking()
+            .Where(closing =>
+                closing.CompanyId == companyId &&
+                closing.ShopId == shopId &&
+                closing.Status == "CLOSED")
+            .OrderBy(closing => closing.BusinessDate)
+            .ThenBy(closing => closing.Id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var closing in closedCashDrawers)
+        {
+            var localStart = closing.BusinessDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+            var localEnd = closing.BusinessDate.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+            var utcStart = TimeZoneInfo.ConvertTimeToUtc(localStart, timeZone);
+            var utcEnd = TimeZoneInfo.ConvertTimeToUtc(localEnd, timeZone);
+
+            var cashAllocations = await (
+                from payment in db.PaymentTransactions.AsNoTracking()
+                join allocation in db.PaymentAllocations.AsNoTracking()
+                    on payment.Id equals allocation.PaymentTransactionId
+                join method in db.PaymentMethods.AsNoTracking()
+                    on allocation.PaymentMethodId equals method.Id
+                where payment.CompanyId == companyId &&
+                      payment.ShopId == shopId &&
+                      payment.Status == "SETTLED" &&
+                      payment.SettledAt >= utcStart &&
+                      payment.SettledAt < utcEnd &&
+                      method.Code == "CASH" &&
+                      (payment.Kind == "PAYMENT" ||
+                       payment.Kind == "DEPOSIT_RECEIPT" ||
+                       payment.Kind == "REFUND" ||
+                       payment.Kind == "DEPOSIT_REFUND")
+                select new
+                {
+                    PaymentId = payment.Id,
+                    AllocationId = allocation.Id,
+                    payment.Kind,
+                    allocation.AmountTendered,
+                    allocation.ChangeAmount,
+                    allocation.CashPaidOut
+                }).ToListAsync(cancellationToken);
+
+            var incomingCash = cashAllocations
+                .Where(item => item.Kind is "PAYMENT" or "DEPOSIT_RECEIPT")
+                .Sum(item => (item.AmountTendered ?? 0m) - (item.ChangeAmount ?? 0m));
+            var refundedCash = cashAllocations
+                .Where(item => item.Kind is "REFUND" or "DEPOSIT_REFUND")
+                .Sum(item => item.CashPaidOut ?? 0m);
+
+            var movements = await db.CashMovements.AsNoTracking()
+                .Where(item =>
+                    item.CompanyId == companyId &&
+                    item.ShopId == shopId &&
+                    item.DailyClosingId == closing.Id)
+                .Select(item => new { item.Id, item.MovementType, item.Amount })
+                .ToListAsync(cancellationToken);
+            var cashIn = movements
+                .Where(item => item.MovementType == "CASH_IN")
+                .Sum(item => item.Amount);
+            var cashOut = movements
+                .Where(item => item.MovementType is "CASH_OUT" or "SAFE_DROP")
+                .Sum(item => item.Amount);
+            var ledgerExpectedCash = closing.OpeningFloat + incomingCash + cashIn - cashOut - refundedCash;
+
+            var cashCounts = await db.DailyClosingCashCounts.AsNoTracking()
+                .Where(item =>
+                    item.CompanyId == companyId &&
+                    item.ShopId == shopId &&
+                    item.DailyClosingId == closing.Id)
+                .Select(item => new { item.Id, item.Subtotal })
+                .ToListAsync(cancellationToken);
+            var denominationTotal = cashCounts.Sum(item => item.Subtotal);
+
+            var issues = new List<string>();
+            if (closing.ExpectedCash != ledgerExpectedCash)
+                issues.Add("persisted expected cash differs from the cash ledger");
+            if (closing.CountedCash != denominationTotal)
+                issues.Add("counted cash differs from the denomination total");
+            if (closing.ExpectedCash.HasValue && closing.CountedCash.HasValue &&
+                closing.CashVariance != closing.CountedCash.Value - closing.ExpectedCash.Value)
+                issues.Add("cash variance differs from counted cash minus expected cash");
+
+            if (issues.Count == 0)
+                continue;
+
+            var sourceReferences = new List<ReconciliationReference>
+            {
+                new("DAILY_CLOSING", closing.Id)
+            };
+            sourceReferences.AddRange(cashAllocations.Select(item =>
+                new ReconciliationReference("PAYMENT_TRANSACTION", item.PaymentId)));
+            sourceReferences.AddRange(cashAllocations.Select(item =>
+                new ReconciliationReference("PAYMENT_ALLOCATION", item.AllocationId)));
+            sourceReferences.AddRange(movements.Select(item =>
+                new ReconciliationReference("CASH_MOVEMENT", item.Id)));
+            sourceReferences.AddRange(cashCounts.Select(item =>
+                new ReconciliationReference("DAILY_CLOSING_CASH_COUNT", item.Id)));
+
+            findings.Add(new FinancialReconciliationFindingRecord
+            {
+                CompanyId = companyId,
+                ShopId = shopId,
+                CheckCode = "DAILY_CASH_CLOSING_MISMATCH",
+                Severity = "ERROR",
+                AggregateType = "DAILY_CLOSING",
+                AggregateId = closing.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ExpectedAmount = ledgerExpectedCash,
+                ObservedAmount = closing.ExpectedCash ?? 0m,
+                CurrencyCode = closing.CurrencyCode,
+                Message = $"Daily cash closing for {closing.BusinessDate:yyyy-MM-dd} failed reconciliation: {string.Join("; ", issues)}.",
+                SourceReferencesJson = JsonSerializer.Serialize(sourceReferences, JsonSerializerOptions.Web),
+                CreatedAt = now
+            });
+        }
+
         var run = new FinancialReconciliationRunRecord
         {
             CompanyId = companyId,
@@ -600,8 +715,15 @@ public sealed class FinancialReconciliationRepository(
             StartedAt = now,
             ScopeJson = JsonSerializer.Serialize(new
             {
-                aggregateType = "SERVICE_ORDER",
-                checkCode = "SERVICE_ORDER_BALANCE_MISMATCH"
+                aggregateType = "FINANCIAL",
+                checkCodes = new[]
+                {
+                    "SERVICE_ORDER_BALANCE_MISMATCH",
+                    "SERVICE_DEPOSIT_LIABILITY_MISMATCH",
+                    "PAYMENT_TRANSACTION_INTEGRITY_MISMATCH",
+                    "PAYMENT_REFUND_CAPACITY_EXCEEDED",
+                    "DAILY_CASH_CLOSING_MISMATCH"
+                }
             })
         };
         db.FinancialReconciliationRuns.Add(run);
