@@ -129,7 +129,7 @@ public sealed class StockTransferListPersistenceTests
                 seed.ShopAId);
             Assert.Equal(3, firstPage.TotalCount);
             Assert.Equal(2, firstPage.Items.Count);
-            Assert.Equal(1, secondPage.Items.Count);
+            Assert.Single(secondPage.Items);
             Assert.Equal(outgoingRecent, firstPage.Items[0].Id);
             Assert.Equal(incoming, firstPage.Items[1].Id);
             Assert.Equal(outgoingOlder, secondPage.Items[0].Id);
