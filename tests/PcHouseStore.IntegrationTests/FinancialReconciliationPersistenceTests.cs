@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using PcHouseStore.Application.Finance.CashClosing;
 using Npgsql;
 using PcHouseStore.Application.Finance.PaymentReceipts;
 using PcHouseStore.Application.Finance.ServiceDeposits;
@@ -227,7 +228,7 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Equal(seed.CompanyId, persistedRun.CompanyId);
             Assert.Equal(destinationShop.Id, persistedRun.ShopId);
             Assert.Equal(seed.EmployeeId, persistedRun.InitiatedByEmployeeId);
-            Assert.Equal("FIN-01-V3", persistedRun.CheckSetVersion);
+            Assert.Equal("FIN-01-V4", persistedRun.CheckSetVersion);
             Assert.Equal(2, persistedRun.ErrorCount);
 
             var persistedFinding = await context.FinancialReconciliationFindings
@@ -258,6 +259,110 @@ public sealed class FinancialReconciliationPersistenceTests
             Assert.Empty(passed.Findings);
             Assert.Equal(2, await context.FinancialReconciliationRuns.CountAsync());
             Assert.Equal(2, await context.FinancialReconciliationFindings.CountAsync());
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task RunServiceOrderBalanceCheck_PersistsDailyCashClosingMismatchWithoutMutatingClosedSnapshot()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_cash_reconciliation_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connection)
+                .Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Reconciliation Manager", "MANAGER");
+            var cashClosing = new CashClosingRepository(context, session, TimeProvider.System);
+
+            await cashClosing.OpenAsync(
+                new OpenDailyClosingCommand(100m, null, Guid.NewGuid()),
+                actor);
+            var closed = await cashClosing.CloseAsync(
+                new CloseDailyClosingCommand(
+                    [new CashCountDenomination(10m, 10)],
+                    null,
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            var closingId = long.Parse(
+                closed.Id,
+                System.Globalization.CultureInfo.InvariantCulture);
+
+            Assert.Equal("CLOSED", closed.Status);
+            Assert.Equal(100m, closed.ExpectedCash);
+            Assert.Equal(100m, closed.CountedCash);
+
+            // Simulate a corrupted but constraint-valid persisted closing snapshot.
+            await context.DailyClosings
+                .Where(item => item.Id == closingId)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(item => item.ExpectedCash, 99m)
+                    .SetProperty(item => item.CashVariance, 1m)
+                    .SetProperty(item => item.VarianceReason, "Injected snapshot corruption."));
+            context.ChangeTracker.Clear();
+
+            var reconciliation = new FinancialReconciliationRepository(
+                context,
+                session,
+                TimeProvider.System);
+            var result = await reconciliation.RunServiceOrderBalanceCheckAsync(actor);
+
+            Assert.Equal("FAILED", result.Status);
+            Assert.Equal(1, result.ErrorCount);
+            var finding = Assert.Single(
+                result.Findings,
+                item => item.CheckCode == "DAILY_CASH_CLOSING_MISMATCH");
+            Assert.Equal("DAILY_CLOSING", finding.AggregateType);
+            Assert.Equal(
+                closingId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                finding.AggregateId);
+            Assert.Equal(100m, finding.ExpectedAmount);
+            Assert.Equal(99m, finding.ObservedAmount);
+
+            var persistedClosing = await context.DailyClosings
+                .AsNoTracking()
+                .SingleAsync(item => item.Id == closingId);
+            Assert.Equal("CLOSED", persistedClosing.Status);
+            Assert.Equal(99m, persistedClosing.ExpectedCash);
+            Assert.Equal(100m, persistedClosing.CountedCash);
+            Assert.Equal(1m, persistedClosing.CashVariance);
+            Assert.Equal("Injected snapshot corruption.", persistedClosing.VarianceReason);
+
+            var persistedFinding = await context.FinancialReconciliationFindings
+                .SingleAsync(item => item.CheckCode == "DAILY_CASH_CLOSING_MISMATCH");
+            using var sourceReferences = JsonDocument.Parse(persistedFinding.SourceReferencesJson);
+            var sources = sourceReferences.RootElement.EnumerateArray().ToArray();
+            Assert.Contains(sources, source =>
+                source.GetProperty("sourceType").GetString() == "DAILY_CLOSING" &&
+                source.GetProperty("sourceId").GetInt64() == closingId);
+            Assert.Contains(sources, source =>
+                source.GetProperty("sourceType").GetString() == "DAILY_CLOSING_CASH_COUNT");
         }
         finally
         {
