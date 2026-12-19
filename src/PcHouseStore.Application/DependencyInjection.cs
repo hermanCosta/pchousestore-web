@@ -21,6 +21,7 @@ using PcHouseStore.Application.Finance.ServiceDeposits;
 using PcHouseStore.Application.Finance.CashClosing;
 using PcHouseStore.Application.Finance.Refunds;
 using PcHouseStore.Application.Stock.Returns;
+using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Application.Finance.Reconciliation;
 
 namespace PcHouseStore.Application;
@@ -59,6 +60,8 @@ public static class DependencyInjection
         services.TryAddSingleton<StockReturnCreationValidator>();
         services.TryAddScoped<IStockReturnInspectionCommandHandler, StockReturnInspectionCommandHandler>();
         services.TryAddScoped<IStockReturnCreationCommandHandler, StockReturnCreationCommandHandler>();
+        services.TryAddSingleton<StockTransferCreationValidator>();
+        services.TryAddScoped<IStockTransferCreationCommandHandler, StockTransferCreationCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
