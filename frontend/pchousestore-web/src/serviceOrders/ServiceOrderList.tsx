@@ -86,9 +86,7 @@ export default function ServiceOrderList() {
     setError(null);
     if (invalidDateFilter) {
       setLoading(false);
-      setError(
-        "The start date cannot be after the end date.",
-      );
+      setError("The start date cannot be after the end date.");
       return;
     }
 
