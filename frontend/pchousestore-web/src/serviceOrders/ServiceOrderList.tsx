@@ -58,7 +58,10 @@ export default function ServiceOrderList() {
   const [showCreate, setShowCreate] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const createdFromIso = useMemo(() => parseDateInput(createdFrom), [createdFrom]);
+  const createdFromIso = useMemo(
+    () => parseDateInput(createdFrom),
+    [createdFrom],
+  );
   const createdToIso = useMemo(() => parseDateInput(createdTo), [createdTo]);
   const createdFromUtc = useMemo(
     () => (createdFromIso ? localDateStartUtc(createdFromIso) : undefined),
@@ -247,109 +250,117 @@ export default function ServiceOrderList() {
           {hasFilters ? " (active)" : ""}
         </button>
         {filtersOpen && (
-          <div id="service-order-filter-content" className="service-order-filter-content">
-      <div className="service-order-list-toolbar">
-        <label className="auth-field service-order-search">
-          Search service orders
-          <input
-            type="search"
-            value={search}
-            placeholder="Order number, customer, phone, email or device"
-            onChange={(event) => {
-              setSearch(event.currentTarget.value);
-              setPage(1);
-            }}
-          />
-        </label>
-        <label className="auth-field">
-          Created from
-          <input
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={10}
-            placeholder="dd/mm/yyyy"
-            value={createdFrom}
-            onChange={(event) => updateDate(event, setCreatedFrom)}
-            aria-describedby="service-order-date-format"
-          />
-        </label>
-        <label className="auth-field">
-          Created to
-          <input
-            type="text"
-            inputMode="numeric"
-            autoComplete="off"
-            maxLength={10}
-            placeholder="dd/mm/yyyy"
-            value={createdTo}
-            onChange={(event) => updateDate(event, setCreatedTo)}
-            aria-describedby="service-order-date-format"
-          />
-        </label>
-      </div>
-
-      <div className="service-order-list-controls">
-        <fieldset className="service-order-status-filters">
-          <legend>Filter by status</legend>
-          {statuses.map((status) => (
-            <label key={status}>
-              <input
-                type="checkbox"
-                checked={selectedStatuses.includes(status)}
-                onChange={(event) =>
-                  updateStatus(status, event.currentTarget.checked)
-                }
-              />
-              {formatStatus(status)}
-            </label>
-          ))}
-        </fieldset>
-
-        <div className="service-order-sort">
-          <label className="auth-field">
-            Sort by
-            <select
-              value={sortBy}
-              onChange={(event) => {
-                setSortBy(event.currentTarget.value as typeof sortBy);
-                setPage(1);
-              }}
-            >
-              <option value="createdAt">Created date</option>
-              <option value="displayNumber">Order number</option>
-            </select>
-          </label>
-          <label className="auth-field">
-            Direction
-            <select
-              value={sortDirection}
-              onChange={(event) => {
-                setSortDirection(
-                  event.currentTarget.value as typeof sortDirection,
-                );
-                setPage(1);
-              }}
-            >
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
-            </select>
-          </label>
-          <button
-            className="secondary"
-            type="button"
-            onClick={clearFilters}
-            disabled={
-              !hasFilters && sortBy === "createdAt" && sortDirection === "desc"
-            }
+          <div
+            id="service-order-filter-content"
+            className="service-order-filter-content"
           >
-            Clear filters
-          </button>
-        </div>
-        </div>
-          <p id="service-order-date-format" className="service-order-date-help">
-            Date format: dd/mm/yyyy
-          </p>
+            <div className="service-order-list-toolbar">
+              <label className="auth-field service-order-search">
+                Search service orders
+                <input
+                  type="search"
+                  value={search}
+                  placeholder="Order number, customer, phone, email or device"
+                  onChange={(event) => {
+                    setSearch(event.currentTarget.value);
+                    setPage(1);
+                  }}
+                />
+              </label>
+              <label className="auth-field">
+                Created from
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={10}
+                  placeholder="dd/mm/yyyy"
+                  value={createdFrom}
+                  onChange={(event) => updateDate(event, setCreatedFrom)}
+                  aria-describedby="service-order-date-format"
+                />
+              </label>
+              <label className="auth-field">
+                Created to
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  maxLength={10}
+                  placeholder="dd/mm/yyyy"
+                  value={createdTo}
+                  onChange={(event) => updateDate(event, setCreatedTo)}
+                  aria-describedby="service-order-date-format"
+                />
+              </label>
+            </div>
+
+            <div className="service-order-list-controls">
+              <fieldset className="service-order-status-filters">
+                <legend>Filter by status</legend>
+                {statuses.map((status) => (
+                  <label key={status}>
+                    <input
+                      type="checkbox"
+                      checked={selectedStatuses.includes(status)}
+                      onChange={(event) =>
+                        updateStatus(status, event.currentTarget.checked)
+                      }
+                    />
+                    {formatStatus(status)}
+                  </label>
+                ))}
+              </fieldset>
+
+              <div className="service-order-sort">
+                <label className="auth-field">
+                  Sort by
+                  <select
+                    value={sortBy}
+                    onChange={(event) => {
+                      setSortBy(event.currentTarget.value as typeof sortBy);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="createdAt">Created date</option>
+                    <option value="displayNumber">Order number</option>
+                  </select>
+                </label>
+                <label className="auth-field">
+                  Direction
+                  <select
+                    value={sortDirection}
+                    onChange={(event) => {
+                      setSortDirection(
+                        event.currentTarget.value as typeof sortDirection,
+                      );
+                      setPage(1);
+                    }}
+                  >
+                    <option value="desc">Descending</option>
+                    <option value="asc">Ascending</option>
+                  </select>
+                </label>
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={clearFilters}
+                  disabled={
+                    !hasFilters &&
+                    sortBy === "createdAt" &&
+                    sortDirection === "desc"
+                  }
+                >
+                  Clear filters
+                </button>
+              </div>
+            </div>
+            <p
+              id="service-order-date-format"
+              className="service-order-date-help"
+            >
+              Date format: dd/mm/yyyy
+            </p>
           </div>
         )}
       </div>
@@ -546,7 +557,11 @@ function parseDateInput(value: string): string | null {
   const month = Number(match[2]);
   const year = Number(match[3]);
   const date = new Date(year, month - 1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
     return null;
   }
   return match[3] + "-" + match[2] + "-" + match[1];

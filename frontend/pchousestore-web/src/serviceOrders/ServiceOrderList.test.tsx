@@ -109,10 +109,16 @@ describe("ServiceOrderList", () => {
   it("keeps filters collapsed until the operator expands the panel", async () => {
     render(<ServiceOrderList />);
     await screen.findByText("#125");
-    expect(screen.queryByRole("searchbox", { name: "Search service orders" })).toBeNull();
+    expect(
+      screen.queryByRole("searchbox", { name: "Search service orders" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    expect(screen.getByRole("searchbox", { name: "Search service orders" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Hide filters" })).toHaveAttribute("aria-expanded", "true");
+    expect(
+      screen.getByRole("searchbox", { name: "Search service orders" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Hide filters" }),
+    ).toHaveAttribute("aria-expanded", "true");
   });
 
   it("loads and displays the Shop-scoped list projection", async () => {
