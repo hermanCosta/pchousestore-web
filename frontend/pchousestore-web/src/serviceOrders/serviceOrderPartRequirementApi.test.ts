@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getShopAccessToken } from "../auth/oidc";
 import {
   createServiceOrderPartRequirement,
+  reserveServiceOrderPartRequirement,
   ServiceOrderPartRequirementApiError,
 } from "./serviceOrderPartRequirementApi";
 
@@ -69,6 +70,43 @@ describe("createServiceOrderPartRequirement", () => {
       serviceOrderItemId: "456",
       requiredQuantity: 3,
       blocksWork: true,
+      employeeCode: "EMP001",
+      employeePassword: "secret",
+    });
+  });
+
+  it("posts an explicit reservation and returns the actual partial allocation", async () => {
+    const result = {
+      requirementId: "77",
+      status: "PARTIALLY_RESERVED",
+      requiredQuantity: 3,
+      coveredQuantity: 2,
+      uncoveredQuantity: 1,
+      reservedQuantity: 2,
+    };
+    fetchMock.mockResolvedValue(response(200, result));
+
+    await expect(
+      reserveServiceOrderPartRequirement(
+        "123",
+        "77",
+        3,
+        { employeeCode: "EMP001", password: "secret" },
+        "2e7bcf9c-f40d-4f9e-bdc7-fef2e8e4c452",
+      ),
+    ).resolves.toEqual(result);
+
+    const [requestUrl, requestInit] = fetchMock.mock.calls[0]!;
+    expect(String(requestUrl)).toBe(
+      "https://api.test/api/v1/service-orders/123/part-requirements/77/reservations",
+    );
+    expect(requestInit?.method).toBe("POST");
+    expect(requestInit?.headers).toMatchObject({
+      Authorization: "Bearer shop-token",
+      "Idempotency-Key": "2e7bcf9c-f40d-4f9e-bdc7-fef2e8e4c452",
+    });
+    expect(JSON.parse(String(requestInit?.body))).toEqual({
+      requestedQuantity: 3,
       employeeCode: "EMP001",
       employeePassword: "secret",
     });

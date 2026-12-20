@@ -10,7 +10,10 @@ import {
 } from "./serviceOrderDetailApi";
 import { recordServiceOrderDiagnosis } from "./serviceOrderDiagnosisApi";
 import { addServiceOrderHistoryNote } from "./serviceOrderHistoryNoteApi";
-import { createServiceOrderPartRequirement } from "./serviceOrderPartRequirementApi";
+import {
+  createServiceOrderPartRequirement,
+  reserveServiceOrderPartRequirement,
+} from "./serviceOrderPartRequirementApi";
 
 type Props = {
   serviceOrderId: string;
@@ -57,6 +60,21 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   >(null);
   const [partRequirementIdempotencyKey, setPartRequirementIdempotencyKey] =
     useState<string | null>(null);
+  const [reservationQuantities, setReservationQuantities] = useState<
+    Record<string, string>
+  >({});
+  const [reservationDialogOpen, setReservationDialogOpen] = useState(false);
+  const [reservationSaving, setReservationSaving] = useState(false);
+  const [reservationError, setReservationError] = useState<string | null>(null);
+  const [reservationNotice, setReservationNotice] = useState<string | null>(
+    null,
+  );
+  const [reservationRequirementId, setReservationRequirementId] = useState<
+    string | null
+  >(null);
+  const [reservationIdempotencyKey, setReservationIdempotencyKey] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -312,6 +330,88 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setPartRequirementError(null);
   }
 
+  function requestPartReservation(
+    requirementId: string,
+    uncoveredQuantity: number,
+  ) {
+    if (reservationSaving || uncoveredQuantity <= 0) return;
+    setReservationRequirementId(requirementId);
+    setReservationError(null);
+    setReservationNotice(null);
+    setReservationIdempotencyKey(crypto.randomUUID());
+    setReservationDialogOpen(true);
+  }
+
+  async function confirmPartReservation(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (
+      !detail ||
+      !reservationRequirementId ||
+      !reservationIdempotencyKey ||
+      reservationSaving ||
+      !["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status)
+    ) {
+      return false;
+    }
+
+    const requirement = detail.parts.requirements.find(
+      (part) => part.requirementId === reservationRequirementId,
+    );
+    const requestedQuantity = Number(
+      reservationQuantities[reservationRequirementId] ??
+        requirement?.uncoveredQuantity,
+    );
+    if (
+      !requirement ||
+      !Number.isSafeInteger(requestedQuantity) ||
+      requestedQuantity <= 0 ||
+      requestedQuantity > requirement.uncoveredQuantity
+    ) {
+      setReservationError(
+        "Requested quantity must be a positive whole number no greater than the uncovered requirement.",
+      );
+      return false;
+    }
+
+    setReservationSaving(true);
+    setReservationError(null);
+    try {
+      const result = await reserveServiceOrderPartRequirement(
+        serviceOrderId,
+        reservationRequirementId,
+        requestedQuantity,
+        credentials,
+        reservationIdempotencyKey,
+      );
+      setReservationNotice(
+        `Reserved ${result.reservedQuantity ?? 0} unit(s); ${result.uncoveredQuantity} remain uncovered.`,
+      );
+      setReservationDialogOpen(false);
+      setReservationRequirementId(null);
+      setReservationIdempotencyKey(null);
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setReservationError(
+        cause instanceof Error
+          ? cause.message
+          : "The stock reservation could not be created.",
+      );
+      return false;
+    } finally {
+      setReservationSaving(false);
+    }
+  }
+
+  function cancelPartReservation() {
+    if (reservationSaving) return;
+    setReservationDialogOpen(false);
+    setReservationRequirementId(null);
+    setReservationIdempotencyKey(null);
+    setReservationError(null);
+  }
+
   if (loading) {
     return (
       <section className="service-order-detail" aria-busy="true">
@@ -387,6 +487,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       {partRequirementNotice && (
         <p className="service-order-list-notice" role="status">
           {partRequirementNotice}
+        </p>
+      )}
+      {reservationNotice && (
+        <p className="service-order-list-notice" role="status">
+          {reservationNotice}
         </p>
       )}
 
@@ -526,6 +631,57 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                     {part.consumedQuantity} · Reversed {part.reversedQuantity} ·
                     Released {part.releasedQuantity}
                   </small>
+                  {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(
+                    detail.status,
+                  ) &&
+                    part.uncoveredQuantity > 0 && (
+                      <form
+                        className="auth-form"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          requestPartReservation(
+                            part.requirementId,
+                            part.uncoveredQuantity,
+                          );
+                        }}
+                      >
+                        <label className="auth-field">
+                          Quantity to reserve
+                          <input
+                            type="number"
+                            min={1}
+                            max={part.uncoveredQuantity}
+                            step={1}
+                            value={
+                              reservationQuantities[part.requirementId] ??
+                              String(part.uncoveredQuantity)
+                            }
+                            onChange={(event) => {
+                              setReservationQuantities((current) => ({
+                                ...current,
+                                [part.requirementId]: event.currentTarget.value,
+                              }));
+                              setReservationError(null);
+                            }}
+                            required
+                          />
+                        </label>
+                        {reservationRequirementId === part.requirementId &&
+                          reservationError && (
+                            <p className="auth-error" role="alert">
+                              {reservationError}
+                            </p>
+                          )}
+                        <div className="dialog-actions">
+                          <button
+                            type="submit"
+                            disabled={reservationSaving}
+                          >
+                            Reserve stock
+                          </button>
+                        </div>
+                      </form>
+                    )}
                 </div>
               </li>
             ))}
@@ -705,6 +861,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Employee"
         onCancel={cancelPartRequirement}
         onSubmit={confirmPartRequirement}
+      />
+      <ManagerCredentialsDialog
+        open={reservationDialogOpen}
+        busy={reservationSaving}
+        error={reservationError}
+        credentialRole="Employee"
+        onCancel={cancelPartReservation}
+        onSubmit={confirmPartReservation}
       />
     </section>
   );
