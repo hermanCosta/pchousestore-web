@@ -1,4 +1,5 @@
 using PcHouseStore.Application.ServiceOrders.Pickup;
+using PcHouseStore.Application.ServiceOrders.Details;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.ServiceOrders.History;
@@ -34,6 +35,7 @@ public static class DependencyInjection
         services.TryAddSingleton<IServiceOrderHistoryQueryValidator, ServiceOrderHistoryQueryValidator>();
         services.TryAddSingleton<IServiceOrderHistoryNoteValidator, ServiceOrderHistoryNoteValidator>();
         services.TryAddScoped<IServiceOrderHistoryQueryHandler, ServiceOrderHistoryQueryHandler>();
+        services.TryAddScoped<IServiceOrderDetailQueryHandler, ServiceOrderDetailQueryHandler>();
         services.TryAddScoped<IServiceOrderHistoryNoteCommandHandler, ServiceOrderHistoryNoteCommandHandler>();
         services.TryAddSingleton<IServiceOrderCreationValidator, ServiceOrderCreationValidator>();
         services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();

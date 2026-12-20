@@ -1,4 +1,5 @@
 using PcHouseStore.Application.ServiceOrders.Pickup;
+using PcHouseStore.Application.ServiceOrders.Details;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
@@ -81,6 +82,7 @@ public static class DependencyInjection
             provider.GetRequiredService<IServiceOrderPickupRepository>() as IServiceOrderPickupPreviewRepository
             ?? throw new InvalidOperationException("The pickup repository does not implement its preview contract."));
         services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
+        services.AddScoped<IServiceOrderDetailRepository, ServiceOrderDetailRepository>();
         services.AddScoped<IServiceOrderFinancialDetailsRepository, ServiceOrderFinancialDetailsRepository>();
         services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
         services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();
