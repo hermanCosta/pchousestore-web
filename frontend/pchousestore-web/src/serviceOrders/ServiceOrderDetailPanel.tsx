@@ -349,7 +349,20 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     uncoveredQuantity: number,
   ) {
     if (reservationSaving || uncoveredQuantity <= 0) return;
+    const requestedQuantity = Number(
+      reservationQuantities[requirementId] ?? uncoveredQuantity,
+    );
     setReservationRequirementId(requirementId);
+    if (
+      !Number.isSafeInteger(requestedQuantity) ||
+      requestedQuantity <= 0 ||
+      requestedQuantity > uncoveredQuantity
+    ) {
+      setReservationError(
+        "Requested quantity must be a positive whole number no greater than the uncovered requirement.",
+      );
+      return;
+    }
     setReservationError(null);
     setReservationNotice(null);
     setReservationIdempotencyKey(crypto.randomUUID());
@@ -780,6 +793,10 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                             required
                           />
                         </label>
+                        <p className="form-help">
+                          Allocation may be partial when less unreserved stock
+                          is available than requested.
+                        </p>
                         {reservationRequirementId === part.requirementId &&
                           reservationError && (
                             <p className="auth-error" role="alert">
