@@ -287,17 +287,21 @@ describe("ServiceOrderList", () => {
 
   it("rejects a date range when the start date is after the end date", async () => {
     render(<ServiceOrderList />);
+    await screen.findByText("#125");
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Created from"), {
       target: { value: "2026-12-11" },
     });
+    await waitFor(() => expect(getPageMock).toHaveBeenCalledTimes(2));
+    getPageMock.mockClear();
+
     fireEvent.change(screen.getByLabelText("Created to"), {
       target: { value: "2026-12-10" },
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "The start date cannot be after the end date.",
     );
-    expect(getPageMock).toHaveBeenCalledTimes(1);
+    expect(getPageMock).not.toHaveBeenCalled();
   });
 
   it("opens the booking form and refreshes the list after creation", async () => {
