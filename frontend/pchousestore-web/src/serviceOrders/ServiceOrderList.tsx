@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent } from "react";
 import CreateServiceOrder from "./CreateServiceOrder";
 import ServiceOrderFinancialDetailsPanel from "./ServiceOrderFinancialDetailsPanel";
+import ServiceOrderDetailPanel from "./ServiceOrderDetailPanel";
 import ManagerCredentialsDialog, {
   type ManagerCredentials,
 } from "../app/ManagerCredentialsDialog";
@@ -452,6 +453,7 @@ function ServiceOrderRow({
   startWorkDisabled: boolean;
 }) {
   const [financialDetailsOpen, setFinancialDetailsOpen] = useState(false);
+  const [orderDetailsOpen, setOrderDetailsOpen] = useState(false);
   const financialDetailsId = `service-order-financial-${item.id}`;
 
   return (
@@ -495,6 +497,15 @@ function ServiceOrderRow({
           <button
             className="secondary"
             type="button"
+            aria-expanded={orderDetailsOpen}
+            aria-controls={`service-order-details-${item.id}`}
+            onClick={() => setOrderDetailsOpen((value) => !value)}
+          >
+            {orderDetailsOpen ? "Hide order details" : "Order details"}
+          </button>
+          <button
+            className="secondary"
+            type="button"
             aria-expanded={financialDetailsOpen}
             aria-controls={financialDetailsId}
             onClick={() => setFinancialDetailsOpen((value) => !value)}
@@ -505,6 +516,15 @@ function ServiceOrderRow({
           </button>
         </td>
       </tr>
+      {orderDetailsOpen && (
+        <tr>
+          <td colSpan={9}>
+            <div id={`service-order-details-${item.id}`}>
+              <ServiceOrderDetailPanel serviceOrderId={item.id} />
+            </div>
+          </td>
+        </tr>
+      )}
       {financialDetailsOpen && (
         <tr>
           <td colSpan={9}>

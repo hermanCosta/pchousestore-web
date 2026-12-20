@@ -2165,3 +2165,97 @@ button:disabled {
 .service-order-financial-source {
   margin: 0;
 }
+
+
+/* Consolidated Service Order detail workspace */
+.service-order-detail {
+  display: grid;
+  gap: 1.15rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 0.75rem;
+  background: var(--app-card);
+}
+.service-order-detail-heading,
+.service-order-detail-list > li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.service-order-detail-heading h3,
+.service-order-detail-section h4 {
+  margin: 0;
+  color: var(--pc-navy-900);
+}
+.service-order-detail-heading p,
+.service-order-detail-heading > span {
+  margin: 0.3rem 0 0;
+  color: var(--app-text-muted);
+  font-size: 0.85rem;
+}
+.service-order-detail-section {
+  display: grid;
+  gap: 0.7rem;
+  min-width: 0;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--app-border);
+}
+.service-order-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.service-order-detail-grid > div,
+.service-order-detail-list > li > div {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.service-order-detail-grid span,
+.service-order-detail-list span,
+.service-order-detail-list small {
+  color: var(--app-text-muted);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+.service-order-detail-list,
+.service-order-detail-faults {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.service-order-detail-list > li {
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--app-border);
+}
+.service-order-detail-list > li:last-child {
+  border-bottom: 0;
+}
+.service-order-detail-list > li > strong {
+  flex: none;
+  white-space: nowrap;
+}
+.service-order-detail-faults {
+  padding: 0.75rem 0.9rem;
+  border-left: 3px solid var(--app-border);
+  background: var(--pc-surface-50);
+  color: var(--app-text);
+}
+.service-order-detail .service-order-financial {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+@media (max-width: 680px) {
+  .service-order-detail-grid {
+    grid-template-columns: 1fr;
+  }
+  .service-order-detail-heading,
+  .service-order-detail-list > li {
+    flex-direction: column;
+  }
+}
