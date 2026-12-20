@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
+import ManagerCredentialsDialog, {
+  type ManagerCredentials,
+} from "../app/ManagerCredentialsDialog";
 import ServiceOrderFinancialDetailsPanel from "./ServiceOrderFinancialDetailsPanel";
 import ServiceOrderHistoryTimeline from "./ServiceOrderHistoryTimeline";
 import {
   getServiceOrderDetail,
   type ServiceOrderDetail,
 } from "./serviceOrderDetailApi";
+import { recordServiceOrderDiagnosis } from "./serviceOrderDiagnosisApi";
 
 type Props = {
   serviceOrderId: string;
@@ -21,6 +25,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
+  const [diagnosisDescription, setDiagnosisDescription] = useState("");
+  const [diagnosisDialogOpen, setDiagnosisDialogOpen] = useState(false);
+  const [diagnosisSaving, setDiagnosisSaving] = useState(false);
+  const [diagnosisError, setDiagnosisError] = useState<string | null>(null);
+  const [diagnosisNotice, setDiagnosisNotice] = useState<string | null>(null);
+  const [diagnosisIdempotencyKey, setDiagnosisIdempotencyKey] = useState<
+    string | null
+  >(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -72,6 +84,65 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     } finally {
       setLoadingMore(false);
     }
+  }
+
+  function requestDiagnosis() {
+    if (detail?.status !== "IN_PROGRESS" || diagnosisSaving) return;
+    if (!diagnosisDescription.trim()) {
+      setDiagnosisError("Enter a diagnosis observation before submitting.");
+      return;
+    }
+    setDiagnosisError(null);
+    setDiagnosisNotice(null);
+    setDiagnosisIdempotencyKey(
+      (current) => current ?? crypto.randomUUID(),
+    );
+    setDiagnosisDialogOpen(true);
+  }
+
+  async function confirmDiagnosis(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (
+      !detail ||
+      detail.status !== "IN_PROGRESS" ||
+      diagnosisSaving ||
+      !diagnosisIdempotencyKey
+    ) {
+      return false;
+    }
+
+    setDiagnosisSaving(true);
+    setDiagnosisError(null);
+    try {
+      const response = await recordServiceOrderDiagnosis(
+        serviceOrderId,
+        diagnosisDescription.trim(),
+        credentials,
+        diagnosisIdempotencyKey,
+      );
+      setDiagnosisNotice(`Diagnosis recorded by ${response.createdBy.name}.`);
+      setDiagnosisDescription("");
+      setDiagnosisIdempotencyKey(null);
+      setDiagnosisDialogOpen(false);
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setDiagnosisError(
+        cause instanceof Error
+          ? cause.message
+          : "The diagnosis could not be recorded.",
+      );
+      return false;
+    } finally {
+      setDiagnosisSaving(false);
+    }
+  }
+
+  function cancelDiagnosis() {
+    if (diagnosisSaving) return;
+    setDiagnosisDialogOpen(false);
+    setDiagnosisError(null);
   }
 
   if (loading) {
@@ -128,6 +199,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       {error && (
         <p className="service-order-list-error" role="alert">
           {error}
+        </p>
+      )}
+      {diagnosisNotice && (
+        <p className="service-order-list-notice" role="status">
+          {diagnosisNotice}
         </p>
       )}
 
@@ -192,6 +268,55 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         )}
       </section>
 
+      {detail.status === "IN_PROGRESS" && (
+        <section
+          className="service-order-detail-section"
+          aria-labelledby={`service-order-diagnosis-${detail.id}`}
+        >
+          <h4 id={`service-order-diagnosis-${detail.id}`}>Technical diagnosis</h4>
+          <form
+            className="auth-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              requestDiagnosis();
+            }}
+          >
+            <label className="auth-field">
+              Diagnosis observation
+              <textarea
+                rows={4}
+                maxLength={5000}
+                value={diagnosisDescription}
+                onChange={(event) => {
+                  setDiagnosisDescription(event.currentTarget.value);
+                  setDiagnosisIdempotencyKey(null);
+                  setDiagnosisError(null);
+                }}
+                placeholder="Record the technical findings..."
+                required
+              />
+            </label>
+            <p className="form-help">
+              Diagnosis entries are append-only. Add a new observation to
+              clarify or correct an earlier entry.
+            </p>
+            {diagnosisError && (
+              <p className="auth-error" role="alert">
+                {diagnosisError}
+              </p>
+            )}
+            <div className="dialog-actions">
+              <button
+                type="submit"
+                disabled={diagnosisSaving || !diagnosisDescription.trim()}
+              >
+                Record diagnosis
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
       <section
         className="service-order-detail-section"
         aria-labelledby={`service-order-parts-${detail.id}`}
@@ -253,6 +378,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
           </button>
         )}
       </section>
+      <ManagerCredentialsDialog
+        open={diagnosisDialogOpen}
+        busy={diagnosisSaving}
+        error={diagnosisError}
+        credentialRole="Employee"
+        onCancel={cancelDiagnosis}
+        onSubmit={confirmDiagnosis}
+      />
     </section>
   );
 }
