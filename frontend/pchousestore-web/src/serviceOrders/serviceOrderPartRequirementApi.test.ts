@@ -85,6 +85,9 @@ describe("createServiceOrderPartRequirement", () => {
       createServiceOrderPartRequirement("123", "456", 1.5, true, credentials, key),
     ).rejects.toThrow("positive whole number");
     await expect(
+      createServiceOrderPartRequirement("123", "456", 2147483648, true, credentials, key),
+    ).rejects.toThrow("positive whole number");
+    await expect(
       createServiceOrderPartRequirement(" ", "456", 1, true, credentials, key),
     ).rejects.toThrow("ServiceOrder and Product line");
     await expect(

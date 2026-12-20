@@ -35,7 +35,11 @@ export async function createServiceOrderPartRequirement(
   if (!serviceOrderId.trim() || !serviceOrderItemId.trim()) {
     throw new TypeError("A ServiceOrder and Product line are required.");
   }
-  if (!Number.isSafeInteger(requiredQuantity) || requiredQuantity <= 0) {
+  if (
+    !Number.isSafeInteger(requiredQuantity) ||
+    requiredQuantity <= 0 ||
+    requiredQuantity > 2147483647
+  ) {
     throw new TypeError("The required quantity must be a positive whole number.");
   }
   if (!idempotencyKey.trim()) {

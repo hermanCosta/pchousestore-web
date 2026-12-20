@@ -221,12 +221,22 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   function requestPartRequirement() {
     if (partRequirementSaving) return;
     const quantity = Number(partRequirementQuantity);
-    if (!partRequirementItemId) {
-      setPartRequirementError("Select a Product line.");
+    const selectedItem = detail?.items.find(
+      (item) =>
+        item.id === partRequirementItemId && item.itemType === "PRODUCT",
+    );
+    if (!selectedItem) {
+      setPartRequirementError("Select an active Product line.");
       return;
     }
     if (!Number.isSafeInteger(quantity) || quantity <= 0) {
       setPartRequirementError("Required quantity must be a positive whole number.");
+      return;
+    }
+    if (quantity > selectedItem.quantity) {
+      setPartRequirementError(
+        "Required quantity cannot exceed the selected Product line quantity.",
+      );
       return;
     }
     setPartRequirementError(null);
@@ -253,7 +263,12 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     if (
       !partRequirementItemId ||
       !Number.isSafeInteger(quantity) ||
-      quantity <= 0
+      quantity <= 0 ||
+      quantity >
+        (detail.items.find(
+          (item) =>
+            item.id === partRequirementItemId && item.itemType === "PRODUCT",
+        )?.quantity ?? 0)
     ) {
       return false;
     }
@@ -329,6 +344,12 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       style: "currency",
       currency: detail.currencyCode,
     }).format(amount);
+  const productItems = detail.items.filter(
+    (item) => item.itemType === "PRODUCT",
+  );
+  const selectedProductItem = productItems.find(
+    (item) => item.id === partRequirementItemId,
+  );
 
   return (
     <section
@@ -512,7 +533,7 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         )}
         {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status) && (
           <>
-            {detail.items.some((item) => item.itemType === "PRODUCT") ? (
+            {productItems.length > 0 ? (
               <form
                 className="auth-form"
                 onSubmit={(event) => {
@@ -532,9 +553,7 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                     required
                   >
                     <option value="">Select a Product line</option>
-                    {detail.items
-                      .filter((item) => item.itemType === "PRODUCT")
-                      .map((item) => (
+                    {productItems.map((item) => (
                         <option key={item.id} value={item.id}>
                           {item.nameSnapshot}
                         </option>
@@ -546,6 +565,7 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                   <input
                     type="number"
                     min={1}
+                    max={selectedProductItem?.quantity}
                     step={1}
                     value={partRequirementQuantity}
                     onChange={(event) => {
