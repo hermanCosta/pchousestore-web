@@ -13,6 +13,7 @@ import { addServiceOrderHistoryNote } from "./serviceOrderHistoryNoteApi";
 import {
   createServiceOrderPartRequirement,
   reserveServiceOrderPartRequirement,
+  releaseServiceOrderPartReservation,
 } from "./serviceOrderPartRequirementApi";
 
 type Props = {
@@ -73,6 +74,19 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     string | null
   >(null);
   const [reservationIdempotencyKey, setReservationIdempotencyKey] = useState<
+    string | null
+  >(null);
+  const [releaseQuantities, setReleaseQuantities] = useState<
+    Record<string, string>
+  >({});
+  const [releaseDialogOpen, setReleaseDialogOpen] = useState(false);
+  const [releaseSaving, setReleaseSaving] = useState(false);
+  const [releaseError, setReleaseError] = useState<string | null>(null);
+  const [releaseNotice, setReleaseNotice] = useState<string | null>(null);
+  const [releaseRequirementId, setReleaseRequirementId] = useState<
+    string | null
+  >(null);
+  const [releaseIdempotencyKey, setReleaseIdempotencyKey] = useState<
     string | null
   >(null);
 
@@ -412,6 +426,101 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setReservationError(null);
   }
 
+  function requestReservationRelease(
+    requirementId: string,
+    activeReservedQuantity: number,
+  ) {
+    if (releaseSaving || activeReservedQuantity <= 0) return;
+    const quantity = Number(
+      releaseQuantities[requirementId] ?? activeReservedQuantity,
+    );
+    setReleaseRequirementId(requirementId);
+    if (
+      !Number.isSafeInteger(quantity) ||
+      quantity <= 0 ||
+      quantity > activeReservedQuantity
+    ) {
+      setReleaseError(
+        "Release quantity must be a positive whole number no greater than the active reserved quantity.",
+      );
+      return;
+    }
+    setReleaseError(null);
+    setReleaseNotice(null);
+    setReleaseIdempotencyKey(crypto.randomUUID());
+    setReleaseDialogOpen(true);
+  }
+
+  async function confirmReservationRelease(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (
+      !detail ||
+      !releaseRequirementId ||
+      !releaseIdempotencyKey ||
+      releaseSaving ||
+      !["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status)
+    ) {
+      return false;
+    }
+
+    const requirement = detail.parts.requirements.find(
+      (part) => part.requirementId === releaseRequirementId,
+    );
+    const quantity = Number(
+      releaseQuantities[releaseRequirementId] ??
+        requirement?.activeReservedQuantity,
+    );
+    if (
+      !requirement ||
+      !Number.isSafeInteger(quantity) ||
+      quantity <= 0 ||
+      quantity > requirement.activeReservedQuantity
+    ) {
+      setReleaseError(
+        "Release quantity must be a positive whole number no greater than the active reserved quantity.",
+      );
+      return false;
+    }
+
+    setReleaseSaving(true);
+    setReleaseError(null);
+    try {
+      const result = await releaseServiceOrderPartReservation(
+        serviceOrderId,
+        releaseRequirementId,
+        quantity,
+        credentials,
+        releaseIdempotencyKey,
+      );
+      setReleaseNotice(
+        `Released ${result.releasedQuantity ?? quantity} reserved unit(s). On-hand stock was not changed.`,
+      );
+      setReleaseDialogOpen(false);
+      setReleaseRequirementId(null);
+      setReleaseIdempotencyKey(null);
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setReleaseError(
+        cause instanceof Error
+          ? cause.message
+          : "The reservation could not be released.",
+      );
+      return false;
+    } finally {
+      setReleaseSaving(false);
+    }
+  }
+
+  function cancelReservationRelease() {
+    if (releaseSaving) return;
+    setReleaseDialogOpen(false);
+    setReleaseRequirementId(null);
+    setReleaseIdempotencyKey(null);
+    setReleaseError(null);
+  }
+
   if (loading) {
     return (
       <section className="service-order-detail" aria-busy="true">
@@ -492,6 +601,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       {reservationNotice && (
         <p className="service-order-list-notice" role="status">
           {reservationNotice}
+        </p>
+      )}
+      {releaseNotice && (
+        <p className="service-order-list-notice" role="status">
+          {releaseNotice}
         </p>
       )}
 
@@ -678,6 +792,58 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                             disabled={reservationSaving}
                           >
                             Reserve stock
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(
+                    detail.status,
+                  ) &&
+                    part.activeReservedQuantity > 0 && (
+                      <form
+                        className="auth-form"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          requestReservationRelease(
+                            part.requirementId,
+                            part.activeReservedQuantity,
+                          );
+                        }}
+                      >
+                        <label className="auth-field">
+                          Quantity to release
+                          <input
+                            type="number"
+                            min={1}
+                            max={part.activeReservedQuantity}
+                            step={1}
+                            value={
+                              releaseQuantities[part.requirementId] ??
+                              String(part.activeReservedQuantity)
+                            }
+                            onChange={(event) => {
+                              setReleaseQuantities((current) => ({
+                                ...current,
+                                [part.requirementId]: event.currentTarget.value,
+                              }));
+                              setReleaseError(null);
+                            }}
+                            required
+                          />
+                        </label>
+                        {releaseRequirementId === part.requirementId &&
+                          releaseError && (
+                            <p className="auth-error" role="alert">
+                              {releaseError}
+                            </p>
+                          )}
+                        <p className="form-help">
+                          Releasing a reservation makes the units available
+                          again without changing on-hand stock.
+                        </p>
+                        <div className="dialog-actions">
+                          <button type="submit" disabled={releaseSaving}>
+                            Release reservation
                           </button>
                         </div>
                       </form>
@@ -869,6 +1035,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Employee"
         onCancel={cancelPartReservation}
         onSubmit={confirmPartReservation}
+      />
+      <ManagerCredentialsDialog
+        open={releaseDialogOpen}
+        busy={releaseSaving}
+        error={releaseError}
+        credentialRole="Employee"
+        onCancel={cancelReservationRelease}
+        onSubmit={confirmReservationRelease}
       />
     </section>
   );
