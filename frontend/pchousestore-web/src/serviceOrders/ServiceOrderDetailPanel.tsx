@@ -85,8 +85,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   if (error && !detail) {
     return (
       <section className="service-order-detail">
-        <p className="service-order-list-error" role="alert">{error}</p>
-        <button className="secondary" type="button" onClick={() => setRetryVersion((value) => value + 1)}>
+        <p className="service-order-list-error" role="alert">
+          {error}
+        </p>
+        <button
+          className="secondary"
+          type="button"
+          onClick={() => setRetryVersion((value) => value + 1)}
+        >
           Retry
         </button>
       </section>
@@ -102,18 +108,33 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     }).format(amount);
 
   return (
-    <section className="service-order-detail" aria-label={`Service order #${detail.displayNumber} details`}>
+    <section
+      className="service-order-detail"
+      aria-label={`Service order #${detail.displayNumber} details`}
+    >
       <header className="service-order-detail-heading">
         <div>
           <h3>Service order #{detail.displayNumber}</h3>
-          <p>{formatLabel(detail.status)} · Created {formatDate(detail.createdAtUtc)}</p>
+          <p>
+            {formatLabel(detail.status)} · Created{" "}
+            {formatDate(detail.createdAtUtc)}
+          </p>
         </div>
-        {detail.pickedAtUtc && <span>Picked up {formatDate(detail.pickedAtUtc)}</span>}
+        {detail.pickedAtUtc && (
+          <span>Picked up {formatDate(detail.pickedAtUtc)}</span>
+        )}
       </header>
 
-      {error && <p className="service-order-list-error" role="alert">{error}</p>}
+      {error && (
+        <p className="service-order-list-error" role="alert">
+          {error}
+        </p>
+      )}
 
-      <section className="service-order-detail-section" aria-labelledby={`service-order-customer-${detail.id}`}>
+      <section
+        className="service-order-detail-section"
+        aria-labelledby={`service-order-customer-${detail.id}`}
+      >
         <h4 id={`service-order-customer-${detail.id}`}>Customer and device</h4>
         <div className="service-order-detail-grid">
           <div>
@@ -122,23 +143,37 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
             {detail.customer.email && <span>{detail.customer.email}</span>}
           </div>
           <div>
-            <strong>{detail.device.brand} {detail.device.model}</strong>
+            <strong>
+              {detail.device.brand} {detail.device.model}
+            </strong>
             <span>Serial number: {detail.device.serialNumber}</span>
-            {detail.badSector !== null && <span>Bad sector: {detail.badSector}</span>}
+            {detail.badSector !== null && (
+              <span>Bad sector: {detail.badSector}</span>
+            )}
           </div>
         </div>
       </section>
 
-      <section className="service-order-detail-section" aria-labelledby={`service-order-items-${detail.id}`}>
+      <section
+        className="service-order-detail-section"
+        aria-labelledby={`service-order-items-${detail.id}`}
+      >
         <h4 id={`service-order-items-${detail.id}`}>Items and faults</h4>
-        {detail.items.length === 0 ? <p>No active items.</p> : (
+        {detail.items.length === 0 ? (
+          <p>No active items.</p>
+        ) : (
           <ul className="service-order-detail-list">
             {detail.items.map((item) => (
               <li key={item.id}>
                 <div>
                   <strong>{item.nameSnapshot}</strong>
-                  {item.descriptionSnapshot && <span>{item.descriptionSnapshot}</span>}
-                  <small>{item.quantity} × {money(item.unitPrice)} · {formatLabel(item.itemType)}</small>
+                  {item.descriptionSnapshot && (
+                    <span>{item.descriptionSnapshot}</span>
+                  )}
+                  <small>
+                    {item.quantity} × {money(item.unitPrice)} ·{" "}
+                    {formatLabel(item.itemType)}
+                  </small>
                 </div>
                 <strong>{money(item.lineTotal)}</strong>
               </li>
@@ -147,23 +182,42 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         )}
         {detail.faults.length > 0 && (
           <ul className="service-order-detail-faults">
-            {detail.faults.map((fault) => <li key={fault.id}>{fault.descriptionSnapshot}</li>)}
+            {detail.faults.map((fault) => (
+              <li key={fault.id}>{fault.descriptionSnapshot}</li>
+            ))}
           </ul>
         )}
-        {detail.technicalOutcome && <p>Technical outcome: {formatLabel(detail.technicalOutcome)}</p>}
+        {detail.technicalOutcome && (
+          <p>Technical outcome: {formatLabel(detail.technicalOutcome)}</p>
+        )}
       </section>
 
-      <section className="service-order-detail-section" aria-labelledby={`service-order-parts-${detail.id}`}>
+      <section
+        className="service-order-detail-section"
+        aria-labelledby={`service-order-parts-${detail.id}`}
+      >
         <h4 id={`service-order-parts-${detail.id}`}>Parts and stock</h4>
-        {detail.parts.requirements.length === 0 ? <p>No part requirements recorded.</p> : (
+        {detail.parts.requirements.length === 0 ? (
+          <p>No part requirements recorded.</p>
+        ) : (
           <ul className="service-order-detail-list">
             {detail.parts.requirements.map((part) => (
               <li key={part.requirementId}>
                 <div>
                   <strong>{part.productName}</strong>
-                  <span>Status: {formatLabel(part.status)}{part.blocksWork ? " · Blocks work" : ""}</span>
-                  <small>Required {part.requiredQuantity} · Covered {part.coveredQuantity} · Uncovered {part.uncoveredQuantity}</small>
-                  <small>Reserved {part.activeReservedQuantity} · Consumed {part.consumedQuantity} · Reversed {part.reversedQuantity} · Released {part.releasedQuantity}</small>
+                  <span>
+                    Status: {formatLabel(part.status)}
+                    {part.blocksWork ? " · Blocks work" : ""}
+                  </span>
+                  <small>
+                    Required {part.requiredQuantity} · Covered{" "}
+                    {part.coveredQuantity} · Uncovered {part.uncoveredQuantity}
+                  </small>
+                  <small>
+                    Reserved {part.activeReservedQuantity} · Consumed{" "}
+                    {part.consumedQuantity} · Reversed {part.reversedQuantity} ·
+                    Released {part.releasedQuantity}
+                  </small>
                 </div>
               </li>
             ))}
@@ -171,7 +225,10 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         )}
       </section>
 
-      <section className="service-order-detail-section" aria-labelledby={`service-order-financial-${detail.id}`}>
+      <section
+        className="service-order-detail-section"
+        aria-labelledby={`service-order-financial-${detail.id}`}
+      >
         <h4 id={`service-order-financial-${detail.id}`}>Financial details</h4>
         <ServiceOrderFinancialDetailsPanel
           serviceOrderId={detail.id}
@@ -179,11 +236,19 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         />
       </section>
 
-      <section className="service-order-detail-section" aria-labelledby={`service-order-history-${detail.id}`}>
+      <section
+        className="service-order-detail-section"
+        aria-labelledby={`service-order-history-${detail.id}`}
+      >
         <h4 id={`service-order-history-${detail.id}`}>History</h4>
         <ServiceOrderHistoryTimeline entries={detail.history.items} />
         {detail.history.nextCursor && (
-          <button className="secondary" type="button" onClick={() => void loadMoreHistory()} disabled={loadingMore}>
+          <button
+            className="secondary"
+            type="button"
+            onClick={() => void loadMoreHistory()}
+            disabled={loadingMore}
+          >
             {loadingMore ? "Loading History…" : "Load more History"}
           </button>
         )}

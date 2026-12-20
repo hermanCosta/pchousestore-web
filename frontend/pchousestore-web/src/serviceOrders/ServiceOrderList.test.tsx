@@ -102,14 +102,73 @@ describe("ServiceOrderList", () => {
     });
     startWorkMock.mockReset().mockResolvedValue(startWorkResponse);
     getDetailMock.mockReset().mockResolvedValue({
-      id: "123", displayNumber: 125, status: "IN_PROGRESS", technicalOutcome: null,
-      createdAtUtc: "2026-12-10T14:30:00Z", pickedAtUtc: null, currencyCode: "EUR", badSector: null,
-      customer: { id: "42", displayName: "John Smith", phone: "+3531234567", email: "john@example.ie" },
+      id: "123",
+      displayNumber: 125,
+      status: "IN_PROGRESS",
+      technicalOutcome: null,
+      createdAtUtc: "2026-12-10T14:30:00Z",
+      pickedAtUtc: null,
+      currencyCode: "EUR",
+      badSector: null,
+      customer: {
+        id: "42",
+        displayName: "John Smith",
+        phone: "+3531234567",
+        email: "john@example.ie",
+      },
       device: { brand: "Dell", model: "Inspiron 15", serialNumber: "ABC123" },
-      items: [{ id: "1", catalogItemId: "2", itemType: "PRODUCT", nameSnapshot: "Laptop repair", descriptionSnapshot: null, quantity: 1, unitPrice: 50, discount: 0, taxableAmount: 50, taxCodeSnapshot: null, taxRateSnapshot: null, taxAmount: 0, lineTotal: 50 }],
-      faults: [{ id: "1", faultId: "2", descriptionSnapshot: "Does not power on" }],
-      financial: { serviceOrderId: "123", currencyCode: "EUR", total: 50, balanceDue: 0, settledPaymentsTotal: 50, appliedDepositsTotal: 0, settledRefundsTotal: 0, transactions: [], deposits: [] },
-      parts: { serviceOrderId: "123", requirements: [{ requirementId: "1", serviceOrderItemId: "1", productCatalogItemId: "3", productName: "SSD", requiredQuantity: 1, blocksWork: true, status: "OPEN", reservedQuantity: 0, coveredQuantity: 0, uncoveredQuantity: 1, activeReservedQuantity: 0, consumedQuantity: 0, reversedQuantity: 0, releasedQuantity: 0 }] },
+      items: [
+        {
+          id: "1",
+          catalogItemId: "2",
+          itemType: "PRODUCT",
+          nameSnapshot: "Laptop repair",
+          descriptionSnapshot: null,
+          quantity: 1,
+          unitPrice: 50,
+          discount: 0,
+          taxableAmount: 50,
+          taxCodeSnapshot: null,
+          taxRateSnapshot: null,
+          taxAmount: 0,
+          lineTotal: 50,
+        },
+      ],
+      faults: [
+        { id: "1", faultId: "2", descriptionSnapshot: "Does not power on" },
+      ],
+      financial: {
+        serviceOrderId: "123",
+        currencyCode: "EUR",
+        total: 50,
+        balanceDue: 0,
+        settledPaymentsTotal: 50,
+        appliedDepositsTotal: 0,
+        settledRefundsTotal: 0,
+        transactions: [],
+        deposits: [],
+      },
+      parts: {
+        serviceOrderId: "123",
+        requirements: [
+          {
+            requirementId: "1",
+            serviceOrderItemId: "1",
+            productCatalogItemId: "3",
+            productName: "SSD",
+            requiredQuantity: 1,
+            blocksWork: true,
+            status: "OPEN",
+            reservedQuantity: 0,
+            coveredQuantity: 0,
+            uncoveredQuantity: 1,
+            activeReservedQuantity: 0,
+            consumedQuantity: 0,
+            reversedQuantity: 0,
+            releasedQuantity: 0,
+          },
+        ],
+      },
       history: { items: [], nextCursor: null },
     });
   });
@@ -173,16 +232,23 @@ describe("ServiceOrderList", () => {
   it("opens consolidated read-only order details from the list", async () => {
     render(<ServiceOrderList />);
     await screen.findByText("#125");
-    await userEvent.click(screen.getByRole("button", { name: "Order details" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Order details" }),
+    );
 
     expect(await screen.findByText("Customer and device")).toBeInTheDocument();
     expect(screen.getByText("Laptop repair")).toBeInTheDocument();
     expect(screen.getByText("Does not power on")).toBeInTheDocument();
     expect(screen.getByText("Parts and stock")).toBeInTheDocument();
     expect(screen.getByText("SSD")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Financial details" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Financial details" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("History")).toBeInTheDocument();
-    expect(getDetailMock).toHaveBeenCalledWith("123", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(getDetailMock).toHaveBeenCalledWith(
+      "123",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 
   it("offers Start work only for CREATED orders", async () => {

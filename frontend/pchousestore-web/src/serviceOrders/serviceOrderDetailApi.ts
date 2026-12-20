@@ -105,8 +105,11 @@ export async function getServiceOrderDetail(
   });
 
   if (!response.ok) {
-    let payload: { code?: unknown; message?: unknown; detail?: unknown } | null =
-      null;
+    let payload: {
+      code?: unknown;
+      message?: unknown;
+      detail?: unknown;
+    } | null = null;
     try {
       payload = (await response.json()) as {
         code?: unknown;
