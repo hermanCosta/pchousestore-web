@@ -241,7 +241,9 @@ describe("ServiceOrderList", () => {
 
     expect(await screen.findByText("Customer and device")).toBeInTheDocument();
     expect(
-      screen.getAllByText("Laptop repair").some((element) => element.tagName === "STRONG"),
+      screen
+        .getAllByText("Laptop repair")
+        .some((element) => element.tagName === "STRONG"),
     ).toBe(true);
     expect(screen.getByText("Does not power on")).toBeInTheDocument();
     expect(screen.getByText("Parts and stock")).toBeInTheDocument();
