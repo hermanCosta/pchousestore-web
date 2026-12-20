@@ -58,11 +58,8 @@ export default function ServiceOrderList() {
   const [showCreate, setShowCreate] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
-  const createdFromIso = useMemo(
-    () => parseDateInput(createdFrom),
-    [createdFrom],
-  );
-  const createdToIso = useMemo(() => parseDateInput(createdTo), [createdTo]);
+  const createdFromIso = createdFrom || null;
+  const createdToIso = createdTo || null;
   const createdFromUtc = useMemo(
     () => (createdFromIso ? localDateStartUtc(createdFromIso) : undefined),
     [createdFromIso],
@@ -71,10 +68,9 @@ export default function ServiceOrderList() {
     () => (createdToIso ? nextLocalDateStartUtc(createdToIso) : undefined),
     [createdToIso],
   );
-  const invalidDateFilter =
-    (createdFrom.length > 0 && !createdFromIso) ||
-    (createdTo.length > 0 && !createdToIso) ||
-    Boolean(createdFromIso && createdToIso && createdFromIso > createdToIso);
+  const invalidDateFilter = Boolean(
+    createdFromIso && createdToIso && createdFromIso > createdToIso,
+  );
 
   useEffect(() => {
     const timeout = window.setTimeout(
@@ -91,7 +87,7 @@ export default function ServiceOrderList() {
     if (invalidDateFilter) {
       setLoading(false);
       setError(
-        "Enter valid dates in dd/mm/yyyy format and ensure the start date is not after the end date.",
+        "The start date cannot be after the end date.",
       );
       return;
     }
@@ -148,7 +144,7 @@ export default function ServiceOrderList() {
     event: ChangeEvent<HTMLInputElement>,
     setter: (value: string) => void,
   ) {
-    setter(formatDateInput(event.currentTarget.value));
+    setter(event.currentTarget.value);
     setPage(1);
   }
 
@@ -270,11 +266,8 @@ export default function ServiceOrderList() {
               <label className="auth-field">
                 Created from
                 <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={10}
-                  placeholder="dd/mm/yyyy"
+                  type="date"
+                  lang="en-IE"
                   value={createdFrom}
                   onChange={(event) => updateDate(event, setCreatedFrom)}
                   aria-describedby="service-order-date-format"
@@ -283,11 +276,8 @@ export default function ServiceOrderList() {
               <label className="auth-field">
                 Created to
                 <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={10}
-                  placeholder="dd/mm/yyyy"
+                  type="date"
+                  lang="en-IE"
                   value={createdTo}
                   onChange={(event) => updateDate(event, setCreatedTo)}
                   aria-describedby="service-order-date-format"
@@ -541,30 +531,6 @@ function formatStatus(status: string): string {
 function formatDate(value: string): string {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : dateTimeFormatter.format(date);
-}
-
-function formatDateInput(value: string): string {
-  const digits = value.replace(/\D/g, "").slice(0, 8);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 4) return digits.slice(0, 2) + "/" + digits.slice(2);
-  return digits.slice(0, 2) + "/" + digits.slice(2, 4) + "/" + digits.slice(4);
-}
-
-function parseDateInput(value: string): string | null {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
-  if (!match) return null;
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day
-  ) {
-    return null;
-  }
-  return match[3] + "-" + match[2] + "-" + match[1];
 }
 
 function localDateStartUtc(value: string): string {

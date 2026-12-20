@@ -261,11 +261,17 @@ describe("ServiceOrderList", () => {
 
     await screen.findByText("#125");
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    fireEvent.change(screen.getByLabelText("Created from"), {
-      target: { value: "01/12/2026" },
+    const createdFromInput = screen.getByLabelText("Created from");
+    const createdToInput = screen.getByLabelText("Created to");
+    expect(createdFromInput).toHaveAttribute("type", "date");
+    expect(createdFromInput).toHaveAttribute("lang", "en-IE");
+    expect(createdToInput).toHaveAttribute("type", "date");
+    expect(createdToInput).toHaveAttribute("lang", "en-IE");
+    fireEvent.change(createdFromInput, {
+      target: { value: "2026-12-01" },
     });
-    fireEvent.change(screen.getByLabelText("Created to"), {
-      target: { value: "10/12/2026" },
+    fireEvent.change(createdToInput, {
+      target: { value: "2026-12-10" },
     });
 
     await waitFor(() => {
@@ -279,14 +285,17 @@ describe("ServiceOrderList", () => {
     });
   });
 
-  it("rejects invalid dates in the dd/mm/yyyy filter format", async () => {
+  it("rejects a date range when the start date is after the end date", async () => {
     render(<ServiceOrderList />);
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.change(screen.getByLabelText("Created from"), {
-      target: { value: "31/02/2026" },
+      target: { value: "2026-12-11" },
+    });
+    fireEvent.change(screen.getByLabelText("Created to"), {
+      target: { value: "2026-12-10" },
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Enter valid dates in dd/mm/yyyy format",
+      "The start date cannot be after the end date.",
     );
     expect(getPageMock).toHaveBeenCalledTimes(1);
   });
