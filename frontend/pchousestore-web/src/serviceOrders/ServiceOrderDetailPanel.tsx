@@ -150,9 +150,7 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     }
     setDiagnosisError(null);
     setDiagnosisNotice(null);
-    setDiagnosisIdempotencyKey(
-      (current) => current ?? crypto.randomUUID(),
-    );
+    setDiagnosisIdempotencyKey((current) => current ?? crypto.randomUUID());
     setDiagnosisDialogOpen(true);
   }
 
@@ -262,7 +260,9 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       return;
     }
     if (!Number.isSafeInteger(quantity) || quantity <= 0) {
-      setPartRequirementError("Required quantity must be a positive whole number.");
+      setPartRequirementError(
+        "Required quantity must be a positive whole number.",
+      );
       return;
     }
     if (quantity > selectedItem.quantity) {
@@ -688,7 +688,9 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
           className="service-order-detail-section"
           aria-labelledby={`service-order-diagnosis-${detail.id}`}
         >
-          <h4 id={`service-order-diagnosis-${detail.id}`}>Technical diagnosis</h4>
+          <h4 id={`service-order-diagnosis-${detail.id}`}>
+            Technical diagnosis
+          </h4>
           <form
             className="auth-form"
             onSubmit={(event) => {
@@ -804,10 +806,7 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                             </p>
                           )}
                         <div className="dialog-actions">
-                          <button
-                            type="submit"
-                            disabled={reservationSaving}
-                          >
+                          <button type="submit" disabled={reservationSaving}>
                             Reserve stock
                           </button>
                         </div>
@@ -870,7 +869,9 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
             ))}
           </ul>
         )}
-        {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status) && (
+        {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(
+          detail.status,
+        ) && (
           <>
             {productItems.length > 0 ? (
               <form
@@ -893,10 +894,10 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                   >
                     <option value="">Select a Product line</option>
                     {productItems.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.nameSnapshot}
-                        </option>
-                      ))}
+                      <option key={item.id} value={item.id}>
+                        {item.nameSnapshot}
+                      </option>
+                    ))}
                   </select>
                 </label>
                 <label className="auth-field">
@@ -936,10 +937,7 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                   </p>
                 )}
                 <div className="dialog-actions">
-                  <button
-                    type="submit"
-                    disabled={partRequirementSaving}
-                  >
+                  <button type="submit" disabled={partRequirementSaving}>
                     Add part requirement
                   </button>
                 </div>

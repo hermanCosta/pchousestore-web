@@ -155,19 +155,47 @@ describe("createServiceOrderPartRequirement", () => {
     const key = "2e7bcf9c-f40d-4f9e-bdc7-fef2e8e4c452";
 
     await expect(
-      createServiceOrderPartRequirement("123", "456", 0, true, credentials, key),
+      createServiceOrderPartRequirement(
+        "123",
+        "456",
+        0,
+        true,
+        credentials,
+        key,
+      ),
     ).rejects.toThrow("positive whole number");
     await expect(
-      createServiceOrderPartRequirement("123", "456", 1.5, true, credentials, key),
+      createServiceOrderPartRequirement(
+        "123",
+        "456",
+        1.5,
+        true,
+        credentials,
+        key,
+      ),
     ).rejects.toThrow("positive whole number");
     await expect(
-      createServiceOrderPartRequirement("123", "456", 2147483648, true, credentials, key),
+      createServiceOrderPartRequirement(
+        "123",
+        "456",
+        2147483648,
+        true,
+        credentials,
+        key,
+      ),
     ).rejects.toThrow("positive whole number");
     await expect(
       createServiceOrderPartRequirement(" ", "456", 1, true, credentials, key),
     ).rejects.toThrow("ServiceOrder and Product line");
     await expect(
-      createServiceOrderPartRequirement("123", "456", 1, true, credentials, " "),
+      createServiceOrderPartRequirement(
+        "123",
+        "456",
+        1,
+        true,
+        credentials,
+        " ",
+      ),
     ).rejects.toThrow("idempotency key");
     expect(getShopAccessTokenMock).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();

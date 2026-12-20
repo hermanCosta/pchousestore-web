@@ -40,7 +40,9 @@ export async function createServiceOrderPartRequirement(
     requiredQuantity <= 0 ||
     requiredQuantity > 2147483647
   ) {
-    throw new TypeError("The required quantity must be a positive whole number.");
+    throw new TypeError(
+      "The required quantity must be a positive whole number.",
+    );
   }
   if (!idempotencyKey.trim()) {
     throw new TypeError("An idempotency key is required.");
@@ -179,7 +181,11 @@ export async function releaseServiceOrderPartReservation(
   if (!serviceOrderId.trim() || !requirementId.trim()) {
     throw new TypeError("A ServiceOrder and part requirement are required.");
   }
-  if (!Number.isSafeInteger(quantity) || quantity <= 0 || quantity > 2147483647) {
+  if (
+    !Number.isSafeInteger(quantity) ||
+    quantity <= 0 ||
+    quantity > 2147483647
+  ) {
     throw new TypeError("Release quantity must be a positive whole number.");
   }
   if (!idempotencyKey.trim()) {
