@@ -10,6 +10,7 @@ import {
 } from "./serviceOrderDetailApi";
 import { recordServiceOrderDiagnosis } from "./serviceOrderDiagnosisApi";
 import { addServiceOrderHistoryNote } from "./serviceOrderHistoryNoteApi";
+import { createServiceOrderPartRequirement } from "./serviceOrderPartRequirementApi";
 
 type Props = {
   serviceOrderId: string;
@@ -41,6 +42,21 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   const [historyNoteNotice, setHistoryNoteNotice] = useState<string | null>(
     null,
   );
+  const [partRequirementItemId, setPartRequirementItemId] = useState("");
+  const [partRequirementQuantity, setPartRequirementQuantity] = useState("1");
+  const [partRequirementBlocksWork, setPartRequirementBlocksWork] =
+    useState(true);
+  const [partRequirementDialogOpen, setPartRequirementDialogOpen] =
+    useState(false);
+  const [partRequirementSaving, setPartRequirementSaving] = useState(false);
+  const [partRequirementError, setPartRequirementError] = useState<
+    string | null
+  >(null);
+  const [partRequirementNotice, setPartRequirementNotice] = useState<
+    string | null
+  >(null);
+  const [partRequirementIdempotencyKey, setPartRequirementIdempotencyKey] =
+    useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -202,6 +218,85 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setHistoryNoteError(null);
   }
 
+  function requestPartRequirement() {
+    if (partRequirementSaving) return;
+    const quantity = Number(partRequirementQuantity);
+    if (!partRequirementItemId) {
+      setPartRequirementError("Select a Product line.");
+      return;
+    }
+    if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+      setPartRequirementError("Required quantity must be a positive whole number.");
+      return;
+    }
+    setPartRequirementError(null);
+    setPartRequirementNotice(null);
+    setPartRequirementIdempotencyKey(
+      (current) => current ?? crypto.randomUUID(),
+    );
+    setPartRequirementDialogOpen(true);
+  }
+
+  async function confirmPartRequirement(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (
+      !detail ||
+      !["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status) ||
+      partRequirementSaving ||
+      !partRequirementIdempotencyKey
+    ) {
+      return false;
+    }
+
+    const quantity = Number(partRequirementQuantity);
+    if (
+      !partRequirementItemId ||
+      !Number.isSafeInteger(quantity) ||
+      quantity <= 0
+    ) {
+      return false;
+    }
+
+    setPartRequirementSaving(true);
+    setPartRequirementError(null);
+    try {
+      await createServiceOrderPartRequirement(
+        serviceOrderId,
+        partRequirementItemId,
+        quantity,
+        partRequirementBlocksWork,
+        credentials,
+        partRequirementIdempotencyKey,
+      );
+      setPartRequirementItemId("");
+      setPartRequirementQuantity("1");
+      setPartRequirementBlocksWork(true);
+      setPartRequirementIdempotencyKey(null);
+      setPartRequirementDialogOpen(false);
+      setPartRequirementNotice(
+        "Part requirement recorded. Stock has not been reserved.",
+      );
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setPartRequirementError(
+        cause instanceof Error
+          ? cause.message
+          : "The part requirement could not be recorded.",
+      );
+      return false;
+    } finally {
+      setPartRequirementSaving(false);
+    }
+  }
+
+  function cancelPartRequirement() {
+    if (partRequirementSaving) return;
+    setPartRequirementDialogOpen(false);
+    setPartRequirementError(null);
+  }
+
   if (loading) {
     return (
       <section className="service-order-detail" aria-busy="true">
@@ -266,6 +361,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       {historyNoteNotice && (
         <p className="service-order-list-notice" role="status">
           {historyNoteNotice}
+        </p>
+      )}
+      {partRequirementNotice && (
+        <p className="service-order-list-notice" role="status">
+          {partRequirementNotice}
         </p>
       )}
 
@@ -410,6 +510,89 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
             ))}
           </ul>
         )}
+        {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status) && (
+          <>
+            {detail.items.some((item) => item.itemType === "PRODUCT") ? (
+              <form
+                className="auth-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  requestPartRequirement();
+                }}
+              >
+                <label className="auth-field">
+                  Product line
+                  <select
+                    value={partRequirementItemId}
+                    onChange={(event) => {
+                      setPartRequirementItemId(event.currentTarget.value);
+                      setPartRequirementIdempotencyKey(null);
+                      setPartRequirementError(null);
+                    }}
+                    required
+                  >
+                    <option value="">Select a Product line</option>
+                    {detail.items
+                      .filter((item) => item.itemType === "PRODUCT")
+                      .map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.nameSnapshot}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <label className="auth-field">
+                  Required quantity
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    value={partRequirementQuantity}
+                    onChange={(event) => {
+                      setPartRequirementQuantity(event.currentTarget.value);
+                      setPartRequirementIdempotencyKey(null);
+                      setPartRequirementError(null);
+                    }}
+                    required
+                  />
+                </label>
+                <label className="auth-field">
+                  <input
+                    type="checkbox"
+                    checked={partRequirementBlocksWork}
+                    onChange={(event) => {
+                      setPartRequirementBlocksWork(event.currentTarget.checked);
+                      setPartRequirementIdempotencyKey(null);
+                    }}
+                  />
+                  Blocks work
+                </label>
+                <p className="form-help">
+                  Recording a requirement adds demand only. Stock must be
+                  reserved separately.
+                </p>
+                {partRequirementError && (
+                  <p className="auth-error" role="alert">
+                    {partRequirementError}
+                  </p>
+                )}
+                <div className="dialog-actions">
+                  <button
+                    type="submit"
+                    disabled={partRequirementSaving}
+                  >
+                    Add part requirement
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <p>
+                Add a Product line to this service order before recording a part
+                requirement.
+              </p>
+            )}
+          </>
+        )}
       </section>
 
       <section
@@ -494,6 +677,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Employee"
         onCancel={cancelHistoryNote}
         onSubmit={confirmHistoryNote}
+      />
+      <ManagerCredentialsDialog
+        open={partRequirementDialogOpen}
+        busy={partRequirementSaving}
+        error={partRequirementError}
+        credentialRole="Employee"
+        onCancel={cancelPartRequirement}
+        onSubmit={confirmPartRequirement}
       />
     </section>
   );
