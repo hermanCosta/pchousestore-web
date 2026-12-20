@@ -128,6 +128,7 @@
     <Compile Include="Persistence/Repositories/ServiceOrderFinancialDetailsRepository.cs" />
     <Compile Include="Persistence/Repositories/PartsToBuyRepository.cs" />
     <Compile Include="Persistence/Repositories/ServicePartRequirementRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServicePartRequirementDetailsRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderPickupRepository.cs" />
     <Compile Include="Persistence/Repositories/ManualPartsToBuyEntryRepository.cs" />
     <Compile Include="Persistence/PcHouseStoreDesignTimeDbContextFactory.cs" />
