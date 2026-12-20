@@ -12,15 +12,18 @@ import ServiceOrderList from "./ServiceOrderList";
 import {
   getServiceOrdersPage,
   getServiceOrderFinancialDetails,
-  getServiceOrderDetail,
   startServiceOrderWork,
 } from "./serviceOrderListApi";
+import { getServiceOrderDetail } from "./serviceOrderDetailApi";
 
 vi.mock("./serviceOrderListApi", () => ({
   getServiceOrdersPage: vi.fn(),
   getServiceOrderFinancialDetails: vi.fn(),
-  getServiceOrderDetail: vi.fn(),
   startServiceOrderWork: vi.fn(),
+}));
+
+vi.mock("./serviceOrderDetailApi", () => ({
+  getServiceOrderDetail: vi.fn(),
 }));
 
 vi.mock("./CreateServiceOrder", () => ({
