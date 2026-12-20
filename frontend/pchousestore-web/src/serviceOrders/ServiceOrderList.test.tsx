@@ -180,7 +180,7 @@ describe("ServiceOrderList", () => {
     expect(screen.getByText("Does not power on")).toBeInTheDocument();
     expect(screen.getByText("Parts and stock")).toBeInTheDocument();
     expect(screen.getByText("SSD")).toBeInTheDocument();
-    expect(screen.getByText("Financial details")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Financial details" })).toBeInTheDocument();
     expect(screen.getByText("History")).toBeInTheDocument();
     expect(getDetailMock).toHaveBeenCalledWith("123", expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });
