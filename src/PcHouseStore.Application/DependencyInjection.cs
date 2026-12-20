@@ -78,6 +78,7 @@ public static class DependencyInjection
         services.TryAddScoped<IPartsToBuyQueryHandler, PartsToBuyQueryHandler>();
         services.TryAddScoped<IManualPartsToBuyEntryCommandHandler, ManualPartsToBuyEntryCommandHandler>();
         services.TryAddScoped<IServicePartRequirementCommandHandler, ServicePartRequirementCommandHandler>();
+        services.TryAddScoped<IServicePartRequirementDetailsQueryHandler, ServicePartRequirementDetailsQueryHandler>();
         services.TryAddScoped<IServiceOrderListQueryHandler, ServiceOrderListQueryHandler>();
         services.TryAddScoped<IServiceOrderFinancialDetailsQueryHandler, ServiceOrderFinancialDetailsQueryHandler>();
         return services;

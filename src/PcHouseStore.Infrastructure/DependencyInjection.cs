@@ -85,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
         services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();
         services.AddScoped<IServicePartRequirementRepository, ServicePartRequirementRepository>();
+        services.AddScoped<IServicePartRequirementDetailsRepository, ServicePartRequirementDetailsRepository>();
         return services;
     }
 }

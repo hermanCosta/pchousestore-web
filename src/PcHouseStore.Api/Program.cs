@@ -421,6 +421,7 @@ app.MapSaleEndpoints();
 app.MapSaleStockReservationEndpoints();
 app.MapPartsToBuyEndpoints();
 app.MapServicePartRequirementEndpoints();
+app.MapServicePartRequirementDetailsEndpoints();
 app.MapCashClosingEndpoints();
 app.MapPaymentRefundEndpoints();
 app.MapFinancialReconciliationEndpoints();
