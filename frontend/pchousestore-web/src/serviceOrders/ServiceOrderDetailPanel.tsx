@@ -9,6 +9,7 @@ import {
   type ServiceOrderDetail,
 } from "./serviceOrderDetailApi";
 import { recordServiceOrderDiagnosis } from "./serviceOrderDiagnosisApi";
+import { addServiceOrderHistoryNote } from "./serviceOrderHistoryNoteApi";
 
 type Props = {
   serviceOrderId: string;
@@ -33,6 +34,13 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   const [diagnosisIdempotencyKey, setDiagnosisIdempotencyKey] = useState<
     string | null
   >(null);
+  const [historyNoteDescription, setHistoryNoteDescription] = useState("");
+  const [historyNoteDialogOpen, setHistoryNoteDialogOpen] = useState(false);
+  const [historyNoteSaving, setHistoryNoteSaving] = useState(false);
+  const [historyNoteError, setHistoryNoteError] = useState<string | null>(null);
+  const [historyNoteNotice, setHistoryNoteNotice] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -145,6 +153,55 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setDiagnosisError(null);
   }
 
+  function requestHistoryNote() {
+    if (historyNoteSaving) return;
+    if (!historyNoteDescription.trim()) {
+      setHistoryNoteError("Enter a note before submitting.");
+      return;
+    }
+    setHistoryNoteError(null);
+    setHistoryNoteNotice(null);
+    setHistoryNoteDialogOpen(true);
+  }
+
+  async function confirmHistoryNote(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (!detail || historyNoteSaving || !historyNoteDescription.trim()) {
+      return false;
+    }
+
+    setHistoryNoteSaving(true);
+    setHistoryNoteError(null);
+    try {
+      await addServiceOrderHistoryNote(
+        serviceOrderId,
+        historyNoteDescription.trim(),
+        credentials,
+      );
+      setHistoryNoteDescription("");
+      setHistoryNoteDialogOpen(false);
+      setHistoryNoteNotice("History note added.");
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setHistoryNoteError(
+        cause instanceof Error
+          ? cause.message
+          : "The History note could not be added.",
+      );
+      return false;
+    } finally {
+      setHistoryNoteSaving(false);
+    }
+  }
+
+  function cancelHistoryNote() {
+    if (historyNoteSaving) return;
+    setHistoryNoteDialogOpen(false);
+    setHistoryNoteError(null);
+  }
+
   if (loading) {
     return (
       <section className="service-order-detail" aria-busy="true">
@@ -204,6 +261,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       {diagnosisNotice && (
         <p className="service-order-list-notice" role="status">
           {diagnosisNotice}
+        </p>
+      )}
+      {historyNoteNotice && (
+        <p className="service-order-list-notice" role="status">
+          {historyNoteNotice}
         </p>
       )}
 
@@ -366,6 +428,45 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         aria-labelledby={`service-order-history-${detail.id}`}
       >
         <h4 id={`service-order-history-${detail.id}`}>History</h4>
+        <form
+          className="auth-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            requestHistoryNote();
+          }}
+        >
+          <label className="auth-field">
+            Add a History note
+            <textarea
+              rows={3}
+              maxLength={1000}
+              value={historyNoteDescription}
+              onChange={(event) => {
+                setHistoryNoteDescription(event.currentTarget.value);
+                setHistoryNoteError(null);
+              }}
+              placeholder="Record an operational update..."
+              required
+            />
+          </label>
+          <p className="form-help">
+            Notes are append-only. Add a new note to clarify or correct an
+            earlier entry.
+          </p>
+          {historyNoteError && (
+            <p className="auth-error" role="alert">
+              {historyNoteError}
+            </p>
+          )}
+          <div className="dialog-actions">
+            <button
+              type="submit"
+              disabled={historyNoteSaving || !historyNoteDescription.trim()}
+            >
+              Add note
+            </button>
+          </div>
+        </form>
         <ServiceOrderHistoryTimeline entries={detail.history.items} />
         {detail.history.nextCursor && (
           <button
@@ -385,6 +486,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Employee"
         onCancel={cancelDiagnosis}
         onSubmit={confirmDiagnosis}
+      />
+      <ManagerCredentialsDialog
+        open={historyNoteDialogOpen}
+        busy={historyNoteSaving}
+        error={historyNoteError}
+        credentialRole="Employee"
+        onCancel={cancelHistoryNote}
+        onSubmit={confirmHistoryNote}
       />
     </section>
   );
