@@ -7,6 +7,7 @@ export type ServiceOrderPartRequirementResponse = {
   coveredQuantity: number;
   uncoveredQuantity: number;
   reservedQuantity?: number | null;
+  releasedQuantity?: number | null;
 };
 
 export class ServiceOrderPartRequirementApiError extends Error {
