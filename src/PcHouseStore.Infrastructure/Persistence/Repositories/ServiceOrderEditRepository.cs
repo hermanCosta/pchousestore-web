@@ -78,7 +78,9 @@ public sealed class ServiceOrderEditRepository(
                 .Where(x => x.ServiceOrderId == order.Id).OrderBy(x => x.Id).ToListAsync(cancellationToken);
             var activeFaults = existingFaults.Where(x => x.RemovedAt is null).ToArray();
 
-            long deviceId;
+            var previousDevice = await db.Devices.AsNoTracking()
+                .SingleAsync(x => x.Id == order.DeviceId && x.CompanyId == companyId, cancellationToken);
+            DeviceRecord editedDevice;
             if (command.DeviceId is long selectedDeviceId)
             {
                 var selectedDevice = await db.Devices.AsNoTracking()
@@ -86,11 +88,11 @@ public sealed class ServiceOrderEditRepository(
                 if (selectedDevice is null || (!selectedDevice.IsActive && selectedDevice.Id != order.DeviceId))
                     throw new ServiceOrderEditException("device_not_selectable",
                         "The selected Device was not found or is inactive in this Company.", 422);
-                deviceId = selectedDeviceId;
+                editedDevice = selectedDevice;
             }
             else
             {
-                var device = new DeviceRecord
+                editedDevice = new DeviceRecord
                 {
                     CompanyId = companyId,
                     Brand = command.NewDeviceBrand!,
@@ -98,10 +100,10 @@ public sealed class ServiceOrderEditRepository(
                     SerialNumber = command.NewDeviceSerialNumber!,
                     IsActive = true
                 };
-                db.Devices.Add(device);
+                db.Devices.Add(editedDevice);
                 await db.SaveChangesAsync(cancellationToken);
-                deviceId = device.Id;
             }
+            var deviceId = editedDevice.Id;
 
             var faultIds = command.FaultIds!.Distinct().ToArray();
             var faults = await db.Faults.AsNoTracking()
@@ -211,7 +213,13 @@ public sealed class ServiceOrderEditRepository(
             var previousBalanceDue = order.BalanceDue;
             var before = new
             {
-                deviceId = previousDeviceId,
+                device = new
+                {
+                    id = previousDevice.Id,
+                    previousDevice.Brand,
+                    previousDevice.Model,
+                    previousDevice.SerialNumber
+                },
                 badSector = previousBadSector,
                 total = previousTotal,
                 balanceDue = previousBalanceDue,
@@ -316,14 +324,42 @@ public sealed class ServiceOrderEditRepository(
                 order.BalanceDue = subtotal;
             }
 
+            await db.SaveChangesAsync(cancellationToken);
+            var persistedFaults = db.ServiceOrderFaults.Local
+                .Where(x => x.ServiceOrderId == order.Id && x.RemovedAt is null)
+                .OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.FaultId, x.DescriptionSnapshot })
+                .ToArray();
+            var persistedLines = db.ServiceOrderItems.Local
+                .Where(x => x.CompanyId == companyId && x.ServiceOrderId == order.Id && x.RemovedAt is null)
+                .OrderBy(x => x.Id)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.CatalogItemId,
+                    x.ItemType,
+                    x.NameSnapshot,
+                    x.DescriptionSnapshot,
+                    x.Quantity,
+                    x.UnitPrice,
+                    x.Discount,
+                    x.LineTotal
+                })
+                .ToArray();
             var after = new
             {
-                deviceId = order.DeviceId,
+                device = new
+                {
+                    id = editedDevice.Id,
+                    editedDevice.Brand,
+                    editedDevice.Model,
+                    editedDevice.SerialNumber
+                },
                 badSector = order.BadSector,
                 total = order.Total,
                 balanceDue = order.BalanceDue,
-                faults = faults.Select(x => new { faultId = x.Id, description = x.Description }).ToArray(),
-                lines = prepared.Select(x => new { x.Input.Id, catalogItemId = x.Catalogue.Id, itemType = x.Catalogue.Kind, name = x.Catalogue.Name, x.Input.Quantity, x.Input.UnitPrice, x.Input.Discount, x.LineTotal }).ToArray()
+                faults = persistedFaults,
+                lines = persistedLines
             };
             var faultsChanged = !activeFaults.Select(x => x.FaultId).Order().SequenceEqual(faultIds.Order());
             var effectiveChange = previousDeviceId != order.DeviceId ||
