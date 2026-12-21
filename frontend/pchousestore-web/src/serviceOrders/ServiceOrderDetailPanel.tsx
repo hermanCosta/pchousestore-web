@@ -12,6 +12,7 @@ import {
 import { recordServiceOrderDiagnosis } from "./serviceOrderDiagnosisApi";
 import { markServiceOrderFixed } from "./serviceOrderMarkFixedApi";
 import { cancelServiceOrder } from "./serviceOrderCancellationApi";
+import { startServiceOrderWork } from "./serviceOrderStartWorkApi";
 import { addServiceOrderHistoryNote } from "./serviceOrderHistoryNoteApi";
 import {
   moveServiceOrderToAwaitingParts,
@@ -129,6 +130,10 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   >(null);
   const [partsLifecycleIdempotencyKey, setPartsLifecycleIdempotencyKey] =
     useState<string | null>(null);
+  const [startWorkDialogOpen, setStartWorkDialogOpen] = useState(false);
+  const [startWorkSaving, setStartWorkSaving] = useState(false);
+  const [startWorkError, setStartWorkError] = useState<string | null>(null);
+  const [startWorkIdempotencyKey, setStartWorkIdempotencyKey] = useState<string | null>(null);
   const [markFixedDialogOpen, setMarkFixedDialogOpen] = useState(false);
   const [markFixedSaving, setMarkFixedSaving] = useState(false);
   const [markFixedError, setMarkFixedError] = useState<string | null>(null);
@@ -586,6 +591,57 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setReleaseError(null);
   }
 
+  function requestStartWork() {
+    if (!detail || detail.status !== "CREATED" || startWorkSaving) return;
+    setStartWorkError(null);
+    setStartWorkIdempotencyKey((current) => current ?? crypto.randomUUID());
+    setStartWorkDialogOpen(true);
+  }
+
+  async function confirmStartWork(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (
+      !detail ||
+      detail.status !== "CREATED" ||
+      startWorkSaving ||
+      !startWorkIdempotencyKey
+    ) {
+      return false;
+    }
+
+    setStartWorkSaving(true);
+    setStartWorkError(null);
+    try {
+      const result = await startServiceOrderWork(
+        serviceOrderId,
+        credentials,
+        startWorkIdempotencyKey,
+      );
+      setStartWorkDialogOpen(false);
+      setStartWorkIdempotencyKey(null);
+      setPartsLifecycleNotice("Work started by " + result.updatedBy.name + ".");
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setStartWorkError(
+        cause instanceof Error
+          ? cause.message
+          : "Service order work could not be started.",
+      );
+      return false;
+    } finally {
+      setStartWorkSaving(false);
+    }
+  }
+
+  function cancelStartWork() {
+    if (startWorkSaving) return;
+    setStartWorkDialogOpen(false);
+    setStartWorkIdempotencyKey(null);
+    setStartWorkError(null);
+  }
+
   function requestMarkFixed() {
     if (!detail || detail.status !== "IN_PROGRESS" || markFixedSaving) return;
     setMarkFixedError(null);
@@ -912,6 +968,15 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
               onClick={() => setEditOpen(true)}
             >
               Edit Service Order
+            </button>
+          )}
+          {detail.status === "CREATED" && (
+            <button
+              type="button"
+              onClick={requestStartWork}
+              disabled={startWorkSaving}
+            >
+              Start Work
             </button>
           )}
           {detail.pickedAtUtc && (
@@ -1503,6 +1568,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Manager or Admin"
         onCancel={dismissCancellation}
         onSubmit={confirmCancellation}
+      />
+      <ManagerCredentialsDialog
+        open={startWorkDialogOpen}
+        busy={startWorkSaving}
+        error={startWorkError}
+        credentialRole="Employee"
+        onCancel={cancelStartWork}
+        onSubmit={confirmStartWork}
       />
       <ManagerCredentialsDialog
         open={markFixedDialogOpen}
