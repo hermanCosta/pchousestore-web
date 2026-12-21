@@ -386,10 +386,22 @@ public sealed class ServiceOrderEditRepository(
     {
         var payload = JsonSerializer.Serialize(new
         {
-            command.ServiceOrderId, command.DeviceId, command.NewDeviceBrand, command.NewDeviceModel,
-            command.NewDeviceSerialNumber, FaultIds = command.FaultIds!.Order().ToArray(),
-            Lines = command.Lines!.Select(x => new { x.Id, x.CatalogItemId, x.Quantity, x.UnitPrice, x.Discount }).ToArray(),
-            command.BadSector, command.Note
+            command.ServiceOrderId,
+            command.DeviceId,
+            command.NewDeviceBrand,
+            command.NewDeviceModel,
+            command.NewDeviceSerialNumber,
+            FaultIds = command.FaultIds!.Order().ToArray(),
+            Lines = command.Lines!.Select(x => new
+            {
+                x.Id,
+                x.CatalogItemId,
+                x.Quantity,
+                x.UnitPrice,
+                x.Discount
+            }).ToArray(),
+            command.BadSector,
+            command.Note
         }, JsonOptions);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
