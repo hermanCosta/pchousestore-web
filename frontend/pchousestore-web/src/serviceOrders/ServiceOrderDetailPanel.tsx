@@ -10,6 +10,7 @@ import {
   type ServiceOrderDetail,
 } from "./serviceOrderDetailApi";
 import { recordServiceOrderDiagnosis } from "./serviceOrderDiagnosisApi";
+import { markServiceOrderFixed } from "./serviceOrderMarkFixedApi";
 import { addServiceOrderHistoryNote } from "./serviceOrderHistoryNoteApi";
 import {
   moveServiceOrderToAwaitingParts,
@@ -127,6 +128,10 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   >(null);
   const [partsLifecycleIdempotencyKey, setPartsLifecycleIdempotencyKey] =
     useState<string | null>(null);
+  const [markFixedDialogOpen, setMarkFixedDialogOpen] = useState(false);
+  const [markFixedSaving, setMarkFixedSaving] = useState(false);
+  const [markFixedError, setMarkFixedError] = useState<string | null>(null);
+  const [markFixedIdempotencyKey, setMarkFixedIdempotencyKey] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -572,6 +577,57 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setReleaseError(null);
   }
 
+  function requestMarkFixed() {
+    if (!detail || detail.status !== "IN_PROGRESS" || markFixedSaving) return;
+    setMarkFixedError(null);
+    setMarkFixedIdempotencyKey((current) => current ?? crypto.randomUUID());
+    setMarkFixedDialogOpen(true);
+  }
+
+  async function confirmMarkFixed(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (
+      !detail ||
+      detail.status !== "IN_PROGRESS" ||
+      markFixedSaving ||
+      !markFixedIdempotencyKey
+    ) {
+      return false;
+    }
+
+    setMarkFixedSaving(true);
+    setMarkFixedError(null);
+    try {
+      const result = await markServiceOrderFixed(
+        serviceOrderId,
+        credentials,
+        markFixedIdempotencyKey,
+      );
+      setMarkFixedDialogOpen(false);
+      setMarkFixedIdempotencyKey(null);
+      setPartsLifecycleNotice(`Service order marked fixed by ${result.employeeName}.`);
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setMarkFixedError(
+        cause instanceof Error
+          ? cause.message
+          : "The ServiceOrder could not be marked fixed.",
+      );
+      return false;
+    } finally {
+      setMarkFixedSaving(false);
+    }
+  }
+
+  function cancelMarkFixed() {
+    if (markFixedSaving) return;
+    setMarkFixedDialogOpen(false);
+    setMarkFixedIdempotencyKey(null);
+    setMarkFixedError(null);
+  }
+
   function requestPartsLifecycle(
     targetStatus: "AWAITING_PARTS" | "IN_PROGRESS",
   ) {
@@ -818,6 +874,15 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                 Resume Work
               </button>
             )}
+          {detail.status === "IN_PROGRESS" && (
+            <button
+              type="button"
+              onClick={requestMarkFixed}
+              disabled={markFixedSaving}
+            >
+              Mark as Fixed
+            </button>
+          )}
         </div>
       </header>
 
@@ -1350,6 +1415,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Employee"
         onCancel={cancelPartsLifecycle}
         onSubmit={confirmPartsLifecycle}
+      />
+      <ManagerCredentialsDialog
+        open={markFixedDialogOpen}
+        busy={markFixedSaving}
+        error={markFixedError}
+        credentialRole="Employee"
+        onCancel={cancelMarkFixed}
+        onSubmit={confirmMarkFixed}
       />
     </section>
   );
