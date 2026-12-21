@@ -113,6 +113,7 @@ describe("ServiceOrderList", () => {
       pickedAtUtc: null,
       currencyCode: "EUR",
       badSector: null,
+      lineEditsLocked: false,
       customer: {
         id: "42",
         displayName: "John Smith",
