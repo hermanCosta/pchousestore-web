@@ -14,6 +14,7 @@ import {
   createServiceOrderPartRequirement,
   reserveServiceOrderPartRequirement,
   releaseServiceOrderPartReservation,
+  updateServiceOrderPartRequirement,
 } from "./serviceOrderPartRequirementApi";
 
 type Props = {
@@ -89,6 +90,23 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   const [releaseIdempotencyKey, setReleaseIdempotencyKey] = useState<
     string | null
   >(null);
+  const [editingRequirementId, setEditingRequirementId] = useState<
+    string | null
+  >(null);
+  const [editRequirementQuantity, setEditRequirementQuantity] = useState("1");
+  const [editRequirementBlocksWork, setEditRequirementBlocksWork] =
+    useState(true);
+  const [editRequirementDialogOpen, setEditRequirementDialogOpen] =
+    useState(false);
+  const [editRequirementSaving, setEditRequirementSaving] = useState(false);
+  const [editRequirementError, setEditRequirementError] = useState<
+    string | null
+  >(null);
+  const [editRequirementNotice, setEditRequirementNotice] = useState<
+    string | null
+  >(null);
+  const [editRequirementIdempotencyKey, setEditRequirementIdempotencyKey] =
+    useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -534,6 +552,95 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setReleaseError(null);
   }
 
+  function requestRequirementEdit(
+    requirementId: string,
+    requiredQuantity: number,
+    blocksWork: boolean,
+  ) {
+    if (editRequirementSaving) return;
+    setEditingRequirementId(requirementId);
+    setEditRequirementQuantity(String(requiredQuantity));
+    setEditRequirementBlocksWork(blocksWork);
+    setEditRequirementError(null);
+    setEditRequirementNotice(null);
+    setEditRequirementIdempotencyKey(crypto.randomUUID());
+    setEditRequirementDialogOpen(true);
+  }
+
+  async function confirmRequirementEdit(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (
+      !detail ||
+      !editingRequirementId ||
+      !editRequirementIdempotencyKey ||
+      editRequirementSaving ||
+      !["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status)
+    ) {
+      return false;
+    }
+
+    const requirement = detail.parts.requirements.find(
+      (part) => part.requirementId === editingRequirementId,
+    );
+    const quantity = Number(editRequirementQuantity);
+    if (
+      !requirement ||
+      !Number.isSafeInteger(quantity) ||
+      quantity <= 0 ||
+      quantity > 2147483647
+    ) {
+      setEditRequirementError(
+        "Required quantity must be a positive whole number.",
+      );
+      return false;
+    }
+    if (quantity < requirement.coveredQuantity) {
+      setEditRequirementError(
+        `Required quantity cannot be lower than the ${requirement.coveredQuantity} unit(s) already covered. Release excess reservations explicitly before reducing it.`,
+      );
+      return false;
+    }
+
+    setEditRequirementSaving(true);
+    setEditRequirementError(null);
+    try {
+      await updateServiceOrderPartRequirement(
+        serviceOrderId,
+        editingRequirementId,
+        quantity,
+        editRequirementBlocksWork,
+        credentials,
+        editRequirementIdempotencyKey,
+      );
+      setEditRequirementDialogOpen(false);
+      setEditingRequirementId(null);
+      setEditRequirementIdempotencyKey(null);
+      setEditRequirementNotice(
+        "Part requirement updated. Stock was not reserved or released.",
+      );
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setEditRequirementError(
+        cause instanceof Error
+          ? cause.message
+          : "The part requirement could not be updated.",
+      );
+      return false;
+    } finally {
+      setEditRequirementSaving(false);
+    }
+  }
+
+  function cancelRequirementEdit() {
+    if (editRequirementSaving) return;
+    setEditRequirementDialogOpen(false);
+    setEditingRequirementId(null);
+    setEditRequirementIdempotencyKey(null);
+    setEditRequirementError(null);
+  }
+
   if (loading) {
     return (
       <section className="service-order-detail" aria-busy="true">
@@ -619,6 +726,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       {releaseNotice && (
         <p className="service-order-list-notice" role="status">
           {releaseNotice}
+        </p>
+      )}
+      {editRequirementNotice && (
+        <p className="service-order-list-notice" role="status">
+          {editRequirementNotice}
         </p>
       )}
 
@@ -760,6 +872,26 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                     {part.consumedQuantity} · Reversed {part.reversedQuantity} ·
                     Released {part.releasedQuantity}
                   </small>
+                  {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(
+                    detail.status,
+                  ) && (
+                    <div className="dialog-actions">
+                      <button
+                        className="secondary"
+                        type="button"
+                        onClick={() =>
+                          requestRequirementEdit(
+                            part.requirementId,
+                            part.requiredQuantity,
+                            part.blocksWork,
+                          )
+                        }
+                        disabled={editRequirementSaving}
+                      >
+                        Edit requirement
+                      </button>
+                    </div>
+                  )}
                   {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(
                     detail.status,
                   ) &&
@@ -1059,6 +1191,15 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         onCancel={cancelReservationRelease}
         onSubmit={confirmReservationRelease}
       />
+      <ManagerCredentialsDialog
+        open={editRequirementDialogOpen}
+        busy={editRequirementSaving}
+        error={editRequirementError}
+        credentialRole="Employee"
+        onCancel={cancelRequirementEdit}
+        onSubmit={confirmRequirementEdit}
+      >
+      </ManagerCredentialsDialog>
     </section>
   );
 }
