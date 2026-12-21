@@ -11,6 +11,10 @@ import {
 import { recordServiceOrderDiagnosis } from "./serviceOrderDiagnosisApi";
 import { addServiceOrderHistoryNote } from "./serviceOrderHistoryNoteApi";
 import {
+  moveServiceOrderToAwaitingParts,
+  resumeServiceOrderAfterParts,
+} from "./serviceOrderPartsLifecycleApi";
+import {
   createServiceOrderPartRequirement,
   reserveServiceOrderPartRequirement,
   releaseServiceOrderPartReservation,
@@ -106,6 +110,20 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     string | null
   >(null);
   const [editRequirementIdempotencyKey, setEditRequirementIdempotencyKey] =
+    useState<string | null>(null);
+  const [partsLifecycleTarget, setPartsLifecycleTarget] = useState<
+    "AWAITING_PARTS" | "IN_PROGRESS" | null
+  >(null);
+  const [partsLifecycleDialogOpen, setPartsLifecycleDialogOpen] =
+    useState(false);
+  const [partsLifecycleSaving, setPartsLifecycleSaving] = useState(false);
+  const [partsLifecycleError, setPartsLifecycleError] = useState<string | null>(
+    null,
+  );
+  const [partsLifecycleNotice, setPartsLifecycleNotice] = useState<
+    string | null
+  >(null);
+  const [partsLifecycleIdempotencyKey, setPartsLifecycleIdempotencyKey] =
     useState<string | null>(null);
 
   useEffect(() => {
@@ -552,6 +570,69 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setReleaseError(null);
   }
 
+  function requestPartsLifecycle(targetStatus: "AWAITING_PARTS" | "IN_PROGRESS") {
+    if (partsLifecycleSaving) return;
+    setPartsLifecycleTarget(targetStatus);
+    setPartsLifecycleError(null);
+    setPartsLifecycleNotice(null);
+    setPartsLifecycleIdempotencyKey(crypto.randomUUID());
+    setPartsLifecycleDialogOpen(true);
+  }
+
+  async function confirmPartsLifecycle(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (
+      !partsLifecycleTarget ||
+      !partsLifecycleIdempotencyKey ||
+      partsLifecycleSaving
+    ) {
+      return false;
+    }
+
+    setPartsLifecycleSaving(true);
+    setPartsLifecycleError(null);
+    try {
+      if (partsLifecycleTarget === "AWAITING_PARTS") {
+        await moveServiceOrderToAwaitingParts(
+          serviceOrderId,
+          credentials,
+          partsLifecycleIdempotencyKey,
+        );
+        setPartsLifecycleNotice("Service order moved to Awaiting Parts.");
+      } else {
+        await resumeServiceOrderAfterParts(
+          serviceOrderId,
+          credentials,
+          partsLifecycleIdempotencyKey,
+        );
+        setPartsLifecycleNotice("Service order resumed. Work is In Progress.");
+      }
+      setPartsLifecycleDialogOpen(false);
+      setPartsLifecycleTarget(null);
+      setPartsLifecycleIdempotencyKey(null);
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setPartsLifecycleError(
+        cause instanceof Error
+          ? cause.message
+          : "The ServiceOrder status could not be changed.",
+      );
+      return false;
+    } finally {
+      setPartsLifecycleSaving(false);
+    }
+  }
+
+  function cancelPartsLifecycle() {
+    if (partsLifecycleSaving) return;
+    setPartsLifecycleDialogOpen(false);
+    setPartsLifecycleTarget(null);
+    setPartsLifecycleIdempotencyKey(null);
+    setPartsLifecycleError(null);
+  }
+
   function requestRequirementEdit(
     requirementId: string,
     requiredQuantity: number,
@@ -693,9 +774,36 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
             {formatDate(detail.createdAtUtc)}
           </p>
         </div>
-        {detail.pickedAtUtc && (
-          <span>Picked up {formatDate(detail.pickedAtUtc)}</span>
-        )}
+        <div className="dialog-actions">
+          {detail.pickedAtUtc && (
+            <span>Picked up {formatDate(detail.pickedAtUtc)}</span>
+          )}
+          {(detail.status === "CREATED" || detail.status === "IN_PROGRESS") &&
+            detail.parts.requirements.some(
+              (part) => part.blocksWork && part.uncoveredQuantity > 0,
+            ) && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => requestPartsLifecycle("AWAITING_PARTS")}
+                disabled={partsLifecycleSaving}
+              >
+                Move to Awaiting Parts
+              </button>
+            )}
+          {detail.status === "AWAITING_PARTS" &&
+            detail.parts.requirements
+              .filter((part) => part.blocksWork)
+              .every((part) => part.uncoveredQuantity === 0) && (
+              <button
+                type="button"
+                onClick={() => requestPartsLifecycle("IN_PROGRESS")}
+                disabled={partsLifecycleSaving}
+              >
+                Resume Work
+              </button>
+            )}
+        </div>
       </header>
 
       {error && (
@@ -731,6 +839,16 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       {editRequirementNotice && (
         <p className="service-order-list-notice" role="status">
           {editRequirementNotice}
+        </p>
+      )}
+      {partsLifecycleNotice && (
+        <p className="service-order-list-notice" role="status">
+          {partsLifecycleNotice}
+        </p>
+      )}
+      {partsLifecycleError && (
+        <p className="service-order-list-error" role="alert">
+          {partsLifecycleError}
         </p>
       )}
 
@@ -1198,6 +1316,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Employee"
         onCancel={cancelRequirementEdit}
         onSubmit={confirmRequirementEdit}
+      />
+      <ManagerCredentialsDialog
+        open={partsLifecycleDialogOpen}
+        busy={partsLifecycleSaving}
+        error={partsLifecycleError}
+        credentialRole="Employee"
+        onCancel={cancelPartsLifecycle}
+        onSubmit={confirmPartsLifecycle}
       />
     </section>
   );
