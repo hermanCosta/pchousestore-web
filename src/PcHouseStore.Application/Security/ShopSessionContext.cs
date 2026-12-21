@@ -11,6 +11,17 @@ public sealed record EmployeeCredentialChallenge(string EmployeeCode, string Pas
 
 public sealed record ValidatedEmployee(long EmployeeId, string EmployeeNameSnapshot, string Profile);
 
+/// <summary>Represents a rejected fresh employee credential challenge or operation authorization.</summary>
+public sealed class EmployeeCredentialChallengeException(
+    string code,
+    string message,
+    int statusCode,
+    Exception? innerException = null) : Exception(message, innerException)
+{
+    public string Code { get; } = code;
+    public int StatusCode { get; } = statusCode;
+}
+
 public enum EmployeeProtectedOperation
 {
     ServiceOrderHistoryNote,
