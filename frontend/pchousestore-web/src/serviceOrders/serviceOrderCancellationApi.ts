@@ -24,8 +24,10 @@ export async function cancelServiceOrder(
   credentials: { employeeCode: string; password: string },
   idempotencyKey: string,
 ): Promise<ServiceOrderCancellationResponse> {
-  if (!serviceOrderId.trim()) throw new TypeError("A ServiceOrder identifier is required.");
-  if (!idempotencyKey.trim()) throw new TypeError("An idempotency key is required.");
+  if (!serviceOrderId.trim())
+    throw new TypeError("A ServiceOrder identifier is required.");
+  if (!idempotencyKey.trim())
+    throw new TypeError("An idempotency key is required.");
 
   const token = await getShopAccessToken();
   if (!token) throw new Error("Your Shop session has expired. Sign in again.");
@@ -50,7 +52,10 @@ export async function cancelServiceOrder(
   if (!response.ok) {
     let payload: { code?: unknown; message?: unknown } | null = null;
     try {
-      payload = (await response.json()) as { code?: unknown; message?: unknown };
+      payload = (await response.json()) as {
+        code?: unknown;
+        message?: unknown;
+      };
     } catch {
       // Infrastructure errors may not include a JSON response.
     }

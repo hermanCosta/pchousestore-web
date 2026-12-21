@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getShopAccessToken } from "../auth/oidc";
-import { cancelServiceOrder, ServiceOrderCancellationApiError } from "./serviceOrderCancellationApi";
+import {
+  cancelServiceOrder,
+  ServiceOrderCancellationApiError,
+} from "./serviceOrderCancellationApi";
 
 vi.mock("../auth/oidc", () => ({
   apiBaseUrl: "https://api.test",
@@ -39,9 +42,13 @@ describe("ServiceOrder cancellation API", () => {
     };
     fetchMock.mockResolvedValue(response(200, result));
 
-    await expect(cancelServiceOrder("123", credentials, idempotencyKey)).resolves.toEqual(result);
+    await expect(
+      cancelServiceOrder("123", credentials, idempotencyKey),
+    ).resolves.toEqual(result);
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(String(url)).toBe("https://api.test/api/v1/service-orders/123/cancel");
+    expect(String(url)).toBe(
+      "https://api.test/api/v1/service-orders/123/cancel",
+    );
     expect(init?.method).toBe("POST");
     expect(init?.headers).toEqual({
       Accept: "application/json",
@@ -56,26 +63,34 @@ describe("ServiceOrder cancellation API", () => {
   });
 
   it("rejects missing identifiers and idempotency keys before requesting a token", async () => {
-    await expect(cancelServiceOrder(" ", credentials, idempotencyKey)).rejects.toThrow("ServiceOrder identifier");
-    await expect(cancelServiceOrder("123", credentials, " ")).rejects.toThrow("idempotency key");
+    await expect(
+      cancelServiceOrder(" ", credentials, idempotencyKey),
+    ).rejects.toThrow("ServiceOrder identifier");
+    await expect(cancelServiceOrder("123", credentials, " ")).rejects.toThrow(
+      "idempotency key",
+    );
     expect(getShopAccessTokenMock).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("does not call the API without a Shop token", async () => {
     getShopAccessTokenMock.mockResolvedValue(null);
-    await expect(cancelServiceOrder("123", credentials, idempotencyKey)).rejects.toThrow(
-      "Your Shop session has expired. Sign in again.",
-    );
+    await expect(
+      cancelServiceOrder("123", credentials, idempotencyKey),
+    ).rejects.toThrow("Your Shop session has expired. Sign in again.");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("exposes structured API errors", async () => {
-    fetchMock.mockResolvedValue(response(409, {
-      code: "service_order_not_cancellable",
-      message: "Only eligible statuses can be cancelled.",
-    }));
-    await expect(cancelServiceOrder("123", credentials, idempotencyKey)).rejects.toMatchObject({
+    fetchMock.mockResolvedValue(
+      response(409, {
+        code: "service_order_not_cancellable",
+        message: "Only eligible statuses can be cancelled.",
+      }),
+    );
+    await expect(
+      cancelServiceOrder("123", credentials, idempotencyKey),
+    ).rejects.toMatchObject({
       name: "ServiceOrderCancellationApiError",
       status: 409,
       code: "service_order_not_cancellable",
