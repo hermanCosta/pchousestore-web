@@ -11,6 +11,7 @@ import {
 } from "./serviceOrderDetailApi";
 import { recordServiceOrderDiagnosis } from "./serviceOrderDiagnosisApi";
 import { markServiceOrderFixed } from "./serviceOrderMarkFixedApi";
+import { cancelServiceOrder } from "./serviceOrderCancellationApi";
 import { addServiceOrderHistoryNote } from "./serviceOrderHistoryNoteApi";
 import {
   moveServiceOrderToAwaitingParts,
@@ -132,6 +133,10 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   const [markFixedSaving, setMarkFixedSaving] = useState(false);
   const [markFixedError, setMarkFixedError] = useState<string | null>(null);
   const [markFixedIdempotencyKey, setMarkFixedIdempotencyKey] = useState<string | null>(null);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [cancelSaving, setCancelSaving] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [cancelIdempotencyKey, setCancelIdempotencyKey] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -628,6 +633,42 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setMarkFixedError(null);
   }
 
+
+  function requestCancellation() {
+    if (!detail || !["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status) || cancelSaving) return;
+    setCancelError(null);
+    setCancelIdempotencyKey((current) => current ?? crypto.randomUUID());
+    setCancelDialogOpen(true);
+  }
+
+  async function confirmCancellation(credentials: ManagerCredentials): Promise<boolean> {
+    if (!detail || !["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status) ||
+        cancelSaving || !cancelIdempotencyKey) return false;
+
+    setCancelSaving(true);
+    setCancelError(null);
+    try {
+      const result = await cancelServiceOrder(serviceOrderId, credentials, cancelIdempotencyKey);
+      setCancelDialogOpen(false);
+      setCancelIdempotencyKey(null);
+      setPartsLifecycleNotice(`Service order cancelled by ${result.employeeName}. ${result.releasedReservationQuantity} reserved unit(s) released.`);
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setCancelError(cause instanceof Error ? cause.message : "The ServiceOrder could not be cancelled.");
+      return false;
+    } finally {
+      setCancelSaving(false);
+    }
+  }
+
+  function dismissCancellation() {
+    if (cancelSaving) return;
+    setCancelDialogOpen(false);
+    setCancelIdempotencyKey(null);
+    setCancelError(null);
+  }
+
   function requestPartsLifecycle(
     targetStatus: "AWAITING_PARTS" | "IN_PROGRESS",
   ) {
@@ -874,6 +915,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                 Resume Work
               </button>
             )}
+          {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status) && (
+            <button type="button" className="danger" onClick={requestCancellation} disabled={cancelSaving}>
+              Cancel Service Order
+            </button>
+          )}
           {detail.status === "IN_PROGRESS" && (
             <button
               type="button"
@@ -1415,6 +1461,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Employee"
         onCancel={cancelPartsLifecycle}
         onSubmit={confirmPartsLifecycle}
+      />
+      <ManagerCredentialsDialog
+        open={cancelDialogOpen}
+        busy={cancelSaving}
+        error={cancelError}
+        credentialRole="Manager or Admin"
+        onCancel={dismissCancellation}
+        onSubmit={confirmCancellation}
       />
       <ManagerCredentialsDialog
         open={markFixedDialogOpen}
