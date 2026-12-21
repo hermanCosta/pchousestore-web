@@ -119,7 +119,7 @@ describe("ServiceOrderList", () => {
         phone: "+3531234567",
         email: "john@example.ie",
       },
-      device: { brand: "Dell", model: "Inspiron 15", serialNumber: "ABC123" },
+      device: { id: "device-1", brand: "Dell", model: "Inspiron 15", serialNumber: "ABC123" },
       items: [
         {
           id: "1",
