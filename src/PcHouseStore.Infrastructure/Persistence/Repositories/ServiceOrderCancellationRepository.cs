@@ -201,7 +201,7 @@ public sealed class ServiceOrderCancellationRepository(
         {
             var id = reader.GetInt64(0);
             var oldHash = reader.GetString(1).Trim();
-            var status = reader.IsDBNull(2) ? null : reader.GetInt32(2);
+            int? status = reader.IsDBNull(2) ? null : reader.GetInt32(2);
             var body = reader.IsDBNull(3) ? null : reader.GetString(3);
             var expires = reader.IsDBNull(4) ? (DateTime?)null :
                 DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc);
