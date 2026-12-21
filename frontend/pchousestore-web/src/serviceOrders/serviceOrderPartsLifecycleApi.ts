@@ -1,8 +1,14 @@
 import { apiBaseUrl, getShopAccessToken } from "../auth/oidc";
 
 export type ServiceOrderPartsLifecycleResponse = {
-  serviceOrderId: string;
+  id: string;
+  displayNumber: number;
+  previousStatus: string;
   status: string;
+  updatedAt: string;
+  employeeName: string;
+  eventType: string;
+  note: string;
 };
 
 export class ServiceOrderPartsLifecycleApiError extends Error {

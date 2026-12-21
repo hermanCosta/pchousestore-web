@@ -36,7 +36,16 @@ describe("ServiceOrder parts lifecycle API", () => {
   });
 
   it("explicitly moves an order to awaiting parts with credentials and idempotency", async () => {
-    const result = { serviceOrderId: "123", status: "AWAITING_PARTS" };
+    const result = {
+      id: "123",
+      displayNumber: 42,
+      previousStatus: "IN_PROGRESS",
+      status: "AWAITING_PARTS",
+      updatedAt: "2026-12-21T10:00:00Z",
+      employeeName: "Employee One",
+      eventType: "SERVICE_ORDER_AWAITING_PARTS",
+      note: "Service order moved to AWAITING_PARTS.",
+    };
     fetchMock.mockResolvedValue(response(200, result));
 
     await expect(
@@ -61,7 +70,16 @@ describe("ServiceOrder parts lifecycle API", () => {
   });
 
   it("explicitly resumes an order after parts are reserved", async () => {
-    const result = { serviceOrderId: "123", status: "IN_PROGRESS" };
+    const result = {
+      id: "123",
+      displayNumber: 42,
+      previousStatus: "AWAITING_PARTS",
+      status: "IN_PROGRESS",
+      updatedAt: "2026-12-21T10:00:00Z",
+      employeeName: "Employee One",
+      eventType: "SERVICE_ORDER_RESUMED",
+      note: "Work resumed after awaiting parts.",
+    };
     fetchMock.mockResolvedValue(response(200, result));
 
     await expect(
