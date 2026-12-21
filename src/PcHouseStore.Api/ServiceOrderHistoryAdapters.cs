@@ -9,6 +9,8 @@ using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Edit;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.MarkFixed;
+using PcHouseStore.Application.ServiceOrders.Cancellation;
 using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -49,6 +51,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         if (operation is not (EmployeeProtectedOperation.ServiceOrderPayment or EmployeeProtectedOperation.ServiceOrderHistoryNote or
             EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderEdit or EmployeeProtectedOperation.ServiceOrderStartWork or
             EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or
+            EmployeeProtectedOperation.ServiceOrderMarkFixed or EmployeeProtectedOperation.ServiceOrderCancel or
             EmployeeProtectedOperation.ServiceOrderPickup or EmployeeProtectedOperation.ServiceOrderPartStock or
             EmployeeProtectedOperation.PartsToBuyManualEntry or EmployeeProtectedOperation.SaleCreate or
             EmployeeProtectedOperation.SaleStock or EmployeeProtectedOperation.SalePayment or
@@ -109,6 +112,8 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.ServiceOrderStartWork => ServiceOrderStartWorkPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderDiagnosis => ServiceOrderDiagnosisPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderMarkNotFixed => ServiceOrderMarkNotFixedPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderMarkFixed => ServiceOrderMarkFixedPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderCancel => ServiceOrderCancellationPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderPartStock => ServiceOrderPartStockPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderPickup => ServiceOrderPickupPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.PartsToBuyManualEntry => PartsToBuyManualEntryPermission.IsAllowedProfile(profile),

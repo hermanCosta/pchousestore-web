@@ -80,3 +80,10 @@ public sealed class MarkServiceOrderFixedCommandHandler(
         return await repository.MarkFixedAsync(command, actor, cancellationToken);
     }
 }
+
+public static class ServiceOrderMarkFixedPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
+        "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
