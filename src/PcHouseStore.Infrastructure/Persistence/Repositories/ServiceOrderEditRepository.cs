@@ -208,10 +208,13 @@ public sealed class ServiceOrderEditRepository(
             var previousDeviceId = order.DeviceId;
             var previousBadSector = order.BadSector;
             var previousTotal = order.Total;
+            var previousBalanceDue = order.BalanceDue;
             var before = new
             {
                 deviceId = previousDeviceId,
                 badSector = previousBadSector,
+                total = previousTotal,
+                balanceDue = previousBalanceDue,
                 faults = activeFaults.Select(x => new { x.Id, x.FaultId, x.DescriptionSnapshot }).ToArray(),
                 lines = activeLines.Select(x => new { x.Id, x.CatalogItemId, x.ItemType, x.NameSnapshot, x.Quantity, x.UnitPrice, x.Discount, x.LineTotal }).ToArray()
             };
@@ -302,16 +305,23 @@ public sealed class ServiceOrderEditRepository(
                 }
             }
 
-            order.Subtotal = subtotal;
-            order.TaxTotal = 0m;
-            order.Total = subtotal;
-            if (!hasPaymentOrDepositApplication)
+            if (lineChangesExist)
+            {
+                if (previousBalanceDue != previousTotal)
+                    throw new ServiceOrderEditException("financial_reconciliation_required",
+                        "The stored ServiceOrder balance does not match its total. Reconcile the financial ledger before changing Product or Service lines.", 409);
+                order.Subtotal = subtotal;
+                order.TaxTotal = 0m;
+                order.Total = subtotal;
                 order.BalanceDue = subtotal;
+            }
 
             var after = new
             {
                 deviceId = order.DeviceId,
                 badSector = order.BadSector,
+                total = order.Total,
+                balanceDue = order.BalanceDue,
                 faults = faults.Select(x => new { faultId = x.Id, description = x.Description }).ToArray(),
                 lines = prepared.Select(x => new { x.Input.Id, catalogItemId = x.Catalogue.Id, itemType = x.Catalogue.Kind, name = x.Catalogue.Name, x.Input.Quantity, x.Input.UnitPrice, x.Input.Discount, x.LineTotal }).ToArray()
             };
