@@ -1198,8 +1198,7 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Employee"
         onCancel={cancelRequirementEdit}
         onSubmit={confirmRequirementEdit}
-      >
-      </ManagerCredentialsDialog>
+      />
     </section>
   );
 }
