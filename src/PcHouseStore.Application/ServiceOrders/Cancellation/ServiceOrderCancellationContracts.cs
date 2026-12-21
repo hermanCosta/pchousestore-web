@@ -82,3 +82,9 @@ public sealed class ServiceOrderCancellationCommandHandler(
         return await repository.CancelAsync(command, actor, cancellationToken);
     }
 }
+
+public static class ServiceOrderCancellationPermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "MANAGER" or "ADMIN";
+}
