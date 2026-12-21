@@ -570,7 +570,9 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setReleaseError(null);
   }
 
-  function requestPartsLifecycle(targetStatus: "AWAITING_PARTS" | "IN_PROGRESS") {
+  function requestPartsLifecycle(
+    targetStatus: "AWAITING_PARTS" | "IN_PROGRESS",
+  ) {
     if (partsLifecycleSaving) return;
     setPartsLifecycleTarget(targetStatus);
     setPartsLifecycleError(null);
