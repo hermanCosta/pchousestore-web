@@ -81,9 +81,9 @@ public sealed class ServiceOrderEditRepository(
             long deviceId;
             if (command.DeviceId is long selectedDeviceId)
             {
-                var selectedDeviceExists = await db.Devices.AsNoTracking()
-                    .AnyAsync(x => x.Id == selectedDeviceId && x.CompanyId == companyId && x.IsActive, cancellationToken);
-                if (!selectedDeviceExists)
+                var selectedDevice = await db.Devices.AsNoTracking()
+                    .SingleOrDefaultAsync(x => x.Id == selectedDeviceId && x.CompanyId == companyId, cancellationToken);
+                if (selectedDevice is null || (!selectedDevice.IsActive && selectedDevice.Id != order.DeviceId))
                     throw new ServiceOrderEditException("device_not_selectable",
                         "The selected Device was not found or is inactive in this Company.", 422);
                 deviceId = selectedDeviceId;
@@ -105,21 +105,27 @@ public sealed class ServiceOrderEditRepository(
 
             var faultIds = command.FaultIds!.Distinct().ToArray();
             var faults = await db.Faults.AsNoTracking()
-                .Where(x => faultIds.Contains(x.Id) && x.CompanyId == companyId && x.IsActive)
+                .Where(x => faultIds.Contains(x.Id) && x.CompanyId == companyId)
                 .ToListAsync(cancellationToken);
-            if (faults.Count != faultIds.Length)
+            if (faults.Count != faultIds.Length ||
+                faults.Any(fault => !fault.IsActive && !activeFaults.Any(current => current.FaultId == fault.Id)))
                 throw new ServiceOrderEditException("fault_not_selectable",
-                    "One or more selected Faults were not found or are inactive in this Company.", 422);
+                    "One or more selected Faults were not found or cannot be newly linked because they are inactive.", 422);
 
             var submittedLines = command.Lines!;
             var catalogueIds = submittedLines.Select(x => x.CatalogItemId).Distinct().ToArray();
             var catalogueItems = await db.CatalogItems.AsNoTracking()
-                .Where(x => catalogueIds.Contains(x.Id) && x.CompanyId == companyId && x.IsActive)
+                .Where(x => catalogueIds.Contains(x.Id) && x.CompanyId == companyId)
                 .ToListAsync(cancellationToken);
             if (catalogueItems.Count != catalogueIds.Length)
                 throw new ServiceOrderEditException("catalogue_item_not_selectable",
-                    "One or more Product or Service catalogue items were not found or are inactive in this Company.", 422);
+                    "One or more Product or Service catalogue items were not found in this Company.", 422);
             var catalogueById = catalogueItems.ToDictionary(x => x.Id);
+            if (submittedLines.Any(line =>
+                !catalogueById[line.CatalogItemId].IsActive &&
+                !activeLines.Any(current => current.Id == line.Id && current.CatalogItemId == line.CatalogItemId)))
+                throw new ServiceOrderEditException("catalogue_item_not_selectable",
+                    "Inactive catalogue items cannot be added or newly assigned to a ServiceOrder line.", 422);
 
             var requiresBadSector = submittedLines.Any(line =>
                 catalogueById[line.CatalogItemId].Kind == "SERVICE" &&
