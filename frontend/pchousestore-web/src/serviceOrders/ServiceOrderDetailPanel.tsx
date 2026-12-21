@@ -779,8 +779,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
           </p>
         </div>
         <div className="dialog-actions">
-          {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status) && (
-            <button type="button" className="secondary" onClick={() => setEditOpen(true)}>
+          {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(
+            detail.status,
+          ) && (
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setEditOpen(true)}
+            >
               Edit Service Order
             </button>
           )}
