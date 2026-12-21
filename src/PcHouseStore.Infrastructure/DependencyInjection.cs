@@ -6,6 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.Edit;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.FinancialDetails;
 using PcHouseStore.Application.ServiceOrders.StartWork;
@@ -54,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<IServiceOrderHistoryRepository>(provider =>
             provider.GetRequiredService<ServiceOrderHistoryRepository>());
         services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
+        services.AddScoped<IServiceOrderEditRepository, ServiceOrderEditRepository>();
         services.AddScoped<ISaleCreationRepository, SaleCreationRepository>();
         services.AddScoped<IPaymentReceiptRepository, PaymentReceiptRepository>();
         services.AddScoped<IServiceDepositRepository, ServiceDepositRepository>();

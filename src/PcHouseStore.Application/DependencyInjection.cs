@@ -3,6 +3,7 @@ using PcHouseStore.Application.ServiceOrders.Details;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PcHouseStore.Application.ServiceOrders.History;
+using PcHouseStore.Application.ServiceOrders.Edit;
 using PcHouseStore.Application.ServiceOrders.Creation;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.FinancialDetails;
@@ -38,6 +39,8 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderDetailQueryHandler, ServiceOrderDetailQueryHandler>();
         services.TryAddScoped<IServiceOrderHistoryNoteCommandHandler, ServiceOrderHistoryNoteCommandHandler>();
         services.TryAddSingleton<IServiceOrderCreationValidator, ServiceOrderCreationValidator>();
+        services.TryAddSingleton<ServiceOrderEditValidator>();
+        services.TryAddScoped<IServiceOrderEditCommandHandler, ServiceOrderEditCommandHandler>();
         services.TryAddScoped<IServiceOrderCreationCommandHandler, ServiceOrderCreationCommandHandler>();
         services.TryAddSingleton<ISaleCreationValidator, SaleCreationValidator>();
         services.TryAddScoped<ISaleCreationCommandHandler, SaleCreationCommandHandler>();

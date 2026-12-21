@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.Edit;
 using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Listing;
@@ -21,6 +22,7 @@ public static class ServiceOrderEndpoints
         var serviceOrders = routes.MapGroup("/api/v1/service-orders").RequireAuthorization("ShopApi");
         serviceOrders.MapGet("", ListAsync);
         serviceOrders.MapPost("", CreateAsync);
+        serviceOrders.MapPut("/{serviceOrderId:long}", EditAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/payments", RecordPaymentAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/deposits", CreateDepositAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/receipts", RecordDepositReceiptAsync);
@@ -563,6 +565,69 @@ public static class ServiceOrderEndpoints
         return false;
     }
 
+    private static async Task<IResult> EditAsync(
+        long serviceOrderId, EditServiceOrderHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceOrderEditCommandHandler handler, HttpContext context, ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null) return Results.Json(new { code = "invalid_request", message = "A request body is required." }, statusCode: 400);
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty) return Results.Json(new { code = "invalid_request", message = "A valid UUID Idempotency-Key header is required." }, statusCode: 400);
+        if (serviceOrderId <= 0) return Results.Json(new { code = "invalid_request", message = "ServiceOrderId must be positive." }, statusCode: 400);
+        long? deviceId = null;
+        if (request.DeviceId is not null)
+        {
+            if (!TryParseId(request.DeviceId, out var parsed)) return Results.Json(new { code = "invalid_request", message = "DeviceId must be a positive decimal identifier." }, statusCode: 400);
+            deviceId = parsed;
+        }
+        var errors = new List<ServiceOrderEditValidationError>();
+        var faultIds = new List<long>();
+        if (request.FaultIds is not null)
+        {
+            for (var i = 0; i < request.FaultIds.Count; i++)
+                if (TryParseId(request.FaultIds[i], out var faultId)) faultIds.Add(faultId);
+                else errors.Add(new($"faultIds[{i}]", "invalid_format", "Fault identifier must be a positive decimal identifier."));
+        }
+        var lines = new List<EditServiceOrderLine>();
+        if (request.Lines is not null)
+        {
+            for (var i = 0; i < request.Lines.Count; i++)
+            {
+                var line = request.Lines[i];
+                if (line is null) { errors.Add(new($"lines[{i}]", "required", "Line item cannot be null.")); continue; }
+                long? lineId = null;
+                if (line.Id is not null)
+                {
+                    if (TryParseId(line.Id, out var parsedLineId)) lineId = parsedLineId;
+                    else errors.Add(new($"lines[{i}].id", "invalid_format", "Line identifier must be a positive decimal identifier."));
+                }
+                if (TryParseId(line.CatalogItemId, out var itemId)) lines.Add(new EditServiceOrderLine(lineId, itemId, line.Quantity, line.UnitPrice, line.Discount));
+                else errors.Add(new($"lines[{i}].catalogItemId", "invalid_format", "Catalogue item identifier must be a positive decimal identifier."));
+            }
+        }
+        if (errors.Count > 0) return Results.Json(new { code = "validation_failed", message = "One or more identifiers have an invalid format.", errors = errors.Select(x => new { field = x.Field, code = x.Code, message = x.Message }) }, statusCode: 400);
+        var command = new EditServiceOrderCommand(serviceOrderId, deviceId, request.NewDevice?.Brand, request.NewDevice?.Model,
+            request.NewDevice?.SerialNumber, faultIds, lines, request.BadSector, request.Note,
+            request.EmployeeCode is null || request.EmployeePassword is null ? null : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword), key);
+        try
+        {
+            var result = await handler.HandleAsync(command, cancellationToken);
+            return Results.Json(result.Resource, statusCode: result.StatusCode);
+        }
+        catch (ServiceOrderEditException exception)
+        {
+            var body = new Dictionary<string, object?> { ["code"] = exception.Code, ["message"] = exception.Message };
+            if (exception.Errors.Count > 0) body["errors"] = exception.Errors.Select(x => new { field = x.Field, code = x.Code, message = x.Message }).ToArray();
+            return Results.Json(body, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderEdit").LogError(exception, "ServiceOrder edit failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Results.Json(new { code = "internal_error", message = "The ServiceOrder could not be updated.", traceId = context.TraceIdentifier }, statusCode: 500);
+        }
+    }
+
     private static async Task<IResult> CreateAsync(
         CreateServiceOrderHttpRequest? request,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
@@ -1017,6 +1082,14 @@ public static class ServiceOrderEndpoints
         return Results.Json(body, statusCode: statusCode);
     }
 }
+
+public sealed record EditServiceOrderHttpRequest(
+    string? DeviceId, NewServiceOrderDeviceHttpRequest? NewDevice, IReadOnlyList<string>? FaultIds,
+    IReadOnlyList<EditServiceOrderLineHttpRequest?>? Lines, int? BadSector, string? Note,
+    string? EmployeeCode, string? EmployeePassword);
+
+public sealed record EditServiceOrderLineHttpRequest(
+    string? Id, string? CatalogItemId, int Quantity, decimal UnitPrice, decimal Discount = 0m);
 
 public sealed record CreateServiceOrderHttpRequest(
     string? CustomerId,

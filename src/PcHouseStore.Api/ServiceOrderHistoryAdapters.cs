@@ -7,6 +7,7 @@ using PcHouseStore.Application.Sales.Delivery;
 using PcHouseStore.Application.Sales.Cancellation;
 using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.Edit;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Infrastructure.Persistence;
@@ -46,7 +47,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         CancellationToken cancellationToken = default)
     {
         if (operation is not (EmployeeProtectedOperation.ServiceOrderPayment or EmployeeProtectedOperation.ServiceOrderHistoryNote or
-            EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork or
+            EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderEdit or EmployeeProtectedOperation.ServiceOrderStartWork or
             EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or
             EmployeeProtectedOperation.ServiceOrderPickup or EmployeeProtectedOperation.ServiceOrderPartStock or
             EmployeeProtectedOperation.PartsToBuyManualEntry or EmployeeProtectedOperation.SaleCreate or
@@ -104,6 +105,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         {
             EmployeeProtectedOperation.ServiceOrderHistoryNote => ServiceOrderHistoryNotePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderCreate => ServiceOrderCreatePermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderEdit => ServiceOrderEditPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderStartWork => ServiceOrderStartWorkPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderDiagnosis => ServiceOrderDiagnosisPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderMarkNotFixed => ServiceOrderMarkNotFixedPermission.IsAllowedProfile(profile),

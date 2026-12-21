@@ -15,6 +15,7 @@ public enum EmployeeProtectedOperation
 {
     ServiceOrderHistoryNote,
     ServiceOrderCreate,
+    ServiceOrderEdit,
     ServiceOrderStartWork,
     ServiceOrderDiagnosis,
     ServiceOrderMarkNotFixed,
