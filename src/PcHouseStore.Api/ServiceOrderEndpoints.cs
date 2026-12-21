@@ -6,6 +6,7 @@ using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.MarkFixed;
+using PcHouseStore.Application.ServiceOrders.Cancellation;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Application.ServiceOrders.StartWork;
@@ -32,6 +33,7 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-fixed", MarkFixedAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/cancel", CancelAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/pickup", PickUpAsync);
         serviceOrders.MapGet("/{serviceOrderId:long}/pickup-preview", GetPickupPreviewAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/awaiting-parts", AwaitingPartsAsync);
@@ -1087,6 +1089,46 @@ public static class ServiceOrderEndpoints
         }
     }
 
+
+    private static async Task<IResult> CancelAsync(
+        long serviceOrderId,
+        CancelServiceOrderHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceOrderCancellationCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new PcHouseStore.Application.Security.EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.HandleAsync(
+                new CancelServiceOrderCommand(serviceOrderId, credentials, key), cancellationToken);
+            return Results.Json(result.Resource, statusCode: result.StatusCode);
+        }
+        catch (ServiceOrderCancellationException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderCancellation").LogError(exception,
+                "ServiceOrder cancellation failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The ServiceOrder could not be cancelled.");
+        }
+    }
+
     private static bool TryParseId(string? value, out long id) =>
         long.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out id) && id > 0;
 
@@ -1165,6 +1207,8 @@ public sealed record ServiceOrderPickupPartUsageHttpRequest(string? ReservationL
 public sealed record MarkServiceOrderNotFixedHttpRequest(string? EmployeeCode, string? EmployeePassword);
 
 public sealed record MarkServiceOrderFixedHttpRequest(string? EmployeeCode, string? EmployeePassword);
+
+public sealed record CancelServiceOrderHttpRequest(string? EmployeeCode, string? EmployeePassword);
 
 
 public sealed record ServiceOrderLifecycleHttpRequest(string? EmployeeCode, string? EmployeePassword);

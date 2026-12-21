@@ -11,6 +11,7 @@ using PcHouseStore.Application.ServiceOrders.StartWork;
 using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
 using PcHouseStore.Application.ServiceOrders.MarkFixed;
+using PcHouseStore.Application.ServiceOrders.Cancellation;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
@@ -78,6 +79,7 @@ public static class DependencyInjection
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkFixedCommandHandler, MarkServiceOrderFixedCommandHandler>();
+        services.TryAddScoped<IServiceOrderCancellationCommandHandler, ServiceOrderCancellationCommandHandler>();
         services.TryAddScoped<IServiceOrderPartsLifecycleCommandHandler, ServiceOrderPartsLifecycleCommandHandler>();
         services.TryAddScoped<IServiceOrderPickupCommandHandler, ServiceOrderPickupCommandHandler>();
         services.TryAddScoped<IServiceOrderPickupPreviewQueryHandler, ServiceOrderPickupPreviewQueryHandler>();
