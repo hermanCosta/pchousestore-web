@@ -5,6 +5,7 @@ using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.MarkFixed;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Application.ServiceOrders.StartWork;
@@ -30,6 +31,7 @@ public static class ServiceOrderEndpoints
         serviceOrders.MapPost("/{serviceOrderId:long}/deposits/{serviceDepositId:long}/forfeitures", ForfeitDepositAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/start-work", StartWorkAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/mark-not-fixed", MarkNotFixedAsync);
+        serviceOrders.MapPost("/{serviceOrderId:long}/mark-fixed", MarkFixedAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/pickup", PickUpAsync);
         serviceOrders.MapGet("/{serviceOrderId:long}/pickup-preview", GetPickupPreviewAsync);
         serviceOrders.MapPost("/{serviceOrderId:long}/awaiting-parts", AwaitingPartsAsync);
@@ -890,6 +892,48 @@ public static class ServiceOrderEndpoints
         }
     }
 
+    private static async Task<IResult> MarkFixedAsync(
+        long serviceOrderId,
+        MarkServiceOrderFixedHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IServiceOrderMarkFixedCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Results.Json(new { code = "invalid_request", message = "A request body is required." }, statusCode: 400);
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Results.Json(new { code = "invalid_request", message = "A valid UUID Idempotency-Key header is required." }, statusCode: 400);
+
+        var credentials = request.EmployeeCode is null || request.EmployeePassword is null
+            ? null
+            : new PcHouseStore.Application.Security.EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
+        try
+        {
+            var result = await handler.HandleAsync(
+                new MarkServiceOrderFixedCommand(serviceOrderId, credentials, key),
+                cancellationToken);
+            return Results.Json(result.Resource, statusCode: result.StatusCode);
+        }
+        catch (ServiceOrderMarkFixedException exception)
+        {
+            var body = new Dictionary<string, object?> { ["code"] = exception.Code, ["message"] = exception.Message };
+            if (exception.StatusCode == 500) body["traceId"] = context.TraceIdentifier;
+            return Results.Json(body, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("ServiceOrderMarkFixed").LogError(exception,
+                "ServiceOrder Mark Fixed failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Results.Json(new { code = "internal_error", message = "The ServiceOrder could not be marked fixed.", traceId = context.TraceIdentifier }, statusCode: 500);
+        }
+    }
+
     private static async Task<IResult> MarkNotFixedAsync(
         long serviceOrderId,
         MarkServiceOrderNotFixedHttpRequest? request,
@@ -1119,6 +1163,8 @@ public sealed record PickUpServiceOrderHttpRequest(
 public sealed record ServiceOrderPickupPartUsageHttpRequest(string? ReservationLineId, int UsedQuantity);
 
 public sealed record MarkServiceOrderNotFixedHttpRequest(string? EmployeeCode, string? EmployeePassword);
+
+public sealed record MarkServiceOrderFixedHttpRequest(string? EmployeeCode, string? EmployeePassword);
 
 
 public sealed record ServiceOrderLifecycleHttpRequest(string? EmployeeCode, string? EmployeePassword);

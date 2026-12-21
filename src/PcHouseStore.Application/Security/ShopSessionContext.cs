@@ -19,6 +19,7 @@ public enum EmployeeProtectedOperation
     ServiceOrderStartWork,
     ServiceOrderDiagnosis,
     ServiceOrderMarkNotFixed,
+    ServiceOrderMarkFixed,
     ServiceOrderAwaitingParts,
     ServiceOrderResume,
     ServiceOrderPartStock,
