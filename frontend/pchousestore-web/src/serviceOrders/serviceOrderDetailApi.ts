@@ -18,6 +18,7 @@ export type ServiceOrderDetail = {
     email: string | null;
   };
   device: {
+    id: string;
     brand: string;
     model: string;
     serialNumber: string;
@@ -42,6 +43,7 @@ export type ServiceOrderDetail = {
     faultId: string;
     descriptionSnapshot: string;
   }[];
+  lineEditsLocked: boolean;
   financial: ServiceOrderFinancialDetails;
   parts: {
     serviceOrderId: string;

@@ -53,14 +53,23 @@ public sealed class ServiceOrderDetailRepository(PcHouseStoreDbContext db) : ISe
                 fault.DescriptionSnapshot))
             .ToArrayAsync(cancellationToken);
 
+        var lineEditsLocked =
+            await db.InventoryReservationLines.AsNoTracking().AnyAsync(
+                line => line.ServiceOrderId == serviceOrderId && line.CompanyId == companyId, cancellationToken) ||
+            await db.PaymentTransactions.AsNoTracking().AnyAsync(
+                payment => payment.ServiceOrderId == serviceOrderId && payment.Kind == "PAYMENT", cancellationToken) ||
+            await db.DepositApplications.AsNoTracking().AnyAsync(
+                application => application.ServiceOrderId == serviceOrderId, cancellationToken);
+
         var result = new ServiceOrderDetailCoreDto(
             core.Order.Id.ToString(CultureInfo.InvariantCulture), core.Order.DisplayNumber, core.Order.Status,
             core.Order.TechnicalOutcome, core.Order.CreatedAt, core.Order.PickedAt, core.Order.CurrencyCode,
             core.Order.BadSector,
             new ServiceOrderDetailCustomerDto(core.Customer.Id.ToString(CultureInfo.InvariantCulture),
                 (core.Person.FirstName + " " + core.Person.LastName).Trim(), core.Customer.PhoneE164, core.Person.Email),
-            new ServiceOrderDetailDeviceDto(core.Device.Brand, core.Device.Model, core.Device.SerialNumber),
-            items, faults);
+            new ServiceOrderDetailDeviceDto(core.Device.Id.ToString(CultureInfo.InvariantCulture),
+                core.Device.Brand, core.Device.Model, core.Device.SerialNumber),
+            items, faults, lineEditsLocked);
 
         await transaction.CommitAsync(cancellationToken);
         return result;

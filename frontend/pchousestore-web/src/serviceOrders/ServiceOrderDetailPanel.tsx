@@ -3,6 +3,7 @@ import ManagerCredentialsDialog, {
   type ManagerCredentials,
 } from "../app/ManagerCredentialsDialog";
 import ServiceOrderFinancialDetailsPanel from "./ServiceOrderFinancialDetailsPanel";
+import EditServiceOrderPanel from "./EditServiceOrderPanel";
 import ServiceOrderHistoryTimeline from "./ServiceOrderHistoryTimeline";
 import {
   getServiceOrderDetail,
@@ -36,6 +37,7 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
+  const [editOpen, setEditOpen] = useState(false);
   const [diagnosisDescription, setDiagnosisDescription] = useState("");
   const [diagnosisDialogOpen, setDiagnosisDialogOpen] = useState(false);
   const [diagnosisSaving, setDiagnosisSaving] = useState(false);
@@ -777,6 +779,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
           </p>
         </div>
         <div className="dialog-actions">
+          {["CREATED", "IN_PROGRESS", "AWAITING_PARTS"].includes(detail.status) && (
+            <button type="button" className="secondary" onClick={() => setEditOpen(true)}>
+              Edit Service Order
+            </button>
+          )}
           {detail.pickedAtUtc && (
             <span>Picked up {formatDate(detail.pickedAtUtc)}</span>
           )}
@@ -808,6 +815,17 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         </div>
       </header>
 
+      {editOpen && (
+        <EditServiceOrderPanel
+          detail={detail}
+          onCancel={() => setEditOpen(false)}
+          onSaved={() => {
+            setEditOpen(false);
+            setRetryVersion((value) => value + 1);
+            setEditRequirementNotice("Service Order updated successfully.");
+          }}
+        />
+      )}
       {error && (
         <p className="service-order-list-error" role="alert">
           {error}

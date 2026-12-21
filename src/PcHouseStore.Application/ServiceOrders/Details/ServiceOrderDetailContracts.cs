@@ -5,7 +5,7 @@ using PcHouseStore.Application.ServiceOrders.Parts;
 namespace PcHouseStore.Application.ServiceOrders.Details;
 
 public sealed record ServiceOrderDetailCustomerDto(string Id, string DisplayName, string Phone, string? Email);
-public sealed record ServiceOrderDetailDeviceDto(string Brand, string Model, string SerialNumber);
+public sealed record ServiceOrderDetailDeviceDto(string Id, string Brand, string Model, string SerialNumber);
 public sealed record ServiceOrderDetailLineDto(
     string Id, string CatalogItemId, string ItemType, string NameSnapshot, string? DescriptionSnapshot,
     int Quantity, decimal UnitPrice, decimal Discount, decimal TaxableAmount, string? TaxCodeSnapshot,
@@ -15,12 +15,12 @@ public sealed record ServiceOrderDetailCoreDto(
     string Id, long DisplayNumber, string Status, string? TechnicalOutcome, DateTime CreatedAtUtc,
     DateTime? PickedAtUtc, string CurrencyCode, int? BadSector, ServiceOrderDetailCustomerDto Customer,
     ServiceOrderDetailDeviceDto Device, IReadOnlyList<ServiceOrderDetailLineDto> Items,
-    IReadOnlyList<ServiceOrderDetailFaultDto> Faults);
+    IReadOnlyList<ServiceOrderDetailFaultDto> Faults, bool LineEditsLocked);
 public sealed record ServiceOrderDetailDto(
     string Id, long DisplayNumber, string Status, string? TechnicalOutcome, DateTime CreatedAtUtc,
     DateTime? PickedAtUtc, string CurrencyCode, int? BadSector, ServiceOrderDetailCustomerDto Customer,
     ServiceOrderDetailDeviceDto Device, IReadOnlyList<ServiceOrderDetailLineDto> Items,
-    IReadOnlyList<ServiceOrderDetailFaultDto> Faults, ServiceOrderFinancialDetailsDto Financial,
+    IReadOnlyList<ServiceOrderDetailFaultDto> Faults, bool LineEditsLocked, ServiceOrderFinancialDetailsDto Financial,
     ServiceOrderPartRequirementsDto Parts, ServiceOrderHistoryPageDto History);
 
 public interface IServiceOrderDetailRepository
@@ -60,6 +60,6 @@ public sealed class ServiceOrderDetailQueryHandler(
 
         return new ServiceOrderDetailDto(core.Id, core.DisplayNumber, core.Status, core.TechnicalOutcome,
             core.CreatedAtUtc, core.PickedAtUtc, core.CurrencyCode, core.BadSector, core.Customer, core.Device,
-            core.Items, core.Faults, financial, parts, historyPage);
+            core.Items, core.Faults, core.LineEditsLocked, financial, parts, historyPage);
     }
 }
