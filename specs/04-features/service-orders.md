@@ -931,7 +931,23 @@ Credential failures and rejected/rolled-back commands create no ServiceOrder eve
 
 ### 7.2 Remaining contract work
 
-Edit, the remaining lifecycle transitions (including AWAITING_PARTS, resume, FIXED and cancellation), part-requirement, payment, refund and transfer DTOs/error contracts remain outside this Pickup contract and must be approved by their owning feature specifications before implementation. The list/search, create, Start Work, Diagnosis, manual History note and Mark Not Fixed contracts are specified separately above.
+The ServiceOrder edit contract is specified below and implemented on the current work branch. The remaining lifecycle transitions (including FIXED and cancellation), part-requirement, payment, refund and transfer DTOs/error contracts remain governed by their owning feature specifications. The list/search, create, Start Work, Diagnosis, manual History note and Mark Not Fixed contracts are specified separately above.
+
+### 7.23 Edit ServiceOrder — approved and implemented (2026-12-21)
+
+`PUT /api/v1/service-orders/{serviceOrderId}` updates the existing order within the active Shop. It requires a fresh employee code/password challenge from `EMPLOYEE`, `MANAGER` or `ADMIN` and a UUID `Idempotency-Key` header. Company, Shop and actor identity are resolved by the server; the request must not contain `CustomerId`, CompanyId, ShopId or EmployeeId.
+
+The request contains exactly one Device source (`deviceId` for an existing same-Company Device, or `newDevice` with brand/model/serial number), the complete desired `faultIds` set, the complete desired `lines` collection, optional `badSector`, optional edit `note`, and employee credentials. Existing line identifiers are supplied as `id`; a line without an ID is new. Omitted existing lines are logically removed. The Customer reference and Customer master record are immutable through this command. Device master records are not edited in place; the order may select an existing Device or associate a newly registered Device.
+
+The edit command is permitted only while status is `CREATED`, `IN_PROGRESS` or `AWAITING_PARTS`. It is rejected in `FIXED`, `NOT_FIXED`, `PICKED` or `CANCELLED`. Editing does not change lifecycle status.
+
+Product quantities must be positive whole numbers; Service quantity is exactly one. Unit price and discount are non-negative monetary values with two decimal places; discount cannot exceed the pre-discount line amount. A new or newly assigned catalogue item must be active and belong to the Shop's Company. An existing line may retain its original snapshot if its catalogue item is later deactivated. `badSector` remains a non-negative whole number and is required when any selected Service currently requires it.
+
+Product/Service line additions, edits, removals and repricing are blocked after the first stock reservation or first recorded ServiceOrder payment, whichever occurs first. A committed DepositApplication also locks line edits. Existing active part requirements prevent removing/replacing their Product line or reducing its quantity below the required amount; the operator must update or cancel the requirement first. Device, Fault and bad-sector details remain editable while the order status permits general editing, even when lines are locked.
+
+The backend locks the ServiceOrder row, validates Shop/Company scope and current persisted status, applies logical line/Fault changes, and commits the update atomically with one `SERVICE_ORDER_EDITED` ServiceOrderEvent and exactly one append-only `ServiceOrderHistory` entry. Before/after snapshots preserve edited data. An optional note is included in the edit action's description; it does not create a second History entry. A no-op request creates no event or History entry. If line changes are requested while the stored balance does not reconcile to the pre-edit total, the command is rejected pending financial reconciliation.
+
+The canonical success response contains `id`, `displayNumber`, `status`, `updatedAtUtc`, `employeeName`, `totalAmount` and `balanceDue`. Validation errors return 400, failed employee authentication 401, out-of-scope/missing orders 404, and persisted-state, line-lock, idempotency or reconciliation conflicts 409. Business-rule/reference failures return 422. Idempotent replay returns the canonical response without duplicating events or History.
 
 ## 8. UI authorization and command invariants
 
