@@ -123,6 +123,8 @@
     <Compile Include="Persistence/Repositories/StockTransferReceiptRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderStartWorkRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderDiagnosisRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderMarkFixedRepository.cs" />
+    <Compile Include="Persistence/Repositories/ServiceOrderCancellationRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderMarkNotFixedRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderPartsLifecycleRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderListRepository.cs" />
