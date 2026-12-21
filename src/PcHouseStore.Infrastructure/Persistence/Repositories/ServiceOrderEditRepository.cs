@@ -46,7 +46,7 @@ public sealed class ServiceOrderEditRepository(
 
             var requestHash = CalculateRequestHash(command);
             var claim = await ClaimIdempotencyAsync(shopId, command.ServiceOrderId, command.IdempotencyKey, requestHash, cancellationToken);
-            if (claim is IdempotencyReplay replay)
+            if (claim is IdempotencyClaim.Replay replay)
             {
                 await transaction.CommitAsync(cancellationToken);
                 return new ServiceOrderEditResult(replay.ResponseStatus,
