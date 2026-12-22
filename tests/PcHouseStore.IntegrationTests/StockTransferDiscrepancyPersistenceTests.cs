@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.Stock.Transfers;
@@ -395,6 +397,39 @@ public sealed class StockTransferDiscrepancyPersistenceTests
                 "SELECT status FROM stock_transfer_discrepancy WHERE id = @id", ("id", scenario.DiscrepancyId)));
         }
         finally { await DropSchemaAsync(scenario.ConnectionString, scenario.Schema); }
+    }
+
+    [PostgreSqlFact]
+    public async Task Migration_DoesNotAllowRemovingDiscrepancyPersistenceWhenAuditRecordsExist()
+    {
+        var scenario = await CreateDiscrepancyScenarioAsync("rollback_with_records");
+        await using var context = scenario.Context;
+        try
+        {
+            var appliedMigrations = (await context.Database.GetAppliedMigrationsAsync()).ToArray();
+            var discrepancyMigrationIndex = Array.FindIndex(appliedMigrations,
+                migration => migration.EndsWith("AddStockTransferDiscrepancyPersistence", StringComparison.Ordinal));
+            Assert.True(discrepancyMigrationIndex > 0);
+
+            var previousMigration = appliedMigrations[discrepancyMigrationIndex - 1];
+            var migrator = context.GetService<IMigrator>();
+            var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+                migrator.MigrateAsync(previousMigration));
+
+            Assert.Contains(
+                "Cannot remove stock transfer discrepancy persistence while audit records exist.",
+                exception.ToString(),
+                StringComparison.Ordinal);
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM stock_transfer_discrepancy WHERE id = @id",
+                ("id", scenario.DiscrepancyId)));
+            Assert.Contains("AddStockTransferDiscrepancyPersistence",
+                await context.Database.GetAppliedMigrationsAsync());
+        }
+        finally
+        {
+            await DropSchemaAsync(scenario.ConnectionString, scenario.Schema);
+        }
     }
 
     private static RegisterStockTransferDiscrepancyCommand Command(long transferId, long lineId) =>
