@@ -139,19 +139,33 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   const [startWorkDialogOpen, setStartWorkDialogOpen] = useState(false);
   const [startWorkSaving, setStartWorkSaving] = useState(false);
   const [startWorkError, setStartWorkError] = useState<string | null>(null);
-  const [startWorkIdempotencyKey, setStartWorkIdempotencyKey] = useState<string | null>(null);
-  const [pickupPreview, setPickupPreview] = useState<ServiceOrderPickupPreview | null>(null);
+  const [startWorkIdempotencyKey, setStartWorkIdempotencyKey] = useState<
+    string | null
+  >(null);
+  const [pickupPreview, setPickupPreview] =
+    useState<ServiceOrderPickupPreview | null>(null);
   const [pickupPreviewLoading, setPickupPreviewLoading] = useState(false);
-  const [pickupPreviewError, setPickupPreviewError] = useState<string | null>(null);
-  const [pickupPartUsage, setPickupPartUsage] = useState<Record<string, string>>({});
-  const [pickupCredentialsDialogOpen, setPickupCredentialsDialogOpen] = useState(false);
+  const [pickupPreviewError, setPickupPreviewError] = useState<string | null>(
+    null,
+  );
+  const [pickupPartUsage, setPickupPartUsage] = useState<
+    Record<string, string>
+  >({});
+  const [pickupCredentialsDialogOpen, setPickupCredentialsDialogOpen] =
+    useState(false);
   const [pickupSaving, setPickupSaving] = useState(false);
   const [pickupError, setPickupError] = useState<string | null>(null);
-  const [pickupIdempotencyKey, setPickupIdempotencyKey] = useState<string | null>(null);
+  const [pickupIdempotencyKey, setPickupIdempotencyKey] = useState<
+    string | null
+  >(null);
   const [markNotFixedDialogOpen, setMarkNotFixedDialogOpen] = useState(false);
   const [markNotFixedSaving, setMarkNotFixedSaving] = useState(false);
-  const [markNotFixedError, setMarkNotFixedError] = useState<string | null>(null);
-  const [markNotFixedIdempotencyKey, setMarkNotFixedIdempotencyKey] = useState<string | null>(null);
+  const [markNotFixedError, setMarkNotFixedError] = useState<string | null>(
+    null,
+  );
+  const [markNotFixedIdempotencyKey, setMarkNotFixedIdempotencyKey] = useState<
+    string | null
+  >(null);
   const [markFixedDialogOpen, setMarkFixedDialogOpen] = useState(false);
   const [markFixedSaving, setMarkFixedSaving] = useState(false);
   const [markFixedError, setMarkFixedError] = useState<string | null>(null);
@@ -661,7 +675,13 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   }
 
   async function requestPickup() {
-    if (!detail || !["FIXED", "NOT_FIXED"].includes(detail.status) || pickupPreviewLoading || pickupSaving) return;
+    if (
+      !detail ||
+      !["FIXED", "NOT_FIXED"].includes(detail.status) ||
+      pickupPreviewLoading ||
+      pickupSaving
+    )
+      return;
     setPickupPreviewLoading(true);
     setPickupPreviewError(null);
     setPickupError(null);
@@ -671,12 +691,17 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       setPickupPreview(preview);
       setPickupPartUsage(
         Object.fromEntries(
-          preview.activeReservations.map((line) => [line.reservationLineId, "0"]),
+          preview.activeReservations.map((line) => [
+            line.reservationLineId,
+            "0",
+          ]),
         ),
       );
     } catch (cause) {
       setPickupPreviewError(
-        cause instanceof Error ? cause.message : "Pickup preview could not be loaded.",
+        cause instanceof Error
+          ? cause.message
+          : "Pickup preview could not be loaded.",
       );
       setPickupIdempotencyKey(null);
     } finally {
@@ -689,7 +714,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     if (pickupPreview.status === "NOT_FIXED") {
       for (const line of pickupPreview.activeReservations) {
         const used = Number(pickupPartUsage[line.reservationLineId] ?? "0");
-        if (!Number.isSafeInteger(used) || used < 0 || used > line.remainingActiveReservedQuantity) {
+        if (
+          !Number.isSafeInteger(used) ||
+          used < 0 ||
+          used > line.remainingActiveReservedQuantity
+        ) {
           setPickupPreviewError(
             "Each used quantity must be a whole number between zero and the remaining reserved quantity.",
           );
@@ -701,14 +730,19 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setPickupCredentialsDialogOpen(true);
   }
 
-  async function confirmPickup(credentials: ManagerCredentials): Promise<boolean> {
+  async function confirmPickup(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
     if (!pickupPreview || !pickupIdempotencyKey || pickupSaving) return false;
-    const partUsage = pickupPreview.status === "NOT_FIXED"
-      ? pickupPreview.activeReservations.map((line) => ({
-          reservationLineId: line.reservationLineId,
-          usedQuantity: Number(pickupPartUsage[line.reservationLineId] ?? "0"),
-        }))
-      : [];
+    const partUsage =
+      pickupPreview.status === "NOT_FIXED"
+        ? pickupPreview.activeReservations.map((line) => ({
+            reservationLineId: line.reservationLineId,
+            usedQuantity: Number(
+              pickupPartUsage[line.reservationLineId] ?? "0",
+            ),
+          }))
+        : [];
     setPickupSaving(true);
     setPickupError(null);
     try {
@@ -728,7 +762,9 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
       return true;
     } catch (cause) {
       setPickupError(
-        cause instanceof Error ? cause.message : "The ServiceOrder could not be picked up.",
+        cause instanceof Error
+          ? cause.message
+          : "The ServiceOrder could not be picked up.",
       );
       return false;
     } finally {
@@ -746,7 +782,8 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   }
 
   function requestMarkNotFixed() {
-    if (!detail || detail.status !== "IN_PROGRESS" || markNotFixedSaving) return;
+    if (!detail || detail.status !== "IN_PROGRESS" || markNotFixedSaving)
+      return;
     setMarkNotFixedError(null);
     setMarkNotFixedIdempotencyKey((current) => current ?? crypto.randomUUID());
     setMarkNotFixedDialogOpen(true);
@@ -1190,8 +1227,8 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
               <button
                 type="button"
                 onClick={requestMarkFixed}
-              disabled={markFixedSaving}
-            >
+                disabled={markFixedSaving}
+              >
                 Mark as Fixed
               </button>
               <button
@@ -1765,30 +1802,44 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
               <div>
                 <h2 id="service-order-pickup-title">Confirm device Pickup</h2>
                 <p>
-                  Service order #{pickupPreview.displayNumber} · {pickupPreview.customerName}
+                  Service order #{pickupPreview.displayNumber} ·{" "}
+                  {pickupPreview.customerName}
                 </p>
                 <p>
-                  {pickupPreview.deviceBrand} {pickupPreview.deviceModel} · {pickupPreview.deviceSerialNumber}
+                  {pickupPreview.deviceBrand} {pickupPreview.deviceModel} ·{" "}
+                  {pickupPreview.deviceSerialNumber}
                 </p>
               </div>
             </div>
             <p>
-              Outstanding balance: {money(pickupPreview.balanceDue)}. Pickup does not settle or change financial balances.
+              Outstanding balance: {money(pickupPreview.balanceDue)}. Pickup
+              does not settle or change financial balances.
             </p>
             {pickupPreview.status === "FIXED" ? (
-              <p>Fixed Pickup does not consume, release or otherwise change stock reservations.</p>
+              <p>
+                Fixed Pickup does not consume, release or otherwise change stock
+                reservations.
+              </p>
             ) : (
               <>
-                <p>For each active reservation, enter the additional quantity used. The unused remainder will be released.</p>
+                <p>
+                  For each active reservation, enter the additional quantity
+                  used. The unused remainder will be released.
+                </p>
                 {pickupPreview.activeReservations.length === 0 ? (
-                  <p>No active reservations. No stock disposition is required.</p>
+                  <p>
+                    No active reservations. No stock disposition is required.
+                  </p>
                 ) : (
                   <ul className="service-order-detail-list">
                     {pickupPreview.activeReservations.map((line) => (
                       <li key={line.reservationLineId}>
                         <div>
                           <strong>{line.productName}</strong>
-                          <small>Remaining reserved: {line.remainingActiveReservedQuantity}</small>
+                          <small>
+                            Remaining reserved:{" "}
+                            {line.remainingActiveReservedQuantity}
+                          </small>
                         </div>
                         <label className="auth-field">
                           Used quantity
@@ -1797,11 +1848,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                             min={0}
                             max={line.remainingActiveReservedQuantity}
                             step={1}
-                            value={pickupPartUsage[line.reservationLineId] ?? "0"}
+                            value={
+                              pickupPartUsage[line.reservationLineId] ?? "0"
+                            }
                             onChange={(event) => {
                               setPickupPartUsage((current) => ({
                                 ...current,
-                                [line.reservationLineId]: event.currentTarget.value,
+                                [line.reservationLineId]:
+                                  event.currentTarget.value,
                               }));
                               setPickupPreviewError(null);
                             }}
@@ -1809,7 +1863,11 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
                           />
                         </label>
                         <small>
-                          To release: {line.remainingActiveReservedQuantity - (Number(pickupPartUsage[line.reservationLineId] ?? "0") || 0)}
+                          To release:{" "}
+                          {line.remainingActiveReservedQuantity -
+                            (Number(
+                              pickupPartUsage[line.reservationLineId] ?? "0",
+                            ) || 0)}
                         </small>
                       </li>
                     ))}
@@ -1818,13 +1876,35 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
               </>
             )}
             <p className="form-help">
-              Pickup cannot be directly undone or cancelled. Any correction requires a separate auditable operation.
+              Pickup cannot be directly undone or cancelled. Any correction
+              requires a separate auditable operation.
             </p>
-            {pickupPreviewError && <p className="auth-error" role="alert">{pickupPreviewError}</p>}
-            {pickupError && <p className="auth-error" role="alert">{pickupError}</p>}
+            {pickupPreviewError && (
+              <p className="auth-error" role="alert">
+                {pickupPreviewError}
+              </p>
+            )}
+            {pickupError && (
+              <p className="auth-error" role="alert">
+                {pickupError}
+              </p>
+            )}
             <div className="dialog-actions">
-              <button type="button" className="secondary" onClick={cancelPickup} disabled={pickupSaving}>Cancel</button>
-              <button type="button" onClick={continuePickup} disabled={pickupSaving}>Continue to employee verification</button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={cancelPickup}
+                disabled={pickupSaving}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={continuePickup}
+                disabled={pickupSaving}
+              >
+                Continue to employee verification
+              </button>
             </div>
           </section>
         </div>

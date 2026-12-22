@@ -89,7 +89,8 @@ describe("ServiceOrder Mark Not Fixed API", () => {
     fetchMock.mockResolvedValue(
       response(409, {
         code: "service_order_status_conflict",
-        message: "Only a ServiceOrder in IN_PROGRESS status can be marked NOT_FIXED.",
+        message:
+          "Only a ServiceOrder in IN_PROGRESS status can be marked NOT_FIXED.",
       }),
     );
 

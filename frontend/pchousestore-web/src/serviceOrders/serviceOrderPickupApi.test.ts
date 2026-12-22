@@ -99,7 +99,9 @@ describe("ServiceOrder Pickup API", () => {
     ).resolves.toEqual(result);
 
     const [url, init] = fetchMock.mock.calls[0]!;
-    expect(String(url)).toBe("https://api.test/api/v1/service-orders/123/pickup");
+    expect(String(url)).toBe(
+      "https://api.test/api/v1/service-orders/123/pickup",
+    );
     expect(init?.method).toBe("POST");
     expect(init?.headers).toMatchObject({ "Idempotency-Key": key });
     expect(JSON.parse(String(init?.body))).toEqual({
