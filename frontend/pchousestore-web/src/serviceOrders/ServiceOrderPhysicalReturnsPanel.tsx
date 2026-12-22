@@ -302,11 +302,12 @@ export default function ServiceOrderPhysicalReturnsPanel({
                   max={line.maxQuantity}
                   step={1}
                   value={quantities[line.id] ?? 0}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const value = Number(event.currentTarget.value);
                     setQuantities((current) => ({
                       ...current,
-                      [line.id]: Number(event.currentTarget.value),
-                    }))
+                      [line.id]: value,
+                    }));
                   }
                 />
               </label>
@@ -389,12 +390,13 @@ export default function ServiceOrderPhysicalReturnsPanel({
                     Disposition
                     <select
                       value={dispositions[line.id] ?? "RESTOCK"}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        const value = event.currentTarget
+                          .value as StockReturnDisposition;
                         setDispositions((current) => ({
                           ...current,
-                          [line.id]: event.currentTarget
-                            .value as StockReturnDisposition,
-                        }))
+                          [line.id]: value,
+                        }));
                       }
                     >
                       <option value="RESTOCK">Restock</option>
@@ -413,11 +415,12 @@ export default function ServiceOrderPhysicalReturnsPanel({
                         value={
                           restockQuantities[line.id] ?? line.quantityReceived
                         }
-                        onChange={(event) =>
+                        onChange={(event) => {
+                          const value = Number(event.currentTarget.value);
                           setRestockQuantities((current) => ({
                             ...current,
-                            [line.id]: Number(event.currentTarget.value),
-                          }))
+                            [line.id]: value,
+                          }));
                         }
                       />
                     </label>
