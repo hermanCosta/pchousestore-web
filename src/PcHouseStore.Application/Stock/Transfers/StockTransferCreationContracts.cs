@@ -9,7 +9,8 @@ public sealed record CreateStockTransferCommand(
     long DestinationShopId,
     IReadOnlyList<StockTransferLineSelection>? Lines,
     EmployeeCredentialChallenge? EmployeeCredentials,
-    Guid IdempotencyKey);
+    Guid IdempotencyKey,
+    long? CorrectsDiscrepancyId = null);
 
 public sealed record StockTransferCreatedLineDto(
     long Id,
@@ -24,7 +25,8 @@ public sealed record StockTransferCreatedDto(
     DateTime CreatedAtUtc,
     long CreatedByEmployeeId,
     string EmployeeNameSnapshot,
-    IReadOnlyList<StockTransferCreatedLineDto> Lines);
+    IReadOnlyList<StockTransferCreatedLineDto> Lines,
+    long? CorrectsDiscrepancyId = null);
 
 public sealed class StockTransferCreationException(
     string code, string message, int statusCode, Exception? innerException = null)
@@ -58,6 +60,10 @@ public sealed class StockTransferCreationValidator
         ArgumentNullException.ThrowIfNull(command);
         if (command.DestinationShopId <= 0)
             throw Invalid("A positive destination Shop identifier is required.");
+        if (command.CorrectsDiscrepancyId is <= 0)
+            throw Invalid("CorrectsDiscrepancyId must be positive when supplied.");
+        if (command.CorrectsDiscrepancyId is not null && command.Lines?.Count != 1)
+            throw Invalid("A corrective StockTransfer must contain exactly one Product line.");
         if (command.Lines is null || command.Lines.Count == 0)
             throw Invalid("At least one Product line is required.");
         if (command.Lines.Any(line => line.ProductCatalogItemId <= 0 || line.Quantity <= 0))

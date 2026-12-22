@@ -212,11 +212,48 @@ public sealed class ServiceDepositReceiptPersistenceTests
                     Guid.NewGuid()),
                 actor);
             Assert.Equal("PENDING", pendingRefund.Status);
+            var pendingRefundHistory = await context.ServiceOrderHistory
+                .SingleAsync(item => item.ServiceOrderId == seed.ServiceOrderId &&
+                                     item.EntryType == "DEPOSIT_REFUND_PENDING");
+            Assert.NotNull(pendingRefundHistory.ServiceOrderEventId);
+            Assert.Null(pendingRefundHistory.PaymentTransactionId);
+            Assert.Equal(
+                "DEPOSIT_REFUND_PENDING",
+                (await context.ServiceOrderEvents.SingleAsync(
+                    item => item.Id == pendingRefundHistory.ServiceOrderEventId)).EventType);
+            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync(
+                item => item.ServiceOrderId == seed.ServiceOrderId &&
+                        item.EntryType == "DEPOSIT_REFUND_PENDING"));
+            var voidedRefund = await refundRepository.VoidPendingAsync(
+                new VoidPaymentRefundCommand(
+                    long.Parse(pendingRefund.TransactionId),
+                    "Customer withdrew the deposit refund request.",
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            Assert.Equal("VOIDED", voidedRefund.Status);
+            var voidedRefundHistory = await context.ServiceOrderHistory
+                .SingleAsync(item => item.ServiceOrderId == seed.ServiceOrderId &&
+                                     item.EntryType == "DEPOSIT_REFUND_VOIDED");
+            Assert.Equal(long.Parse(voidedRefund.TransactionId), voidedRefundHistory.PaymentTransactionId);
+            Assert.Null(voidedRefundHistory.ServiceOrderEventId);
+
+            var replacementPendingRefund = await refundRepository.CreatePendingAsync(
+                new CreatePaymentRefundCommand(
+                    "SERVICE_DEPOSIT",
+                    seed.ServiceDepositId,
+                    originalCashReceipt.Id,
+                    [new PaymentRefundAllocationRequest(originalCashAllocation.Id, 10m)],
+                    "Customer confirmed the deposit refund request.",
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            Assert.Equal("PENDING", replacementPendingRefund.Status);
             var settledRefund = await refundRepository.SettleAsync(
                 new SettlePaymentRefundCommand(
-                    long.Parse(pendingRefund.TransactionId),
+                    long.Parse(replacementPendingRefund.TransactionId),
                     [new SettlePaymentRefundAllocationRequest(
-                        long.Parse(Assert.Single(pendingRefund.Allocations).Id),
+                        long.Parse(Assert.Single(replacementPendingRefund.Allocations).Id),
                         10m,
                         null,
                         null)],
@@ -224,6 +261,14 @@ public sealed class ServiceDepositReceiptPersistenceTests
                     Guid.NewGuid()),
                 actor);
             Assert.Equal("SETTLED", settledRefund.Status);
+            var settledRefundHistory = await context.ServiceOrderHistory
+                .SingleAsync(item => item.ServiceOrderId == seed.ServiceOrderId &&
+                                     item.EntryType == "DEPOSIT_REFUNDED");
+            Assert.Equal(long.Parse(settledRefund.TransactionId), settledRefundHistory.PaymentTransactionId);
+            Assert.Null(settledRefundHistory.ServiceOrderEventId);
+            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync(
+                item => item.ServiceOrderId == seed.ServiceOrderId &&
+                        item.EntryType == "DEPOSIT_REFUNDED"));
             Assert.Equal(0m, await context.ServiceDeposits
                 .Select(item => item.AvailableHeld)
                 .SingleAsync());
@@ -275,6 +320,15 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(seed.CompanyId, stockConsumer.CompanyId);
             Assert.Equal(seed.ShopId, stockConsumer.ShopId);
             Assert.Equal(seed.EmployeeId, stockConsumer.EmployeeId);
+            var stockHistory = await context.ServiceOrderHistory.SingleAsync(
+                item => item.EntryType == "STOCK_CONSUMPTION");
+            Assert.Equal("Consumed 2 reserved Product unit(s) for ServiceOrder 1 after full financial settlement.",
+                stockHistory.Description);
+            Assert.NotNull(stockHistory.ServiceOrderEventId);
+            var stockEvent = await context.ServiceOrderEvents.SingleAsync(
+                item => item.EventType == "SERVICE_ORDER_PARTS_CONSUMED_ON_SETTLEMENT");
+            Assert.Equal(stockEvent.Id, stockHistory.ServiceOrderEventId);
+            Assert.Contains("\"totalQuantity\":2", stockEvent.PayloadJson);
 
             var cashClosingRepository = new CashClosingRepository(context, session, TimeProvider.System);
             var openedClosing = await cashClosingRepository.OpenAsync(
@@ -376,6 +430,82 @@ public sealed class ServiceDepositReceiptPersistenceTests
                 .Select(allocation => allocation.ProviderReference)
                 .SingleAsync());
             Assert.Equal(2, await context.ServiceOrderHistory.CountAsync(entry => entry.EntryType == "PAYMENT_RECEIVED"));
+
+            var order = await context.ServiceOrders.SingleAsync();
+            order.Status = "NOT_FIXED";
+            order.TechnicalOutcome = "NOT_FIXED";
+            await context.SaveChangesAsync();
+
+            var originalCashReceipt = await context.PaymentTransactions
+                .SingleAsync(item => item.Id == long.Parse(cash.Id));
+            var originalCashAllocation = await (
+                from allocation in context.PaymentAllocations
+                join method in context.PaymentMethods on allocation.PaymentMethodId equals method.Id
+                where allocation.PaymentTransactionId == originalCashReceipt.Id &&
+                      method.Code == "CASH"
+                select allocation).SingleAsync();
+            var refundRepository = new PaymentRefundRepository(context, session, history, TimeProvider.System);
+            var manager = new ValidatedEmployee(seed.EmployeeId, "Verified Refund Manager", "MANAGER");
+            var pendingRefund = await refundRepository.CreatePendingAsync(
+                new CreatePaymentRefundCommand(
+                    "SERVICE_ORDER",
+                    seed.ServiceOrderId,
+                    originalCashReceipt.Id,
+                    [new PaymentRefundAllocationRequest(originalCashAllocation.Id, 10m)],
+                    "Customer requested a partial service-order refund.",
+                    null,
+                    Guid.NewGuid()),
+                manager);
+
+            Assert.Equal("PENDING", pendingRefund.Status);
+            var pendingHistory = await context.ServiceOrderHistory
+                .SingleAsync(entry => entry.EntryType == "PAYMENT_REFUND_PENDING");
+            Assert.NotNull(pendingHistory.ServiceOrderEventId);
+            Assert.Null(pendingHistory.PaymentTransactionId);
+
+            var settledRefund = await refundRepository.SettleAsync(
+                new SettlePaymentRefundCommand(
+                    long.Parse(pendingRefund.TransactionId),
+                    [new SettlePaymentRefundAllocationRequest(
+                        long.Parse(Assert.Single(pendingRefund.Allocations).Id),
+                        10m,
+                        null,
+                        null)],
+                    null,
+                    Guid.NewGuid()),
+                manager);
+
+            Assert.Equal("SETTLED", settledRefund.Status);
+            var settledHistory = await context.ServiceOrderHistory
+                .SingleAsync(entry => entry.EntryType == "PAYMENT_REFUNDED");
+            Assert.NotNull(settledHistory.PaymentTransactionId);
+            Assert.Null(settledHistory.ServiceOrderEventId);
+            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
+
+            var pendingVoidRefund = await refundRepository.CreatePendingAsync(
+                new CreatePaymentRefundCommand(
+                    "SERVICE_ORDER",
+                    seed.ServiceOrderId,
+                    originalCashReceipt.Id,
+                    [new PaymentRefundAllocationRequest(originalCashAllocation.Id, 5m)],
+                    "Customer changed the refund request.",
+                    null,
+                    Guid.NewGuid()),
+                manager);
+            var voidedRefund = await refundRepository.VoidPendingAsync(
+                new VoidPaymentRefundCommand(
+                    long.Parse(pendingVoidRefund.TransactionId),
+                    "Customer withdrew the refund request.",
+                    null,
+                    Guid.NewGuid()),
+                manager);
+
+            Assert.Equal("VOIDED", voidedRefund.Status);
+            var voidedHistory = await context.ServiceOrderHistory
+                .SingleAsync(entry => entry.EntryType == "PAYMENT_REFUND_VOIDED");
+            Assert.Equal(long.Parse(voidedRefund.TransactionId), voidedHistory.PaymentTransactionId);
+            Assert.Null(voidedHistory.ServiceOrderEventId);
+            Assert.Equal(6, await context.ServiceOrderHistory.CountAsync());
         }
         finally
         {
@@ -526,7 +656,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
         public long ShopId { get; private set; }
         public long EmployeeId { get; private set; }
 
-        public Task ConsumeFixedServiceOrderReservationsAsync(
+        public Task<ServiceOrderSettlementStockConsumptionResult> ConsumeFixedServiceOrderReservationsAsync(
             long serviceOrderId,
             long companyId,
             long shopId,
@@ -540,7 +670,10 @@ public sealed class ServiceDepositReceiptPersistenceTests
             CompanyId = companyId;
             ShopId = shopId;
             EmployeeId = employeeId;
-            return Task.CompletedTask;
+            return Task.FromResult(new ServiceOrderSettlementStockConsumptionResult(
+            [
+                new ServiceOrderSettlementStockConsumptionLine(123, 456, 2)
+            ]));
         }
     }
 

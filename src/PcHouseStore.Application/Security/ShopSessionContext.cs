@@ -15,9 +15,12 @@ public enum EmployeeProtectedOperation
 {
     ServiceOrderHistoryNote,
     ServiceOrderCreate,
+    ServiceOrderEdit,
     ServiceOrderStartWork,
     ServiceOrderDiagnosis,
     ServiceOrderMarkNotFixed,
+    ServiceOrderMarkFixed,
+    ServiceOrderCancel,
     ServiceOrderAwaitingParts,
     ServiceOrderResume,
     ServiceOrderPartStock,
@@ -43,7 +46,9 @@ public enum EmployeeProtectedOperation
     FinancialReconciliationRun,
     StockTransferCreate,
     StockTransferDispatch,
-    StockTransferReceive
+    StockTransferReceive,
+    StockTransferDiscrepancyRegister,
+    StockTransferDiscrepancyResolve
 }
 
 public static class ServiceOrderHistoryNotePermission

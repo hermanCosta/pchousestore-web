@@ -458,6 +458,131 @@ public sealed class ServicePartRequirementCommandPersistenceTests
         }
     }
 
+
+    [PostgreSqlFact]
+    public async Task RequirementDetails_ReturnsReadOnlyReservationAndConsumptionProjectionWithinActiveShop()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_part_requirement_details_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString)
+            {
+                SearchPath = schema
+            }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>()
+                .UseNpgsql(connectionString)
+                .Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var history = new TestHistoryRepository(context);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Parts Technician", "EMPLOYEE");
+            var commands = new ServicePartRequirementRepository(context, history, session, TimeProvider.System);
+            var query = new ServicePartRequirementDetailsRepository(context);
+
+            var created = await commands.CreateAsync(
+                new CreateServicePartRequirementCommand(
+                    seed.ServiceOrderId, seed.ServiceOrderItemId, 4, true, null, Guid.NewGuid()),
+                actor);
+            var requirementId = long.Parse(created.RequirementId);
+
+            await commands.ReserveAsync(
+                new ReserveServicePartCommand(
+                    seed.ServiceOrderId, requirementId, 3, null, Guid.NewGuid()),
+                actor);
+
+            var order = await context.ServiceOrders.SingleAsync(x => x.Id == seed.ServiceOrderId);
+            order.Status = "IN_PROGRESS";
+            await context.SaveChangesAsync();
+
+            await commands.ConsumeAsync(
+                new ConsumeServicePartCommand(
+                    seed.ServiceOrderId,
+                    requirementId,
+                    await context.InventoryReservationLines
+                        .Where(x => x.ServiceOrderId == seed.ServiceOrderId)
+                        .Select(x => x.Id)
+                        .SingleAsync(),
+                    1,
+                    null,
+                    Guid.NewGuid()),
+                actor);
+
+            var consumption = await context.InventoryMovements
+                .SingleAsync(x => x.MovementKind == "SERVICE_CONSUMPTION");
+            await commands.ReverseConsumptionAsync(
+                new ReverseServicePartConsumptionCommand(
+                    seed.ServiceOrderId,
+                    requirementId,
+                    consumption.Id,
+                    1,
+                    "Test reversal",
+                    null,
+                    Guid.NewGuid()),
+                actor);
+
+            await commands.ReleaseAsync(
+                new ReleaseServicePartReservationCommand(
+                    seed.ServiceOrderId, requirementId, 1, null, Guid.NewGuid()),
+                actor);
+
+            var beforeEvents = await context.ServiceOrderEvents.CountAsync();
+            var beforeHistory = await context.ServiceOrderHistory.CountAsync();
+            var beforeMovements = await context.InventoryMovements.CountAsync();
+            var beforeReserved = await context.ShopInventories
+                .Where(x => x.Id == seed.ShopInventoryId)
+                .Select(x => x.QuantityReserved)
+                .SingleAsync();
+
+            var result = await query.GetAsync(
+                seed.CompanyId, seed.ShopId, seed.ServiceOrderId);
+
+            var detail = Assert.Single(result!.Requirements);
+            Assert.Equal("Memory", detail.ProductName);
+            Assert.Equal(4, detail.RequiredQuantity);
+            Assert.Equal(3, detail.ReservedQuantity);
+            Assert.Equal(2, detail.CoveredQuantity);
+            Assert.Equal(2, detail.UncoveredQuantity);
+            Assert.Equal(2, detail.ActiveReservedQuantity);
+            Assert.Equal(0, detail.ConsumedQuantity);
+            Assert.Equal(1, detail.ReversedQuantity);
+            Assert.Equal(1, detail.ReleasedQuantity);
+
+            Assert.Equal(beforeEvents, await context.ServiceOrderEvents.CountAsync());
+            Assert.Equal(beforeHistory, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(beforeMovements, await context.InventoryMovements.CountAsync());
+            Assert.Equal(beforeReserved, await context.ShopInventories
+                .Where(x => x.Id == seed.ShopInventoryId)
+                .Select(x => x.QuantityReserved)
+                .SingleAsync());
+
+            Assert.Null(await query.GetAsync(
+                seed.CompanyId, seed.ShopId + 1, seed.ServiceOrderId));
+            Assert.Null(await query.GetAsync(
+                seed.CompanyId + 1, seed.ShopId, seed.ServiceOrderId));
+            Assert.Empty((await query.GetAsync(
+                seed.CompanyId, seed.ShopId, seed.ServiceOrderId + 100))?.Requirements ?? []);
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
     {
         var now = DateTime.UtcNow;

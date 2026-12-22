@@ -25,7 +25,8 @@ public sealed record StockTransferListItemDto(
     int LineCount,
     long QuantityRequested,
     long QuantityDispatched,
-    long QuantityReceived);
+    long QuantityReceived,
+    long? CorrectsDiscrepancyId = null);
 
 public sealed record StockTransferListPageDto(
     IReadOnlyList<StockTransferListItemDto> Items,

@@ -7,7 +7,10 @@ using PcHouseStore.Application.Sales.Delivery;
 using PcHouseStore.Application.Sales.Cancellation;
 using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.Edit;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.MarkFixed;
+using PcHouseStore.Application.ServiceOrders.Cancellation;
 using PcHouseStore.Application.ServiceOrders.Pickup;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -46,8 +49,9 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         CancellationToken cancellationToken = default)
     {
         if (operation is not (EmployeeProtectedOperation.ServiceOrderPayment or EmployeeProtectedOperation.ServiceOrderHistoryNote or
-            EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderStartWork or
+            EmployeeProtectedOperation.ServiceOrderCreate or EmployeeProtectedOperation.ServiceOrderEdit or EmployeeProtectedOperation.ServiceOrderStartWork or
             EmployeeProtectedOperation.ServiceOrderDiagnosis or EmployeeProtectedOperation.ServiceOrderMarkNotFixed or
+            EmployeeProtectedOperation.ServiceOrderMarkFixed or EmployeeProtectedOperation.ServiceOrderCancel or
             EmployeeProtectedOperation.ServiceOrderPickup or EmployeeProtectedOperation.ServiceOrderPartStock or
             EmployeeProtectedOperation.PartsToBuyManualEntry or EmployeeProtectedOperation.SaleCreate or
             EmployeeProtectedOperation.SaleStock or EmployeeProtectedOperation.SalePayment or
@@ -65,7 +69,10 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.PaymentRefundVoid or
             EmployeeProtectedOperation.FinancialReconciliationRun or
             EmployeeProtectedOperation.StockTransferCreate or
-            EmployeeProtectedOperation.StockTransferDispatch))
+            EmployeeProtectedOperation.StockTransferDispatch or
+            EmployeeProtectedOperation.StockTransferReceive or
+            EmployeeProtectedOperation.StockTransferDiscrepancyRegister or
+            EmployeeProtectedOperation.StockTransferDiscrepancyResolve))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -104,9 +111,12 @@ public sealed class EmployeeManagementHistoryNoteValidator(
         {
             EmployeeProtectedOperation.ServiceOrderHistoryNote => ServiceOrderHistoryNotePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderCreate => ServiceOrderCreatePermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderEdit => ServiceOrderEditPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderStartWork => ServiceOrderStartWorkPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderDiagnosis => ServiceOrderDiagnosisPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderMarkNotFixed => ServiceOrderMarkNotFixedPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderMarkFixed => ServiceOrderMarkFixedPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.ServiceOrderCancel => ServiceOrderCancellationPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderPartStock => ServiceOrderPartStockPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.ServiceOrderPickup => ServiceOrderPickupPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.PartsToBuyManualEntry => PartsToBuyManualEntryPermission.IsAllowedProfile(profile),
@@ -131,6 +141,8 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.StockTransferCreate => StockTransferCreatePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.StockTransferDispatch => StockTransferDispatchPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.StockTransferReceive => StockTransferReceivePermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.StockTransferDiscrepancyRegister => StockTransferDiscrepancyRegisterPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.StockTransferDiscrepancyResolve => StockTransferDiscrepancyResolvePermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)

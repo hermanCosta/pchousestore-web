@@ -1,15 +1,19 @@
 using PcHouseStore.Application.ServiceOrders.Pickup;
+using PcHouseStore.Application.ServiceOrders.Details;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.ServiceOrders.Edit;
 using PcHouseStore.Application.ServiceOrders.Listing;
 using PcHouseStore.Application.ServiceOrders.FinancialDetails;
 using PcHouseStore.Application.ServiceOrders.StartWork;
 using PcHouseStore.Application.ServiceOrders.Diagnosis;
 using PcHouseStore.Application.ServiceOrders.MarkNotFixed;
+using PcHouseStore.Application.ServiceOrders.MarkFixed;
+using PcHouseStore.Application.ServiceOrders.Cancellation;
 using PcHouseStore.Application.ServiceOrders.PartsLifecycle;
 using PcHouseStore.Application.PartsToBuy;
 using PcHouseStore.Application.ServiceOrders.Parts;
@@ -53,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IServiceOrderHistoryRepository>(provider =>
             provider.GetRequiredService<ServiceOrderHistoryRepository>());
         services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
+        services.AddScoped<IServiceOrderEditRepository, ServiceOrderEditRepository>();
         services.AddScoped<ISaleCreationRepository, SaleCreationRepository>();
         services.AddScoped<IPaymentReceiptRepository, PaymentReceiptRepository>();
         services.AddScoped<IServiceDepositRepository, ServiceDepositRepository>();
@@ -67,24 +72,31 @@ public static class DependencyInjection
         services.AddScoped<ISaleCancellationRepository, SaleCancellationRepository>();
         services.AddScoped<IStockReturnInspectionRepository, StockReturnInspectionRepository>();
         services.AddScoped<IStockReturnCreationRepository, StockReturnCreationRepository>();
+        services.AddScoped<IStockReturnDetailsRepository, StockReturnDetailsRepository>();
         services.AddScoped<IStockTransferListRepository, StockTransferListRepository>();
         services.AddScoped<IStockTransferCreationRepository, StockTransferCreationRepository>();
         services.AddScoped<IStockTransferDispatchRepository, StockTransferDispatchRepository>();
         services.AddScoped<IStockTransferReceiptRepository, StockTransferReceiptRepository>();
+        services.AddScoped<IStockTransferDiscrepancyRepository, StockTransferDiscrepancyRepository>();
+        services.AddScoped<IStockTransferDiscrepancyResolutionRepository, StockTransferDiscrepancyResolutionRepository>();
         services.AddScoped<ISaleCancellationStockConsumer, SaleCancellationStockConsumer>();
         services.AddScoped<IServiceOrderStartWorkRepository, ServiceOrderStartWorkRepository>();
         services.AddScoped<IServiceOrderDiagnosisRepository, ServiceOrderDiagnosisRepository>();
         services.AddScoped<IServiceOrderMarkNotFixedRepository, ServiceOrderMarkNotFixedRepository>();
+        services.AddScoped<IServiceOrderMarkFixedRepository, ServiceOrderMarkFixedRepository>();
+        services.AddScoped<IServiceOrderCancellationRepository, ServiceOrderCancellationRepository>();
         services.AddScoped<IServiceOrderPartsLifecycleRepository, ServiceOrderPartsLifecycleRepository>();
         services.AddScoped<IServiceOrderPickupRepository, ServiceOrderPickupRepository>();
         services.AddScoped<IServiceOrderPickupPreviewRepository>(provider =>
             provider.GetRequiredService<IServiceOrderPickupRepository>() as IServiceOrderPickupPreviewRepository
             ?? throw new InvalidOperationException("The pickup repository does not implement its preview contract."));
         services.AddScoped<IServiceOrderListRepository, ServiceOrderListRepository>();
+        services.AddScoped<IServiceOrderDetailRepository, ServiceOrderDetailRepository>();
         services.AddScoped<IServiceOrderFinancialDetailsRepository, ServiceOrderFinancialDetailsRepository>();
         services.AddScoped<IPartsToBuyRepository, PartsToBuyRepository>();
         services.AddScoped<IManualPartsToBuyEntryRepository, ManualPartsToBuyEntryRepository>();
         services.AddScoped<IServicePartRequirementRepository, ServicePartRequirementRepository>();
+        services.AddScoped<IServicePartRequirementDetailsRepository, ServicePartRequirementDetailsRepository>();
         return services;
     }
 }

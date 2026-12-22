@@ -8,13 +8,18 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.Stock.Returns;
+using PcHouseStore.Infrastructure.Persistence.Entities;
 using PcHouseStore.Infrastructure.Persistence;
 
 namespace PcHouseStore.Infrastructure.Persistence.Repositories;
 
 public sealed class StockReturnInspectionRepository(
-    PcHouseStoreDbContext db, IShopSessionContext shopSession, TimeProvider timeProvider)
+    PcHouseStoreDbContext db,
+    IServiceOrderHistoryRepository historyRepository,
+    IShopSessionContext shopSession,
+    TimeProvider timeProvider)
     : IStockReturnInspectionRepository
 {
     private const string OperationCode = "STOCK_RETURN_INSPECTION";
@@ -41,6 +46,26 @@ public sealed class StockReturnInspectionRepository(
             if (!scopeValid)
                 throw new StockReturnInspectionException("shop_session_required",
                     "The active ShopSession is no longer valid.", 401);
+
+            var serviceOrderIdForLock = await db.StockReturns.AsNoTracking()
+                .Where(item => item.Id == command.StockReturnId &&
+                               item.CompanyId == companyId &&
+                               item.ShopId == shopId)
+                .Select(item => item.ServiceOrderId)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (serviceOrderIdForLock is long linkedServiceOrderId)
+            {
+                var serviceOrder = await db.ServiceOrders.FromSqlInterpolated($"""
+                    SELECT * FROM service_order
+                    WHERE id = {linkedServiceOrderId}
+                      AND company_id = {companyId}
+                      AND shop_id = {shopId}
+                    FOR UPDATE
+                    """).SingleOrDefaultAsync(cancellationToken);
+                if (serviceOrder is null)
+                    throw new StockReturnInspectionException("stock_return_not_found",
+                        "The StockReturn was not found in the active Shop.", 404);
+            }
 
             var stockReturn = await db.StockReturns.FromSqlInterpolated($"""
                 SELECT * FROM stock_return
@@ -147,6 +172,41 @@ public sealed class StockReturnInspectionRepository(
             if (stockReturn.Status != nextStatus)
             {
                 stockReturn.Status = nextStatus;
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            if (stockReturn.ServiceOrderId is long serviceOrderId)
+            {
+                var description =
+                    $"Physical return {stockReturn.Id}, line {line.Id}, inspected as {disposition}.";
+                var orderEvent = new ServiceOrderEventRecord
+                {
+                    CompanyId = companyId,
+                    ServiceOrderId = serviceOrderId,
+                    ShopId = shopId,
+                    EmployeeId = actor.EmployeeId,
+                    EventType = "STOCK_RETURN_INSPECTED",
+                    Description = description,
+                    PayloadJson = JsonSerializer.Serialize(new
+                    {
+                        stockReturnId = stockReturn.Id,
+                        stockReturnLineId = line.Id,
+                        disposition,
+                        quantityReceived = line.QuantityReceived,
+                        restockQuantity = disposition == "RESTOCK" ? line.QuantityReceived : 0,
+                        remainderLineId,
+                        inspectedAtUtc = now
+                    }, JsonOptions),
+                    OccurredAt = now
+                };
+                db.ServiceOrderEvents.Add(orderEvent);
+                await db.SaveChangesAsync(cancellationToken);
+
+                historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
+                    companyId, serviceOrderId, shopId, actor.EmployeeId, actor.EmployeeNameSnapshot,
+                    "STOCK_RETURN_INSPECTED", description, now,
+                    new ServiceOrderHistorySourceReference(
+                        ServiceOrderHistorySourceType.ServiceOrderEvent, orderEvent.Id)));
                 await db.SaveChangesAsync(cancellationToken);
             }
 

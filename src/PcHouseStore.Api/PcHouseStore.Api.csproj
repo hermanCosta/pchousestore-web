@@ -21,11 +21,13 @@
     <Compile Include="Program.cs" />
     <Compile Include="ServiceOrderHistoryAdapters.cs" />
     <Compile Include="ServiceOrderEndpoints.cs" />
+    <Compile Include="ServiceOrderDetailsEndpoints.cs" />
     <Compile Include="ServiceOrderFinancialEndpoints.cs" />
     <Compile Include="SaleEndpoints.cs" />
     <Compile Include="SaleStockReservationEndpoints.cs" />
     <Compile Include="PartsToBuyEndpoints.cs" />
     <Compile Include="ServicePartRequirementEndpoints.cs" />
+    <Compile Include="ServicePartRequirementDetailsEndpoints.cs" />
     <Compile Include="CashClosingEndpoints.cs" />
     <Compile Include="PaymentRefundEndpoints.cs" />
     <Compile Include="FinancialReconciliationEndpoints.cs" />

@@ -40,6 +40,27 @@ public sealed class StockTransferReceiptApplicationTests
     }
 
     [Fact]
+    public async Task Handler_RejectsMissingLinesAndNonPositiveTransferIdBeforeCredentialValidation()
+    {
+        var employee = new EmployeeValidator();
+        var repository = new ReceiptRepository();
+        var handler = new StockTransferReceiptCommandHandler(
+            new StockTransferReceiptValidator(), employee, repository, new ShopSession());
+
+        var missingLines = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+            handler.HandleAsync(ValidCommand() with { Lines = [] }));
+        var invalidTransfer = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+            handler.HandleAsync(ValidCommand() with { StockTransferId = 0 }));
+
+        Assert.Equal("invalid_request", missingLines.Code);
+        Assert.Equal(400, missingLines.StatusCode);
+        Assert.Equal("invalid_request", invalidTransfer.Code);
+        Assert.Equal(400, invalidTransfer.StatusCode);
+        Assert.False(employee.Called);
+        Assert.Null(repository.Command);
+    }
+
+    [Fact]
     public async Task Handler_RejectsDuplicateLinesMissingCredentialsAndEmptyKey()
     {
         var handler = new StockTransferReceiptCommandHandler(new StockTransferReceiptValidator(), new EmployeeValidator(), new ReceiptRepository(), new ShopSession());
@@ -52,6 +73,25 @@ public sealed class StockTransferReceiptApplicationTests
         Assert.Equal(400, duplicate.StatusCode);
         Assert.Equal(401, credentials.StatusCode);
         Assert.Equal(400, key.StatusCode);
+    }
+
+    [Fact]
+    public async Task Handler_RejectsInvalidDiscrepancyResolutionIdsBeforeCredentialValidation()
+    {
+        var employee = new EmployeeValidator();
+        var repository = new ReceiptRepository();
+        var handler = new StockTransferReceiptCommandHandler(
+            new StockTransferReceiptValidator(), employee, repository, new ShopSession());
+
+        var nonPositive = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+            handler.HandleAsync(ValidCommand() with { DiscrepancyIdsToResolve = [0] }));
+        var duplicate = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+            handler.HandleAsync(ValidCommand() with { DiscrepancyIdsToResolve = [701, 701] }));
+
+        Assert.Equal("invalid_request", nonPositive.Code);
+        Assert.Equal("invalid_request", duplicate.Code);
+        Assert.False(employee.Called);
+        Assert.Null(repository.Command);
     }
 
     [Fact]

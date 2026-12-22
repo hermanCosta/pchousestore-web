@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using NpgsqlTypes;
 using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.History;
 using PcHouseStore.Application.Stock.Returns;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Entities;
@@ -16,6 +17,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Repositories;
 
 public sealed class StockReturnCreationRepository(
     PcHouseStoreDbContext db,
+    IServiceOrderHistoryRepository historyRepository,
     IShopSessionContext shopSession,
     TimeProvider timeProvider) : IStockReturnCreationRepository
 {
@@ -124,6 +126,46 @@ public sealed class StockReturnCreationRepository(
                 createdLines.Add(new StockReturnCreatedLineDto(
                     line.Id.ToString(), selection.SourceItemId.ToString(), source.ProductId.ToString(),
                     selection.Quantity, line.InspectionStatus));
+            }
+
+            if (command.ServiceOrderId is long serviceOrderId)
+            {
+                var totalQuantity = createdLines.Sum(line => line.QuantityReceived);
+                var description =
+                    $"Physical return {stockReturn.Id} received for ServiceOrder {serviceOrderId}: {createdLines.Count} line(s), {totalQuantity} unit(s) pending inspection.";
+                var orderEvent = new ServiceOrderEventRecord
+                {
+                    CompanyId = companyId,
+                    ServiceOrderId = serviceOrderId,
+                    ShopId = shopId,
+                    EmployeeId = actor.EmployeeId,
+                    EventType = "STOCK_RETURN_RECEIVED",
+                    Description = description,
+                    PayloadJson = JsonSerializer.Serialize(new
+                    {
+                        stockReturnId = stockReturn.Id,
+                        refundPaymentTransactionId = stockReturn.RefundPaymentTransactionId,
+                        returnedAtUtc = now,
+                        lines = createdLines.Select(line => new
+                        {
+                            stockReturnLineId = line.Id,
+                            sourceItemId = line.SourceItemId,
+                            productCatalogItemId = line.ProductCatalogItemId,
+                            quantityReceived = line.QuantityReceived,
+                            inspectionStatus = line.InspectionStatus
+                        }).ToArray()
+                    }, JsonOptions),
+                    OccurredAt = now
+                };
+                db.ServiceOrderEvents.Add(orderEvent);
+                await db.SaveChangesAsync(cancellationToken);
+
+                historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
+                    companyId, serviceOrderId, shopId, actor.EmployeeId, actor.EmployeeNameSnapshot,
+                    "STOCK_RETURN_RECEIVED", description, now,
+                    new ServiceOrderHistorySourceReference(
+                        ServiceOrderHistorySourceType.ServiceOrderEvent, orderEvent.Id)));
+                await db.SaveChangesAsync(cancellationToken);
             }
 
             var response = new StockReturnCreatedDto(

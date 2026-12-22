@@ -6,19 +6,28 @@ import {
 
 type Props = {
   serviceOrderId: string;
+  initialDetails?: ServiceOrderFinancialDetails;
 };
 
 export default function ServiceOrderFinancialDetailsPanel({
   serviceOrderId,
+  initialDetails,
 }: Props) {
   const [details, setDetails] = useState<ServiceOrderFinancialDetails | null>(
-    null,
+    initialDetails ?? null,
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryVersion, setRetryVersion] = useState(0);
 
   useEffect(() => {
+    if (initialDetails) {
+      setDetails(initialDetails);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+
     const controller = new AbortController();
     setLoading(true);
     setError(null);
@@ -40,7 +49,7 @@ export default function ServiceOrderFinancialDetailsPanel({
       });
 
     return () => controller.abort();
-  }, [serviceOrderId, retryVersion]);
+  }, [serviceOrderId, retryVersion, initialDetails]);
 
   if (loading) {
     return (

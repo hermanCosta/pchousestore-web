@@ -14,11 +14,16 @@ import {
   getServiceOrderFinancialDetails,
   startServiceOrderWork,
 } from "./serviceOrderListApi";
+import { getServiceOrderDetail } from "./serviceOrderDetailApi";
 
 vi.mock("./serviceOrderListApi", () => ({
   getServiceOrdersPage: vi.fn(),
   getServiceOrderFinancialDetails: vi.fn(),
   startServiceOrderWork: vi.fn(),
+}));
+
+vi.mock("./serviceOrderDetailApi", () => ({
+  getServiceOrderDetail: vi.fn(),
 }));
 
 vi.mock("./CreateServiceOrder", () => ({
@@ -31,6 +36,7 @@ vi.mock("./CreateServiceOrder", () => ({
 
 const getPageMock = vi.mocked(getServiceOrdersPage);
 const getFinancialDetailsMock = vi.mocked(getServiceOrderFinancialDetails);
+const getDetailMock = vi.mocked(getServiceOrderDetail);
 const startWorkMock = vi.mocked(startServiceOrderWork);
 
 const startWorkResponse = {
@@ -98,12 +104,103 @@ describe("ServiceOrderList", () => {
       deposits: [],
     });
     startWorkMock.mockReset().mockResolvedValue(startWorkResponse);
+    getDetailMock.mockReset().mockResolvedValue({
+      id: "123",
+      displayNumber: 125,
+      status: "IN_PROGRESS",
+      technicalOutcome: null,
+      createdAtUtc: "2026-12-10T14:30:00Z",
+      pickedAtUtc: null,
+      currencyCode: "EUR",
+      badSector: null,
+      lineEditsLocked: false,
+      customer: {
+        id: "42",
+        displayName: "John Smith",
+        phone: "+3531234567",
+        email: "john@example.ie",
+      },
+      device: {
+        id: "device-1",
+        brand: "Dell",
+        model: "Inspiron 15",
+        serialNumber: "ABC123",
+      },
+      items: [
+        {
+          id: "1",
+          catalogItemId: "2",
+          itemType: "PRODUCT",
+          nameSnapshot: "Laptop repair",
+          descriptionSnapshot: null,
+          quantity: 1,
+          unitPrice: 50,
+          discount: 0,
+          taxableAmount: 50,
+          taxCodeSnapshot: null,
+          taxRateSnapshot: null,
+          taxAmount: 0,
+          lineTotal: 50,
+        },
+      ],
+      faults: [
+        { id: "1", faultId: "2", descriptionSnapshot: "Does not power on" },
+      ],
+      financial: {
+        serviceOrderId: "123",
+        currencyCode: "EUR",
+        total: 50,
+        balanceDue: 0,
+        settledPaymentsTotal: 50,
+        appliedDepositsTotal: 0,
+        settledRefundsTotal: 0,
+        transactions: [],
+        deposits: [],
+      },
+      parts: {
+        serviceOrderId: "123",
+        requirements: [
+          {
+            requirementId: "1",
+            serviceOrderItemId: "1",
+            productCatalogItemId: "3",
+            productName: "SSD",
+            requiredQuantity: 1,
+            blocksWork: true,
+            status: "OPEN",
+            reservedQuantity: 0,
+            coveredQuantity: 0,
+            uncoveredQuantity: 1,
+            activeReservedQuantity: 0,
+            consumedQuantity: 0,
+            reversedQuantity: 0,
+            releasedQuantity: 0,
+          },
+        ],
+      },
+      history: { items: [], nextCursor: null },
+    });
   });
 
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it("keeps filters collapsed until the operator expands the panel", async () => {
+    render(<ServiceOrderList />);
+    await screen.findByText("#125");
+    expect(
+      screen.queryByRole("searchbox", { name: "Search service orders" }),
+    ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    expect(
+      screen.getByRole("searchbox", { name: "Search service orders" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Hide filters" }),
+    ).toHaveAttribute("aria-expanded", "true");
   });
 
   it("loads and displays the Shop-scoped list projection", async () => {
@@ -139,6 +236,32 @@ describe("ServiceOrderList", () => {
     expect(
       screen.getByRole("button", { name: "Hide financial details" }),
     ).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("opens consolidated read-only order details from the list", async () => {
+    render(<ServiceOrderList />);
+    await screen.findByText("#125");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Order details" }),
+    );
+
+    expect(await screen.findByText("Customer and device")).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByText("Laptop repair")
+        .some((element) => element.tagName === "STRONG"),
+    ).toBe(true);
+    expect(screen.getByText("Does not power on")).toBeInTheDocument();
+    expect(screen.getByText("Parts and stock")).toBeInTheDocument();
+    expect(screen.getByText("SSD")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Financial details" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("History")).toBeInTheDocument();
+    expect(getDetailMock).toHaveBeenCalledWith(
+      "123",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 
   it("offers Start work only for CREATED orders", async () => {
@@ -197,6 +320,7 @@ describe("ServiceOrderList", () => {
     vi.useFakeTimers();
     getPageMock.mockResolvedValue(page([sampleItem], 25, 2));
     render(<ServiceOrderList />);
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
 
     const search = screen.getByRole("searchbox", {
       name: "Search service orders",
@@ -221,6 +345,7 @@ describe("ServiceOrderList", () => {
     render(<ServiceOrderList />);
 
     await screen.findByText("#125");
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() =>
       expect(getPageMock).toHaveBeenLastCalledWith(
@@ -243,10 +368,17 @@ describe("ServiceOrderList", () => {
     render(<ServiceOrderList />);
 
     await screen.findByText("#125");
-    fireEvent.change(screen.getByLabelText("Created from"), {
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    const createdFromInput = screen.getByLabelText("Created from");
+    const createdToInput = screen.getByLabelText("Created to");
+    expect(createdFromInput).toHaveAttribute("type", "date");
+    expect(createdFromInput).toHaveAttribute("lang", "en-IE");
+    expect(createdToInput).toHaveAttribute("type", "date");
+    expect(createdToInput).toHaveAttribute("lang", "en-IE");
+    fireEvent.change(createdFromInput, {
       target: { value: "2026-12-01" },
     });
-    fireEvent.change(screen.getByLabelText("Created to"), {
+    fireEvent.change(createdToInput, {
       target: { value: "2026-12-10" },
     });
 
@@ -259,6 +391,25 @@ describe("ServiceOrderList", () => {
         new Date(2026, 11, 11, 0, 0, 0, 0).toISOString(),
       );
     });
+  });
+
+  it("rejects a date range when the start date is after the end date", async () => {
+    render(<ServiceOrderList />);
+    await screen.findByText("#125");
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.change(screen.getByLabelText("Created from"), {
+      target: { value: "2026-12-11" },
+    });
+    await waitFor(() => expect(getPageMock).toHaveBeenCalledTimes(2));
+    getPageMock.mockClear();
+
+    fireEvent.change(screen.getByLabelText("Created to"), {
+      target: { value: "2026-12-10" },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The start date cannot be after the end date.",
+    );
+    expect(getPageMock).not.toHaveBeenCalled();
   });
 
   it("opens the booking form and refreshes the list after creation", async () => {
@@ -300,6 +451,7 @@ describe("ServiceOrderList", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Service orders are unavailable.",
     );
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     expect(
       screen.getByRole("searchbox", { name: "Search service orders" }),
     ).toBeInTheDocument();

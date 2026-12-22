@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { ChangeEvent } from "react";
 import CreateServiceOrder from "./CreateServiceOrder";
 import ServiceOrderFinancialDetailsPanel from "./ServiceOrderFinancialDetailsPanel";
+import ServiceOrderDetailPanel from "./ServiceOrderDetailPanel";
 import ManagerCredentialsDialog, {
   type ManagerCredentials,
 } from "../app/ManagerCredentialsDialog";
@@ -56,14 +57,20 @@ export default function ServiceOrderList() {
   const [startWorkError, setStartWorkError] = useState<string | null>(null);
   const [startWorkNotice, setStartWorkNotice] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
+  const createdFromIso = createdFrom || null;
+  const createdToIso = createdTo || null;
   const createdFromUtc = useMemo(
-    () => (createdFrom ? localDateStartUtc(createdFrom) : undefined),
-    [createdFrom],
+    () => (createdFromIso ? localDateStartUtc(createdFromIso) : undefined),
+    [createdFromIso],
   );
   const createdToExclusiveUtc = useMemo(
-    () => (createdTo ? nextLocalDateStartUtc(createdTo) : undefined),
-    [createdTo],
+    () => (createdToIso ? nextLocalDateStartUtc(createdToIso) : undefined),
+    [createdToIso],
+  );
+  const invalidDateFilter = Boolean(
+    createdFromIso && createdToIso && createdFromIso > createdToIso,
   );
 
   useEffect(() => {
@@ -78,6 +85,11 @@ export default function ServiceOrderList() {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
+    if (invalidDateFilter) {
+      setLoading(false);
+      setError("The start date cannot be after the end date.");
+      return;
+    }
 
     void getServiceOrdersPage({
       search: debouncedSearch,
@@ -109,6 +121,7 @@ export default function ServiceOrderList() {
   }, [
     debouncedSearch,
     selectedStatuses,
+    invalidDateFilter,
     createdFromUtc,
     createdToExclusiveUtc,
     page,
@@ -220,94 +233,125 @@ export default function ServiceOrderList() {
           }}
         />
       )}
-      <div className="service-order-list-toolbar">
-        <label className="auth-field service-order-search">
-          Search service orders
-          <input
-            type="search"
-            value={search}
-            placeholder="Order number, customer, phone, email or device"
-            onChange={(event) => {
-              setSearch(event.currentTarget.value);
-              setPage(1);
-            }}
-          />
-        </label>
-        <label className="auth-field">
-          Created from
-          <input
-            type="date"
-            value={createdFrom}
-            onChange={(event) => updateDate(event, setCreatedFrom)}
-          />
-        </label>
-        <label className="auth-field">
-          Created to
-          <input
-            type="date"
-            value={createdTo}
-            onChange={(event) => updateDate(event, setCreatedTo)}
-          />
-        </label>
-      </div>
-
-      <div className="service-order-list-controls">
-        <fieldset className="service-order-status-filters">
-          <legend>Filter by status</legend>
-          {statuses.map((status) => (
-            <label key={status}>
-              <input
-                type="checkbox"
-                checked={selectedStatuses.includes(status)}
-                onChange={(event) =>
-                  updateStatus(status, event.currentTarget.checked)
-                }
-              />
-              {formatStatus(status)}
-            </label>
-          ))}
-        </fieldset>
-
-        <div className="service-order-sort">
-          <label className="auth-field">
-            Sort by
-            <select
-              value={sortBy}
-              onChange={(event) => {
-                setSortBy(event.currentTarget.value as typeof sortBy);
-                setPage(1);
-              }}
-            >
-              <option value="createdAt">Created date</option>
-              <option value="displayNumber">Order number</option>
-            </select>
-          </label>
-          <label className="auth-field">
-            Direction
-            <select
-              value={sortDirection}
-              onChange={(event) => {
-                setSortDirection(
-                  event.currentTarget.value as typeof sortDirection,
-                );
-                setPage(1);
-              }}
-            >
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
-            </select>
-          </label>
-          <button
-            className="secondary"
-            type="button"
-            onClick={clearFilters}
-            disabled={
-              !hasFilters && sortBy === "createdAt" && sortDirection === "desc"
-            }
+      <div className="service-order-filter-panel">
+        <button
+          className="secondary service-order-filter-toggle"
+          type="button"
+          aria-expanded={filtersOpen}
+          aria-controls="service-order-filter-content"
+          onClick={() => setFiltersOpen((value) => !value)}
+        >
+          {filtersOpen ? "Hide filters" : "Filters"}
+          {hasFilters ? " (active)" : ""}
+        </button>
+        {filtersOpen && (
+          <div
+            id="service-order-filter-content"
+            className="service-order-filter-content"
           >
-            Clear filters
-          </button>
-        </div>
+            <div className="service-order-list-toolbar">
+              <label className="auth-field service-order-search">
+                Search service orders
+                <input
+                  type="search"
+                  value={search}
+                  placeholder="Order number, customer, phone, email or device"
+                  onChange={(event) => {
+                    setSearch(event.currentTarget.value);
+                    setPage(1);
+                  }}
+                />
+              </label>
+              <label className="auth-field">
+                Created from
+                <input
+                  type="date"
+                  lang="en-IE"
+                  value={createdFrom}
+                  onChange={(event) => updateDate(event, setCreatedFrom)}
+                  aria-describedby="service-order-date-format"
+                />
+              </label>
+              <label className="auth-field">
+                Created to
+                <input
+                  type="date"
+                  lang="en-IE"
+                  value={createdTo}
+                  onChange={(event) => updateDate(event, setCreatedTo)}
+                  aria-describedby="service-order-date-format"
+                />
+              </label>
+            </div>
+
+            <div className="service-order-list-controls">
+              <fieldset className="service-order-status-filters">
+                <legend>Filter by status</legend>
+                {statuses.map((status) => (
+                  <label key={status}>
+                    <input
+                      type="checkbox"
+                      checked={selectedStatuses.includes(status)}
+                      onChange={(event) =>
+                        updateStatus(status, event.currentTarget.checked)
+                      }
+                    />
+                    {formatStatus(status)}
+                  </label>
+                ))}
+              </fieldset>
+
+              <div className="service-order-sort">
+                <label className="auth-field">
+                  Sort by
+                  <select
+                    value={sortBy}
+                    onChange={(event) => {
+                      setSortBy(event.currentTarget.value as typeof sortBy);
+                      setPage(1);
+                    }}
+                  >
+                    <option value="createdAt">Created date</option>
+                    <option value="displayNumber">Order number</option>
+                  </select>
+                </label>
+                <label className="auth-field">
+                  Direction
+                  <select
+                    value={sortDirection}
+                    onChange={(event) => {
+                      setSortDirection(
+                        event.currentTarget.value as typeof sortDirection,
+                      );
+                      setPage(1);
+                    }}
+                  >
+                    <option value="desc">Descending</option>
+                    <option value="asc">Ascending</option>
+                  </select>
+                </label>
+                <button
+                  className="secondary"
+                  type="button"
+                  onClick={clearFilters}
+                  disabled={
+                    !hasFilters &&
+                    sortBy === "createdAt" &&
+                    sortDirection === "desc"
+                  }
+                >
+                  Clear filters
+                </button>
+              </div>
+            </div>
+            <p
+              id="service-order-date-format"
+              className="service-order-date-help"
+            >
+              Date format: dd/mm/yyyy
+            </p>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -409,6 +453,7 @@ function ServiceOrderRow({
   startWorkDisabled: boolean;
 }) {
   const [financialDetailsOpen, setFinancialDetailsOpen] = useState(false);
+  const [orderDetailsOpen, setOrderDetailsOpen] = useState(false);
   const financialDetailsId = `service-order-financial-${item.id}`;
 
   return (
@@ -452,6 +497,15 @@ function ServiceOrderRow({
           <button
             className="secondary"
             type="button"
+            aria-expanded={orderDetailsOpen}
+            aria-controls={`service-order-details-${item.id}`}
+            onClick={() => setOrderDetailsOpen((value) => !value)}
+          >
+            {orderDetailsOpen ? "Hide order details" : "Order details"}
+          </button>
+          <button
+            className="secondary"
+            type="button"
             aria-expanded={financialDetailsOpen}
             aria-controls={financialDetailsId}
             onClick={() => setFinancialDetailsOpen((value) => !value)}
@@ -462,6 +516,15 @@ function ServiceOrderRow({
           </button>
         </td>
       </tr>
+      {orderDetailsOpen && (
+        <tr>
+          <td colSpan={9}>
+            <div id={`service-order-details-${item.id}`}>
+              <ServiceOrderDetailPanel serviceOrderId={item.id} />
+            </div>
+          </td>
+        </tr>
+      )}
       {financialDetailsOpen && (
         <tr>
           <td colSpan={9}>

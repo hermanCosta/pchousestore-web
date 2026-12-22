@@ -91,7 +91,8 @@ public sealed class StockTransferListRepository(PcHouseStoreDbContext dbContext)
                    (SELECT COALESCE(SUM(line.quantity_dispatched), 0)::bigint FROM stock_transfer_line line
                     WHERE line.transfer_id = transfer.id AND line.company_id = transfer.company_id) AS quantity_dispatched,
                    (SELECT COALESCE(SUM(line.quantity_received), 0)::bigint FROM stock_transfer_line line
-                    WHERE line.transfer_id = transfer.id AND line.company_id = transfer.company_id) AS quantity_received
+                    WHERE line.transfer_id = transfer.id AND line.company_id = transfer.company_id) AS quantity_received,
+                   transfer.corrects_discrepancy_id
             {fromAndWhere}
             ORDER BY transfer.created_at DESC, transfer.id DESC
             OFFSET @offset LIMIT @pageSize
@@ -119,7 +120,8 @@ public sealed class StockTransferListRepository(PcHouseStoreDbContext dbContext)
                     reader.GetInt32(10),
                     reader.GetInt64(11),
                     reader.GetInt64(12),
-                    reader.GetInt64(13)));
+                    reader.GetInt64(13),
+                    reader.IsDBNull(14) ? null : reader.GetInt64(14)));
             }
         }
 
