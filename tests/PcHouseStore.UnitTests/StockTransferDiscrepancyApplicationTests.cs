@@ -1,0 +1,158 @@
+using PcHouseStore.Application.Security;
+using PcHouseStore.Application.ServiceOrders.Creation;
+using PcHouseStore.Application.Stock.Transfers;
+
+namespace PcHouseStore.UnitTests;
+
+public sealed class StockTransferDiscrepancyApplicationTests
+{
+    [Theory]
+    [InlineData("SHORT", 5, 3)]
+    [InlineData("OVERAGE", 3, 5)]
+    [InlineData("DAMAGED", 5, 5)]
+    [InlineData("OTHER", 0, 0)]
+    public void Validator_AcceptsSupportedDiscrepancyQuantities(string type, int expected, int observed)
+    {
+        new StockTransferDiscrepancyValidator().Validate(ValidCommand() with
+        {
+            DiscrepancyType = type,
+            ExpectedQuantity = expected,
+            ObservedQuantity = observed
+        });
+    }
+
+    [Theory]
+    [InlineData("SHORT", 3, 3)]
+    [InlineData("OVERAGE", 5, 5)]
+    [InlineData("DAMAGED", 0, 2)]
+    [InlineData("OTHER", -1, 0)]
+    [InlineData("UNKNOWN", 1, 1)]
+    public void Validator_RejectsInvalidDiscrepancyTypeOrQuantities(string type, int expected, int observed)
+    {
+        var exception = Assert.Throws<StockTransferDiscrepancyException>(() =>
+            new StockTransferDiscrepancyValidator().Validate(ValidCommand() with
+            {
+                DiscrepancyType = type,
+                ExpectedQuantity = expected,
+                ObservedQuantity = observed
+            }));
+
+        Assert.Equal(400, exception.StatusCode);
+    }
+
+    [Fact]
+    public async Task Handler_UsesAuthenticatedDestinationShopAndValidatesEmployee()
+    {
+        var employee = new EmployeeValidator();
+        var repository = new DiscrepancyRepository();
+        var handler = new StockTransferDiscrepancyCommandHandler(
+            new StockTransferDiscrepancyValidator(), employee, repository, new ShopSession());
+
+        var result = await handler.HandleAsync(ValidCommand() with
+        {
+            DiscrepancyType = " short ",
+            Reason = "  Missing units  ",
+            Notes = "  Counted at receiving  ",
+            Evidence = ["  photo-1  "]
+        });
+
+        Assert.Equal(71, employee.CompanyId);
+        Assert.Equal(EmployeeProtectedOperation.StockTransferDiscrepancyRegister, employee.Operation);
+        Assert.Equal(83, repository.DestinationShopId);
+        Assert.Equal(91, repository.Actor!.EmployeeId);
+        Assert.Equal("SHORT", repository.Command!.DiscrepancyType);
+        Assert.Equal("Missing units", repository.Command.Reason);
+        Assert.Equal("Counted at receiving", repository.Command.Notes);
+        Assert.Equal("photo-1", repository.Command.Evidence![0]);
+        Assert.Equal("OPEN", result.Status);
+    }
+
+    [Fact]
+    public async Task Handler_RejectsInvalidRequestBeforeCredentialValidation()
+    {
+        var employee = new EmployeeValidator();
+        var repository = new DiscrepancyRepository();
+        var handler = new StockTransferDiscrepancyCommandHandler(
+            new StockTransferDiscrepancyValidator(), employee, repository, new ShopSession());
+
+        var exception = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(() =>
+            handler.HandleAsync(ValidCommand() with { ExpectedQuantity = 0, ObservedQuantity = 2 }));
+
+        Assert.Equal(400, exception.StatusCode);
+        Assert.False(employee.Called);
+        Assert.Null(repository.Command);
+    }
+
+    [Fact]
+    public async Task Handler_RejectsMissingSessionAndTranslatesCredentialFailure()
+    {
+        var repository = new DiscrepancyRepository();
+        var missingSession = new StockTransferDiscrepancyCommandHandler(
+            new StockTransferDiscrepancyValidator(), new EmployeeValidator(), repository, new ShopSession(0, 0));
+        var sessionError = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(
+            () => missingSession.HandleAsync(ValidCommand()));
+        Assert.Equal("shop_session_required", sessionError.Code);
+
+        var employee = new EmployeeValidator
+        {
+            Failure = new EmployeeCredentialChallengeException("invalid_employee_credentials", "Invalid credentials.", 401)
+        };
+        var handler = new StockTransferDiscrepancyCommandHandler(
+            new StockTransferDiscrepancyValidator(), employee, repository, new ShopSession());
+        var credentialError = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(
+            () => handler.HandleAsync(ValidCommand()));
+        Assert.Equal("invalid_employee_credentials", credentialError.Code);
+        Assert.Null(repository.Command);
+    }
+
+    private static RegisterStockTransferDiscrepancyCommand ValidCommand() => new(
+        5001, 6001, "SHORT", 5, 3, "Missing units", null, [],
+        new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+
+    private sealed class ShopSession(long companyId = 71, long shopId = 83) : IShopSessionContext
+    {
+        public long CompanyId { get; } = companyId;
+        public long ShopId { get; } = shopId;
+    }
+
+    private sealed class EmployeeValidator : IEmployeeCredentialChallengeValidator
+    {
+        public bool Called { get; private set; }
+        public long CompanyId { get; private set; }
+        public EmployeeProtectedOperation Operation { get; private set; }
+        public EmployeeCredentialChallengeException? Failure { get; init; }
+
+        public Task<ValidatedEmployee> ValidateAsync(
+            EmployeeCredentialChallenge challenge, long companyId,
+            EmployeeProtectedOperation operation, CancellationToken cancellationToken = default)
+        {
+            Called = true;
+            CompanyId = companyId;
+            Operation = operation;
+            if (Failure is not null)
+                throw Failure;
+            return Task.FromResult(new ValidatedEmployee(91, "Verified Employee", "EMPLOYEE"));
+        }
+    }
+
+    private sealed class DiscrepancyRepository : IStockTransferDiscrepancyRepository
+    {
+        public RegisterStockTransferDiscrepancyCommand? Command { get; private set; }
+        public long DestinationShopId { get; private set; }
+        public ValidatedEmployee? Actor { get; private set; }
+
+        public Task<StockTransferDiscrepancyRegisteredDto> RegisterAsync(
+            RegisterStockTransferDiscrepancyCommand command, long companyId,
+            long destinationShopId, ValidatedEmployee actor, CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            DestinationShopId = destinationShopId;
+            Actor = actor;
+            return Task.FromResult(new StockTransferDiscrepancyRegisteredDto(
+                101, command.StockTransferId, command.StockTransferLineId,
+                command.DiscrepancyType!, command.ExpectedQuantity, command.ObservedQuantity,
+                command.Reason!, command.Notes, command.Evidence ?? [], actor.EmployeeId,
+                actor.EmployeeNameSnapshot, DateTime.UtcNow, "OPEN"));
+        }
+    }
+}
