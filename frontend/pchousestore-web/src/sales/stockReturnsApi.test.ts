@@ -4,6 +4,7 @@ import {
   createStockReturn,
   inspectStockReturnLine,
   listStockReturnsForSale,
+  listStockReturnsForServiceOrder,
   StockReturnApiError,
 } from "./stockReturnsApi";
 
@@ -69,6 +70,49 @@ describe("Stock returns API", () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe(
       "https://api.test/api/v1/stock-returns?saleId=1001",
+    );
+    expect(init?.method).toBe("GET");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+    });
+  });
+
+  it("loads physical returns for a ServiceOrder", async () => {
+    const returns = [
+      {
+        id: "7002",
+        saleId: null,
+        serviceOrderId: "2001",
+        refundPaymentTransactionId: null,
+        status: "RECEIVED",
+        returnedAtUtc: "2026-12-21T10:00:00Z",
+        returnedByEmployeeId: 41,
+        notes: "Service part returned",
+        lines: [
+          {
+            id: "7102",
+            sourceItemId: "2101",
+            productCatalogItemId: "3101",
+            quantityReceived: 1,
+            inspectionStatus: "PENDING_INSPECTION",
+            disposition: null,
+            inspectedByEmployeeId: null,
+            inspectedAtUtc: null,
+            notes: null,
+          },
+        ],
+      },
+    ];
+    fetchMock.mockResolvedValue(jsonResponse(returns));
+
+    await expect(listStockReturnsForServiceOrder("2001")).resolves.toEqual(
+      returns,
+    );
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(
+      "https://api.test/api/v1/stock-returns?serviceOrderId=2001",
     );
     expect(init?.method).toBe("GET");
     expect(init?.headers).toEqual({

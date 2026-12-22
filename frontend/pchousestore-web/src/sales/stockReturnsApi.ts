@@ -109,6 +109,29 @@ export async function listStockReturnsForSale(
   return (await response.json()) as StockReturnDetails[];
 }
 
+export async function listStockReturnsForServiceOrder(
+  serviceOrderId: string,
+): Promise<StockReturnDetails[]> {
+  const token = await requireToken();
+  const query = new URLSearchParams({ serviceOrderId });
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/stock-returns?${query.toString()}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as StockReturnDetails[];
+}
+
 export async function createStockReturn(
   request: CreateStockReturnRequest,
   credentials: StockReturnEmployeeCredentials,
