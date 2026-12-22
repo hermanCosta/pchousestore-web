@@ -86,10 +86,7 @@ export default function ServiceOrderPhysicalReturnsPanel({ detail }: Props) {
   const returnableLines = useMemo(() => {
     const consumedByItem = new Map<string, number>();
     for (const requirement of detail.parts.requirements) {
-      const netConsumed = Math.max(
-        0,
-        requirement.consumedQuantity - requirement.reversedQuantity,
-      );
+      const netConsumed = Math.max(0, requirement.consumedQuantity);
       consumedByItem.set(
         requirement.serviceOrderItemId,
         (consumedByItem.get(requirement.serviceOrderItemId) ?? 0) +
