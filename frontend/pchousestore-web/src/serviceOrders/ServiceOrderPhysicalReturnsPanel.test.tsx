@@ -162,7 +162,10 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
   });
 
   it("registers only selected consumed ServiceOrder product quantities", async () => {
-    render(<ServiceOrderPhysicalReturnsPanel detail={detail} />);
+    const onChanged = vi.fn();
+    render(
+      <ServiceOrderPhysicalReturnsPanel detail={detail} onChanged={onChanged} />,
+    );
 
     const quantity = await screen.findByLabelText(
       "Return quantity for Replacement SSD (available: 2)",
@@ -192,6 +195,7 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
         expect.any(String),
       ),
     );
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
   });
 
   it("restores pending return inspection and authorizes the RESTOCK decision", async () => {
@@ -212,7 +216,10 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
           ],
         },
       ]);
-    render(<ServiceOrderPhysicalReturnsPanel detail={detail} />);
+    const onChanged = vi.fn();
+    render(
+      <ServiceOrderPhysicalReturnsPanel detail={detail} onChanged={onChanged} />,
+    );
 
     expect(await screen.findByText("Return line #7101")).toBeInTheDocument();
     expect(
@@ -241,6 +248,7 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
         1,
       ),
     );
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
   });
 
   it("does not offer a physical return for NOT_FIXED without a settled refund", async () => {
@@ -248,7 +256,12 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
       ...detail,
       status: "NOT_FIXED",
     };
-    render(<ServiceOrderPhysicalReturnsPanel detail={notFixed} />);
+    render(
+      <ServiceOrderPhysicalReturnsPanel
+        detail={notFixed}
+        onChanged={vi.fn()}
+      />,
+    );
 
     await waitFor(() =>
       expect(

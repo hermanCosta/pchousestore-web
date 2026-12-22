@@ -13,6 +13,7 @@ import type { ServiceOrderDetail } from "./serviceOrderDetailApi";
 
 type Props = {
   detail: ServiceOrderDetail;
+  onChanged: () => void;
 };
 
 type PendingAction =
@@ -27,7 +28,10 @@ type PendingAction =
       idempotencyKey: string;
     };
 
-export default function ServiceOrderPhysicalReturnsPanel({ detail }: Props) {
+export default function ServiceOrderPhysicalReturnsPanel({
+  detail,
+  onChanged,
+}: Props) {
   const [returns, setReturns] = useState<StockReturnDetails[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -231,6 +235,7 @@ export default function ServiceOrderPhysicalReturnsPanel({ detail }: Props) {
       }
       setPendingAction(null);
       setRetryVersion((value) => value + 1);
+      onChanged();
       return true;
     } catch (cause) {
       setError(

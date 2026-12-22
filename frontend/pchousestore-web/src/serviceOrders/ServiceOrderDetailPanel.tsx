@@ -1663,7 +1663,10 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         />
       </section>
 
-      <ServiceOrderPhysicalReturnsPanel detail={detail} />
+      <ServiceOrderPhysicalReturnsPanel
+        detail={detail}
+        onChanged={() => setRetryVersion((value) => value + 1)}
+      />
 
       <section
         className="service-order-detail-section"
