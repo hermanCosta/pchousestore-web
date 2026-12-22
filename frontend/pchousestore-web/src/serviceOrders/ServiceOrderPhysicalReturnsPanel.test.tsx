@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ServiceOrderPhysicalReturnsPanel from "./ServiceOrderPhysicalReturnsPanel";
 import {
@@ -118,25 +124,27 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
     vi.mocked(listStockReturnsForServiceOrder)
       .mockReset()
       .mockResolvedValue([]);
-    vi.mocked(createStockReturn).mockReset().mockResolvedValue({
-      id: "7001",
-      saleId: null,
-      serviceOrderId: "5001",
-      refundPaymentTransactionId: null,
-      status: "RECEIVED",
-      returnedAtUtc: "2026-12-21T10:00:00Z",
-      returnedByEmployeeId: 41,
-      employeeNameSnapshot: "Return Employee",
-      lines: [
-        {
-          id: "7101",
-          sourceItemId: "501",
-          productCatalogItemId: "301",
-          quantityReceived: 1,
-          inspectionStatus: "PENDING_INSPECTION",
-        },
-      ],
-    });
+    vi.mocked(createStockReturn)
+      .mockReset()
+      .mockResolvedValue({
+        id: "7001",
+        saleId: null,
+        serviceOrderId: "5001",
+        refundPaymentTransactionId: null,
+        status: "RECEIVED",
+        returnedAtUtc: "2026-12-21T10:00:00Z",
+        returnedByEmployeeId: 41,
+        employeeNameSnapshot: "Return Employee",
+        lines: [
+          {
+            id: "7101",
+            sourceItemId: "501",
+            productCatalogItemId: "301",
+            quantityReceived: 1,
+            inspectionStatus: "PENDING_INSPECTION",
+          },
+        ],
+      });
     vi.mocked(inspectStockReturnLine).mockReset().mockResolvedValue({
       stockReturnId: "7001",
       stockReturnLineId: "7101",
@@ -206,9 +214,7 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
       ]);
     render(<ServiceOrderPhysicalReturnsPanel detail={detail} />);
 
-    expect(
-      await screen.findByText("Return line #7101"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Return line #7101")).toBeInTheDocument();
     expect(
       screen.getByLabelText(
         "Return quantity for Replacement SSD (available: 1)",

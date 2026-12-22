@@ -90,8 +90,7 @@ export default function ServiceOrderPhysicalReturnsPanel({ detail }: Props) {
       const netConsumed = Math.max(0, requirement.consumedQuantity);
       consumedByItem.set(
         requirement.serviceOrderItemId,
-        (consumedByItem.get(requirement.serviceOrderItemId) ?? 0) +
-          netConsumed,
+        (consumedByItem.get(requirement.serviceOrderItemId) ?? 0) + netConsumed,
       );
     }
 
@@ -100,8 +99,7 @@ export default function ServiceOrderPhysicalReturnsPanel({ detail }: Props) {
       for (const line of stockReturn.lines) {
         alreadyReturned.set(
           line.sourceItemId,
-          (alreadyReturned.get(line.sourceItemId) ?? 0) +
-            line.quantityReceived,
+          (alreadyReturned.get(line.sourceItemId) ?? 0) + line.quantityReceived,
         );
       }
     }
@@ -364,7 +362,9 @@ export default function ServiceOrderPhysicalReturnsPanel({ detail }: Props) {
           key={stockReturn.id}
           aria-label={`Physical return ${stockReturn.id}`}
         >
-          <h5>Return #{stockReturn.id} · {stockReturn.status}</h5>
+          <h5>
+            Return #{stockReturn.id} · {stockReturn.status}
+          </h5>
           <p>
             Received {formatDate(stockReturn.returnedAtUtc)}
             {stockReturn.notes ? ` · ${stockReturn.notes}` : ""}
