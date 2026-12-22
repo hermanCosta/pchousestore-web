@@ -5,6 +5,7 @@ import ManagerCredentialsDialog, {
 import ServiceOrderFinancialDetailsPanel from "./ServiceOrderFinancialDetailsPanel";
 import EditServiceOrderPanel from "./EditServiceOrderPanel";
 import ServiceOrderHistoryTimeline from "./ServiceOrderHistoryTimeline";
+import ServiceOrderPhysicalReturnsPanel from "./ServiceOrderPhysicalReturnsPanel";
 import {
   getServiceOrderDetail,
   type ServiceOrderDetail,
@@ -1661,6 +1662,8 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
           initialDetails={detail.financial}
         />
       </section>
+
+      <ServiceOrderPhysicalReturnsPanel detail={detail} />
 
       <section
         className="service-order-detail-section"
