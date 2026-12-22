@@ -40,6 +40,35 @@ public sealed class StockTransferDiscrepancyApplicationTests
         Assert.Equal(400, exception.StatusCode);
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Validator_RejectsBlankDiscrepancyReason(string reason)
+    {
+        var exception = Assert.Throws<StockTransferDiscrepancyException>(() =>
+            new StockTransferDiscrepancyValidator().Validate(ValidCommand() with { Reason = reason }));
+
+        Assert.Equal("invalid_request", exception.Code);
+        Assert.Equal(400, exception.StatusCode);
+    }
+
+    [Fact]
+    public void Validator_RejectsEvidenceOutsideSupportedLimits()
+    {
+        var validator = new StockTransferDiscrepancyValidator();
+
+        var tooManyReferences = Assert.Throws<StockTransferDiscrepancyException>(() =>
+            validator.Validate(ValidCommand() with { Evidence = Enumerable.Repeat("photo", 21).ToArray() }));
+        var blankReference = Assert.Throws<StockTransferDiscrepancyException>(() =>
+            validator.Validate(ValidCommand() with { Evidence = ["photo", "  "] }));
+        var oversizedReference = Assert.Throws<StockTransferDiscrepancyException>(() =>
+            validator.Validate(ValidCommand() with { Evidence = [new string('x', 2001)] }));
+
+        Assert.Equal("invalid_request", tooManyReferences.Code);
+        Assert.Equal("invalid_request", blankReference.Code);
+        Assert.Equal("invalid_request", oversizedReference.Code);
+    }
+
     [Fact]
     public async Task Handler_UsesAuthenticatedDestinationShopAndValidatesEmployee()
     {
