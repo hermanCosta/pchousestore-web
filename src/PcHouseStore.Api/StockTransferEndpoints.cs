@@ -14,6 +14,7 @@ public static class StockTransferEndpoints
         transfers.MapPost("/{stockTransferId:long}/dispatch", DispatchAsync);
         transfers.MapPost("/{stockTransferId:long}/receive", ReceiveAsync);
         transfers.MapPost("/{stockTransferId:long}/discrepancies", RegisterDiscrepancyAsync);
+        transfers.MapPost("/{stockTransferId:long}/discrepancies/{discrepancyId:long}/resolve", ResolveDiscrepancyAsync);
         return routes;
     }
 
@@ -231,6 +232,47 @@ public static class StockTransferEndpoints
         }
     }
 
+    private static async Task<IResult> ResolveDiscrepancyAsync(
+        long stockTransferId,
+        long discrepancyId,
+        ResolveStockTransferDiscrepancyHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IStockTransferDiscrepancyResolutionCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+
+        try
+        {
+            var result = await handler.HandleAsync(new ResolveStockTransferDiscrepancyCommand(
+                stockTransferId,
+                discrepancyId,
+                request.Reason,
+                Credentials(request.EmployeeCode, request.EmployeePassword),
+                key), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (StockTransferDiscrepancyException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("StockTransferDiscrepancyResolution").LogError(exception,
+                "StockTransfer discrepancy administrative resolution failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The StockTransfer discrepancy could not be resolved.");
+        }
+    }
+
     private static EmployeeCredentialChallenge? Credentials(string? employeeCode, string? employeePassword) =>
         employeeCode is null || employeePassword is null
             ? null
@@ -271,5 +313,10 @@ public sealed record RegisterStockTransferDiscrepancyHttpRequest(
     string? Reason,
     string? Notes,
     IReadOnlyList<string>? Evidence,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record ResolveStockTransferDiscrepancyHttpRequest(
+    string? Reason,
     string? EmployeeCode,
     string? EmployeePassword);
