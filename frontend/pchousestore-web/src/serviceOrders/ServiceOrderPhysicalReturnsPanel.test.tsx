@@ -164,7 +164,10 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
   it("registers only selected consumed ServiceOrder product quantities", async () => {
     const onChanged = vi.fn();
     render(
-      <ServiceOrderPhysicalReturnsPanel detail={detail} onChanged={onChanged} />,
+      <ServiceOrderPhysicalReturnsPanel
+        detail={detail}
+        onChanged={onChanged}
+      />,
     );
 
     const quantity = await screen.findByLabelText(
@@ -218,7 +221,10 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
       ]);
     const onChanged = vi.fn();
     render(
-      <ServiceOrderPhysicalReturnsPanel detail={detail} onChanged={onChanged} />,
+      <ServiceOrderPhysicalReturnsPanel
+        detail={detail}
+        onChanged={onChanged}
+      />,
     );
 
     expect(await screen.findByText("Return line #7101")).toBeInTheDocument();
