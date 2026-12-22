@@ -421,7 +421,7 @@ export default function ServiceOrderPhysicalReturnsPanel({
                             ...current,
                             [line.id]: value,
                           }));
-                        }
+                        }}
                       />
                     </label>
                   )}
