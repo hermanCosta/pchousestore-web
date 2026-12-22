@@ -259,7 +259,7 @@ public sealed record ReceiveStockTransferHttpRequest(
     IReadOnlyList<ReceiveStockTransferLineHttpRequest>? Lines,
     string? EmployeeCode,
     string? EmployeePassword,
-    IReadOnlyList<long>? DiscrepancyIdsToResolve);
+    IReadOnlyList<long>? DiscrepancyIdsToResolve = null);
 
 public sealed record ReceiveStockTransferLineHttpRequest(long StockTransferLineId, int QuantityReceived);
 
