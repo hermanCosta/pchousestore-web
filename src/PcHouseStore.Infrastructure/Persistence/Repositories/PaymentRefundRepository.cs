@@ -728,9 +728,6 @@ public sealed class PaymentRefundRepository(
     {
         if (target.ServiceOrder is not null)
         {
-            if (entryType.EndsWith("_PENDING", StringComparison.Ordinal))
-                return;
-
             historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
                 shopSession.CompanyId,
                 target.ServiceOrder.Id,
