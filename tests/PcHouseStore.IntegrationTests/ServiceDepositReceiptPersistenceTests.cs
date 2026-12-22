@@ -224,11 +224,36 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(1, await context.ServiceOrderHistory.CountAsync(
                 item => item.ServiceOrderId == seed.ServiceOrderId &&
                         item.EntryType == "DEPOSIT_REFUND_PENDING"));
+            var voidedRefund = await refundRepository.VoidPendingAsync(
+                new VoidPaymentRefundCommand(
+                    long.Parse(pendingRefund.TransactionId),
+                    "Customer withdrew the deposit refund request.",
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            Assert.Equal("VOIDED", voidedRefund.Status);
+            var voidedRefundHistory = await context.ServiceOrderHistory
+                .SingleAsync(item => item.ServiceOrderId == seed.ServiceOrderId &&
+                                     item.EntryType == "DEPOSIT_REFUND_VOIDED");
+            Assert.Equal(long.Parse(voidedRefund.TransactionId), voidedRefundHistory.PaymentTransactionId);
+            Assert.Null(voidedRefundHistory.ServiceOrderEventId);
+
+            var replacementPendingRefund = await refundRepository.CreatePendingAsync(
+                new CreatePaymentRefundCommand(
+                    "SERVICE_DEPOSIT",
+                    seed.ServiceDepositId,
+                    originalCashReceipt.Id,
+                    [new PaymentRefundAllocationRequest(originalCashAllocation.Id, 10m)],
+                    "Customer confirmed the deposit refund request.",
+                    null,
+                    Guid.NewGuid()),
+                actor);
+            Assert.Equal("PENDING", replacementPendingRefund.Status);
             var settledRefund = await refundRepository.SettleAsync(
                 new SettlePaymentRefundCommand(
-                    long.Parse(pendingRefund.TransactionId),
+                    long.Parse(replacementPendingRefund.TransactionId),
                     [new SettlePaymentRefundAllocationRequest(
-                        long.Parse(Assert.Single(pendingRefund.Allocations).Id),
+                        long.Parse(Assert.Single(replacementPendingRefund.Allocations).Id),
                         10m,
                         null,
                         null)],
