@@ -70,6 +70,31 @@ public sealed class StockTransferDiscrepancyApplicationTests
     }
 
     [Fact]
+    public void Validator_RejectsOversizedNotesAndEmptyIdempotencyKey()
+    {
+        var validator = new StockTransferDiscrepancyValidator();
+
+        var oversizedNotes = Assert.Throws<StockTransferDiscrepancyException>(() =>
+            validator.Validate(ValidCommand() with { Notes = new string('n', 4001) }));
+        var emptyKey = Assert.Throws<StockTransferDiscrepancyException>(() =>
+            validator.Validate(ValidCommand() with { IdempotencyKey = Guid.Empty }));
+
+        Assert.Equal("invalid_request", oversizedNotes.Code);
+        Assert.Equal("invalid_request", emptyKey.Code);
+    }
+
+    [Fact]
+    public void Validator_RejectsMissingEmployeeCredentials()
+    {
+        var exception = Assert.Throws<StockTransferDiscrepancyException>(() =>
+            new StockTransferDiscrepancyValidator().Validate(
+                ValidCommand() with { EmployeeCredentials = null }));
+
+        Assert.Equal("invalid_employee_credentials", exception.Code);
+        Assert.Equal(401, exception.StatusCode);
+    }
+
+    [Fact]
     public async Task Handler_UsesAuthenticatedDestinationShopAndValidatesEmployee()
     {
         var employee = new EmployeeValidator();
