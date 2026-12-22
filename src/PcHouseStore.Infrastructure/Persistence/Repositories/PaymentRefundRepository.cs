@@ -728,6 +728,40 @@ public sealed class PaymentRefundRepository(
     {
         if (target.ServiceOrder is not null)
         {
+            ServiceOrderHistorySourceReference source;
+            if (entryType.EndsWith("_PENDING", StringComparison.Ordinal))
+            {
+                var serviceOrderEvent = new ServiceOrderEventRecord
+                {
+                    CompanyId = shopSession.CompanyId,
+                    ServiceOrderId = target.ServiceOrder.Id,
+                    ShopId = shopSession.ShopId,
+                    EmployeeId = actor.EmployeeId,
+                    EventType = entryType,
+                    Description = description,
+                    PayloadJson = JsonSerializer.Serialize(new
+                    {
+                        paymentTransactionId = payment.Id,
+                        amount = payment.AmountApplied,
+                        currencyCode = payment.CurrencyCode,
+                        reason = payment.Reason,
+                        status = payment.Status
+                    }, JsonOptions),
+                    OccurredAt = occurredAt
+                };
+                db.ServiceOrderEvents.Add(serviceOrderEvent);
+                await db.SaveChangesAsync(cancellationToken);
+                source = new ServiceOrderHistorySourceReference(
+                    ServiceOrderHistorySourceType.ServiceOrderEvent,
+                    serviceOrderEvent.Id);
+            }
+            else
+            {
+                source = new ServiceOrderHistorySourceReference(
+                    ServiceOrderHistorySourceType.PaymentTransaction,
+                    payment.Id);
+            }
+
             historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
                 shopSession.CompanyId,
                 target.ServiceOrder.Id,
@@ -737,7 +771,7 @@ public sealed class PaymentRefundRepository(
                 entryType,
                 description,
                 occurredAt,
-                new ServiceOrderHistorySourceReference(ServiceOrderHistorySourceType.PaymentTransaction, payment.Id)));
+                source));
             return;
         }
 
