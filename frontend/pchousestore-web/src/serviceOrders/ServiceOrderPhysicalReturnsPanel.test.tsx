@@ -209,6 +209,11 @@ describe("ServiceOrderPhysicalReturnsPanel", () => {
     expect(
       await screen.findByText("Return line #7101"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(
+        "Return quantity for Replacement SSD (available: 1)",
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Inspect returned quantity" }),
     );

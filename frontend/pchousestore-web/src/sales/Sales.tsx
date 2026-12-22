@@ -1823,6 +1823,7 @@ export default function Sales() {
                         activeStockReturn.saleId === saleDetails.id && (
                           <div
                             className="sales-payment-history"
+                            role="region"
                             aria-label="Physical return inspection"
                           >
                             <h4>Return #{activeStockReturn.id} inspection</h4>

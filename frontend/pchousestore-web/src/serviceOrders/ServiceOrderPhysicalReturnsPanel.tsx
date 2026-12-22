@@ -52,6 +52,7 @@ export default function ServiceOrderPhysicalReturnsPanel({ detail }: Props) {
     let active = true;
     setLoading(true);
     setError(null);
+    setReturns([]);
     void listStockReturnsForServiceOrder(detail.id)
       .then((result) => {
         if (active) setReturns(result);
