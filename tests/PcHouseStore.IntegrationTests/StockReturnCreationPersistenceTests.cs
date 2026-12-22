@@ -34,7 +34,7 @@ public sealed class StockReturnCreationPersistenceTests
             var session = new TestShopSession(seed.CompanyId, seed.ShopId);
             var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
             var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
-            var repository = new StockReturnCreationRepository(context, session, clock);
+            var repository = new StockReturnCreationRepository(context, null!, session, clock);
             var key = Guid.NewGuid();
             var command = new CreateStockReturnCommand(
                 seed.SaleId,
@@ -110,7 +110,7 @@ public sealed class StockReturnCreationPersistenceTests
             var session = new TestShopSession(seed.CompanyId, seed.ShopId);
             var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
             var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
-            var creation = new StockReturnCreationRepository(context, session, clock);
+            var creation = new StockReturnCreationRepository(context, null!, session, clock);
             var creationKey = Guid.NewGuid();
             var created = await creation.CreateAsync(new CreateStockReturnCommand(
                 seed.SaleId,
@@ -122,7 +122,7 @@ public sealed class StockReturnCreationPersistenceTests
                 creationKey), actor);
             var line = Assert.Single(created.Lines);
 
-            var inspection = new StockReturnInspectionRepository(context, session, clock);
+            var inspection = new StockReturnInspectionRepository(context, null!, session, clock);
             var inspectionKey = Guid.NewGuid();
             var command = new InspectStockReturnLineCommand(
                 long.Parse(created.Id),
@@ -189,7 +189,7 @@ public sealed class StockReturnCreationPersistenceTests
             var session = new TestShopSession(seed.CompanyId, seed.ShopId);
             var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
             var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
-            var creation = new StockReturnCreationRepository(context, session, clock);
+            var creation = new StockReturnCreationRepository(context, null!, session, clock);
             var created = await creation.CreateAsync(new CreateStockReturnCommand(
                 seed.SaleId,
                 null,
@@ -199,7 +199,7 @@ public sealed class StockReturnCreationPersistenceTests
                 new EmployeeCredentialChallenge("employee", "secret"),
                 Guid.NewGuid()), actor);
             var originalLine = Assert.Single(created.Lines);
-            var inspection = new StockReturnInspectionRepository(context, session, clock);
+            var inspection = new StockReturnInspectionRepository(context, null!, session, clock);
             var inspectionKey = Guid.NewGuid();
             var command = new InspectStockReturnLineCommand(
                 long.Parse(created.Id),
@@ -292,7 +292,7 @@ public sealed class StockReturnCreationPersistenceTests
             var session = new TestShopSession(seed.CompanyId, seed.ShopId);
             var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
             var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
-            var creation = new StockReturnCreationRepository(context, session, clock);
+            var creation = new StockReturnCreationRepository(context, null!, session, clock);
             var created = await creation.CreateAsync(new CreateStockReturnCommand(
                 seed.SaleId,
                 null,
@@ -302,7 +302,7 @@ public sealed class StockReturnCreationPersistenceTests
                 new EmployeeCredentialChallenge("employee", "secret"),
                 Guid.NewGuid()), actor);
             var line = Assert.Single(created.Lines);
-            var inspection = new StockReturnInspectionRepository(context, session, clock);
+            var inspection = new StockReturnInspectionRepository(context, null!, session, clock);
 
             var result = await inspection.InspectAsync(new InspectStockReturnLineCommand(
                 long.Parse(created.Id),
@@ -355,7 +355,7 @@ public sealed class StockReturnCreationPersistenceTests
             var session = new TestShopSession(seed.CompanyId, seed.ShopId);
             var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
             var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
-            var created = await new StockReturnCreationRepository(context, session, clock).CreateAsync(
+            var created = await new StockReturnCreationRepository(context, null!, session, clock).CreateAsync(
                 new CreateStockReturnCommand(
                     seed.SaleId,
                     null,
@@ -414,7 +414,7 @@ public sealed class StockReturnCreationPersistenceTests
             var session = new TestShopSession(seed.CompanyId, seed.ShopId);
             var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
             var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
-            var creation = new StockReturnCreationRepository(context, session, clock);
+            var creation = new StockReturnCreationRepository(context, null!, session, clock);
             await creation.CreateAsync(new CreateStockReturnCommand(
                 seed.SaleId,
                 null,
