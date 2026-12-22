@@ -11,7 +11,12 @@ import {
   settlePaymentRefund,
   type PaymentRefund,
 } from "./paymentRefundsApi";
-import { createStockReturn } from "./stockReturnsApi";
+import {
+  createStockReturn,
+  inspectStockReturnLine,
+  type StockReturnCreated,
+  type StockReturnDisposition,
+} from "./stockReturnsApi";
 import {
   cancelSale,
   createSale,
@@ -102,6 +107,22 @@ export default function Sales() {
   const [returnEmployeeCode, setReturnEmployeeCode] = useState("");
   const [returnEmployeePassword, setReturnEmployeePassword] = useState("");
   const [returnBusy, setReturnBusy] = useState(false);
+  const [activeStockReturn, setActiveStockReturn] =
+    useState<StockReturnCreated | null>(null);
+  const [inspectionDispositions, setInspectionDispositions] = useState<
+    Record<string, StockReturnDisposition>
+  >({});
+  const [inspectionRestockQuantities, setInspectionRestockQuantities] =
+    useState<Record<string, number>>({});
+  const [inspectionEmployeeCode, setInspectionEmployeeCode] = useState("");
+  const [inspectionEmployeePassword, setInspectionEmployeePassword] =
+    useState("");
+  const [inspectionBusyLineId, setInspectionBusyLineId] = useState<
+    string | null
+  >(null);
+  const inspectionIdempotencyKeys = useRef<
+    Record<string, { identity: string; key: string }>
+  >({});
   const returnIdempotencyKey = useRef<{ identity: string; key: string } | null>(
     null,
   );
@@ -514,6 +535,14 @@ export default function Sales() {
         returnIdempotencyKey.current.key,
       );
       returnIdempotencyKey.current = null;
+      setActiveStockReturn(result);
+      setInspectionDispositions({});
+      setInspectionRestockQuantities(
+        Object.fromEntries(
+          result.lines.map((line) => [line.id, line.quantityReceived]),
+        ),
+      );
+      inspectionIdempotencyKeys.current = {};
       setReturnNotes("");
       setReturnEmployeePassword("");
       setReturnQuantities({});
@@ -531,6 +560,104 @@ export default function Sales() {
     } finally {
       setReturnEmployeePassword("");
       setReturnBusy(false);
+    }
+  }
+
+  async function inspectReceivedStockReturnLine(
+    lineId: string,
+    quantityReceived: number,
+  ) {
+    if (!activeStockReturn || inspectionBusyLineId) return;
+    const disposition = inspectionDispositions[lineId] ?? "RESTOCK";
+    const restockQuantity =
+      inspectionRestockQuantities[lineId] ?? quantityReceived;
+    if (
+      disposition === "RESTOCK" &&
+      (!Number.isInteger(restockQuantity) ||
+        restockQuantity <= 0 ||
+        restockQuantity > quantityReceived)
+    ) {
+      setError("Restock quantity must be a positive whole number not exceeding the received quantity.");
+      return;
+    }
+    if (!inspectionEmployeeCode.trim() || !inspectionEmployeePassword) {
+      setError("Enter your employee code and password to authorize this inspection.");
+      return;
+    }
+    const identity = JSON.stringify([
+      activeStockReturn.id,
+      lineId,
+      disposition,
+      disposition === "RESTOCK" ? restockQuantity : null,
+    ]);
+    if (inspectionIdempotencyKeys.current[lineId]?.identity !== identity) {
+      inspectionIdempotencyKeys.current[lineId] = {
+        identity,
+        key: crypto.randomUUID(),
+      };
+    }
+    setInspectionBusyLineId(lineId);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await inspectStockReturnLine(
+        activeStockReturn.id,
+        lineId,
+        disposition,
+        {
+          employeeCode: inspectionEmployeeCode.trim(),
+          password: inspectionEmployeePassword,
+        },
+        inspectionIdempotencyKeys.current[lineId]!.key,
+        disposition === "RESTOCK" ? restockQuantity : undefined,
+      );
+      setActiveStockReturn((current) => {
+        if (!current) return current;
+        const inspectedLines = current.lines.map((line) =>
+          line.id === lineId
+            ? { ...line, inspectionStatus: result.inspectionStatus }
+            : line,
+        );
+        if (
+          result.pendingRemainderLineId &&
+          disposition === "RESTOCK" &&
+          restockQuantity < quantityReceived
+        ) {
+          const sourceLine = current.lines.find((line) => line.id === lineId);
+          inspectedLines.push({
+            id: result.pendingRemainderLineId,
+            sourceItemId: sourceLine?.sourceItemId ?? "",
+            productCatalogItemId: sourceLine?.productCatalogItemId ?? "",
+            quantityReceived: quantityReceived - restockQuantity,
+            inspectionStatus: "PENDING_INSPECTION",
+          });
+        }
+        return { ...current, lines: inspectedLines };
+      });
+      if (
+        result.pendingRemainderLineId &&
+        disposition === "RESTOCK" &&
+        restockQuantity < quantityReceived
+      ) {
+        setInspectionRestockQuantities((current) => ({
+          ...current,
+          [result.pendingRemainderLineId!]: quantityReceived - restockQuantity,
+        }));
+      }
+      setNotice(
+        disposition === "RESTOCK"
+          ? `Return line inspected. ${restockQuantity} unit(s) restocked; any remainder remains pending inspection.`
+          : `Return line inspected and marked ${disposition.toLowerCase()}.`,
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "The returned stock line could not be inspected.",
+      );
+    } finally {
+      setInspectionEmployeePassword("");
+      setInspectionBusyLineId(null);
     }
   }
 
@@ -1596,6 +1723,105 @@ export default function Sales() {
                             : "Receive physical return"}
                         </button>
                       </form>
+                      {activeStockReturn &&
+                        activeStockReturn.saleId === saleDetails.id && (
+                          <div
+                            className="sales-payment-history"
+                            aria-label="Physical return inspection"
+                          >
+                            <h4>Return #{activeStockReturn.id} inspection</h4>
+                            <p className="form-help">
+                              RESTOCK increases sellable stock only for the accepted quantity. QUARANTINE and DISPOSE do not create inbound stock movements.
+                            </p>
+                            {activeStockReturn.lines.map((line) => (
+                              <div className="sales-line" key={line.id}>
+                                <div>
+                                  <strong>Return line #{line.id}</strong>
+                                  <span>
+                                    Qty {line.quantityReceived} · {line.inspectionStatus}
+                                  </span>
+                                </div>
+                                {line.inspectionStatus === "PENDING_INSPECTION" ? (
+                                  <>
+                                    <label className="auth-field">
+                                      Disposition
+                                      <select
+                                        value={inspectionDispositions[line.id] ?? "RESTOCK"}
+                                        onChange={(event) => {
+                                          setInspectionDispositions((current) => ({
+                                            ...current,
+                                            [line.id]: event.target.value as StockReturnDisposition,
+                                          }));
+                                          delete inspectionIdempotencyKeys.current[line.id];
+                                        }}
+                                      >
+                                        <option value="RESTOCK">Restock</option>
+                                        <option value="QUARANTINE">Quarantine</option>
+                                        <option value="DISPOSE">Dispose</option>
+                                      </select>
+                                    </label>
+                                    {(inspectionDispositions[line.id] ?? "RESTOCK") === "RESTOCK" && (
+                                      <label className="sales-quantity">
+                                        Restock quantity
+                                        <input
+                                          type="number"
+                                          min="1"
+                                          max={line.quantityReceived}
+                                          step="1"
+                                          value={inspectionRestockQuantities[line.id] ?? line.quantityReceived}
+                                          onChange={(event) => {
+                                            setInspectionRestockQuantities((current) => ({
+                                              ...current,
+                                              [line.id]: Number(event.target.value),
+                                            }));
+                                            delete inspectionIdempotencyKeys.current[line.id];
+                                          }}
+                                        />
+                                      </label>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={inspectionBusyLineId !== null}
+                                      onClick={() => void inspectReceivedStockReturnLine(line.id, line.quantityReceived)}
+                                    >
+                                      {inspectionBusyLineId === line.id ? "Inspecting…" : "Confirm inspection"}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <span className="form-help">Inspection completed.</span>
+                                )}
+                              </div>
+                            ))}
+                            {activeStockReturn.lines.every(
+                              (line) => line.inspectionStatus !== "PENDING_INSPECTION",
+                            ) && (
+                              <p className="auth-notice" role="status">
+                                All received quantities in this return have been inspected.
+                              </p>
+                            )}
+                            <div className="sales-employee-challenge">
+                              <label className="auth-field">
+                                Employee code for inspection
+                                <input
+                                  autoComplete="username"
+                                  value={inspectionEmployeeCode}
+                                  onChange={(event) => setInspectionEmployeeCode(event.target.value)}
+                                  required
+                                />
+                              </label>
+                              <label className="auth-field">
+                                Employee password for inspection
+                                <input
+                                  type="password"
+                                  autoComplete="current-password"
+                                  value={inspectionEmployeePassword}
+                                  onChange={(event) => setInspectionEmployeePassword(event.target.value)}
+                                  required
+                                />
+                              </label>
+                            </div>
+                          </div>
+                        )}
                     </section>
                   )}
 

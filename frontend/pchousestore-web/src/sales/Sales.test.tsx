@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Sales from "./Sales";
 import { createPaymentRefund, settlePaymentRefund } from "./paymentRefundsApi";
-import { createStockReturn } from "./stockReturnsApi";
+import { createStockReturn, inspectStockReturnLine } from "./stockReturnsApi";
 import {
   cancelSale,
   createSale,
@@ -19,6 +19,7 @@ import {
 
 vi.mock("./stockReturnsApi", () => ({
   createStockReturn: vi.fn(),
+  inspectStockReturnLine: vi.fn(),
 }));
 
 vi.mock("./paymentRefundsApi", () => ({
@@ -113,6 +114,16 @@ describe("Sales workspace", () => {
       deliveredAtUtc: "2026-12-16T11:00:00Z",
       deliveredByEmployeeId: 91,
       employeeNameSnapshot: "Delivery Employee",
+    });
+    vi.mocked(inspectStockReturnLine).mockReset().mockResolvedValue({
+      stockReturnId: "9501",
+      stockReturnLineId: "9601",
+      inspectionStatus: "INSPECTED",
+      disposition: "RESTOCK",
+      inspectedAtUtc: "2026-12-18T12:10:00Z",
+      inspectedByEmployeeId: 91,
+      employeeNameSnapshot: "Inspection Employee",
+      pendingRemainderLineId: null,
     });
     vi.mocked(createStockReturn)
       .mockReset()
@@ -585,6 +596,56 @@ describe("Sales workspace", () => {
         /Physical return #9501 received.*pending inspection/,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("inspects a received return line and confirms the RESTOCK disposition", async () => {
+    const user = userEvent.setup();
+    const settledRefund = {
+      transactionId: "9001",
+      targetKind: "SALE" as const,
+      targetId: "1001",
+      originalTransactionId: "7001",
+      kind: "REFUND" as const,
+      status: "SETTLED" as const,
+      amountApplied: 15,
+      currencyCode: "EUR" as const,
+      reason: "Customer returned item",
+      createdAtUtc: "2026-12-18T11:00:00Z",
+      settledAtUtc: "2026-12-18T11:05:00Z",
+      allocations: [],
+    };
+    vi.mocked(getSaleDetails).mockResolvedValue({
+      ...saleDetails,
+      status: "DELIVERED",
+      refunds: [settledRefund],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByRole("region", { name: "Register physical return" });
+    await user.clear(screen.getByLabelText("Return quantity for Laptop (sold: 3)"));
+    await user.type(screen.getByLabelText("Return quantity for Laptop (sold: 3)"), "2");
+    await user.type(screen.getByLabelText("Employee code for physical return"), "EMP001");
+    await user.type(screen.getByLabelText("Employee password for physical return"), "secret");
+    await user.click(screen.getByRole("button", { name: "Receive physical return" }));
+
+    await screen.findByRole("region", { name: "Physical return inspection" });
+    await user.type(screen.getByLabelText("Employee code for inspection"), "EMP001");
+    await user.type(screen.getByLabelText("Employee password for inspection"), "secret");
+    await user.click(screen.getByRole("button", { name: "Confirm inspection" }));
+
+    await waitFor(() =>
+      expect(inspectStockReturnLine).toHaveBeenCalledWith(
+        "9501",
+        "9601",
+        "RESTOCK",
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+        2,
+      ),
+    );
+    expect(await screen.findByText("Inspection completed.")).toBeInTheDocument();
   });
 
   it("does not expose physical return for a delivered Sale without a settled refund", async () => {
