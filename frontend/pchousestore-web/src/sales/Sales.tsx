@@ -661,30 +661,74 @@ export default function Sales() {
         inspectionIdempotencyKeys.current[lineId]!.key,
         disposition === "RESTOCK" ? restockQuantity : undefined,
       );
-      const refreshedReturns = await listStockReturnsForSale(
-        activeStockReturn.saleId!,
-      );
-      const refreshedReturn =
-        refreshedReturns.find((stockReturn) =>
-          stockReturn.lines.some(
-            (line) => line.inspectionStatus === "PENDING_INSPECTION",
-          ),
-        ) ??
-        refreshedReturns.find(
-          (stockReturn) => stockReturn.id === activeStockReturn.id,
-        ) ??
-        null;
-      setActiveStockReturn(refreshedReturn);
-      if (refreshedReturn) {
-        setInspectionRestockQuantities((current) => ({
-          ...current,
-          ...Object.fromEntries(
-            refreshedReturn.lines.map((line) => [
-              line.id,
-              current[line.id] ?? line.quantityReceived,
-            ]),
-          ),
-        }));
+      try {
+        const refreshedReturns = await listStockReturnsForSale(
+          activeStockReturn.saleId!,
+        );
+        const refreshedReturn =
+          refreshedReturns.find((stockReturn) =>
+            stockReturn.lines.some(
+              (line) => line.inspectionStatus === "PENDING_INSPECTION",
+            ),
+          ) ??
+          refreshedReturns.find(
+            (stockReturn) => stockReturn.id === activeStockReturn.id,
+          ) ??
+          null;
+        setActiveStockReturn(refreshedReturn);
+        if (refreshedReturn) {
+          setInspectionRestockQuantities((current) => ({
+            ...current,
+            ...Object.fromEntries(
+              refreshedReturn.lines.map((line) => [
+                line.id,
+                current[line.id] ?? line.quantityReceived,
+              ]),
+            ),
+          }));
+        }
+      } catch {
+        setActiveStockReturn((current) => {
+          if (!current) return current;
+          const inspectedLines = current.lines.map((line) =>
+            line.id === lineId
+              ? {
+                  ...line,
+                  inspectionStatus: result.inspectionStatus,
+                  disposition,
+                }
+              : line,
+          );
+          if (
+            result.pendingRemainderLineId &&
+            disposition === "RESTOCK" &&
+            restockQuantity < quantityReceived
+          ) {
+            const sourceLine = current.lines.find((line) => line.id === lineId);
+            inspectedLines.push({
+              id: result.pendingRemainderLineId,
+              sourceItemId: sourceLine?.sourceItemId ?? "",
+              productCatalogItemId: sourceLine?.productCatalogItemId ?? "",
+              quantityReceived: quantityReceived - restockQuantity,
+              inspectionStatus: "PENDING_INSPECTION",
+              disposition: null,
+              inspectedByEmployeeId: null,
+              inspectedAtUtc: null,
+              notes: null,
+            });
+          }
+          return { ...current, lines: inspectedLines };
+        });
+        if (
+          result.pendingRemainderLineId &&
+          disposition === "RESTOCK" &&
+          restockQuantity < quantityReceived
+        ) {
+          setInspectionRestockQuantities((current) => ({
+            ...current,
+            [result.pendingRemainderLineId!]: quantityReceived - restockQuantity,
+          }));
+        }
       }
       setNotice(
         disposition === "RESTOCK"
