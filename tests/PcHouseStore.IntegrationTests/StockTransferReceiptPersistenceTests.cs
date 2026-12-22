@@ -77,6 +77,58 @@ public sealed class StockTransferReceiptPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task ReceiveAsync_RejectsReusingIdempotencyKeyWithDifferentPayload()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_receipt_idempotency_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 5);
+            var transferId = await CreateAndDispatchAsync(context, seed, 3);
+            var lineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", transferId));
+            var repository = new StockTransferReceiptRepository(context, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Receipt Actor", "EMPLOYEE");
+            var key = Guid.NewGuid();
+            var original = new ReceiveStockTransferCommand(
+                transferId, [new StockTransferReceiptLineSelection(lineId, 1)],
+                new EmployeeCredentialChallenge("employee", "secret"), key);
+            var conflicting = original with
+            {
+                Lines = [new StockTransferReceiptLineSelection(lineId, 2)]
+            };
+
+            var received = await repository.ReceiveAsync(
+                original, seed.CompanyId, seed.DestinationShopId, actor);
+            var exception = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+                repository.ReceiveAsync(conflicting, seed.CompanyId, seed.DestinationShopId, actor));
+
+            Assert.Equal("idempotency_key_reused", exception.Code);
+            Assert.Equal(409, exception.StatusCode);
+            Assert.Equal("PARTIALLY_RECEIVED", await TextAsync(context,
+                "SELECT status FROM stock_transfer WHERE id = @transfer", ("transfer", transferId)));
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT quantity_received FROM stock_transfer_line WHERE id = @line", ("line", lineId)));
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM inventory_movement WHERE stock_transfer_line_id = @line AND movement_kind = 'TRANSFER_IN'",
+                ("line", lineId)));
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM idempotency_record WHERE shop_id = @shop AND operation_code = 'STOCK_TRANSFER_RECEIVE'",
+                ("shop", seed.DestinationShopId)));
+            Assert.Equal(1, received.Lines.Single().QuantityReceivedTotal);
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task ReceiveAsync_RejectsOverReceiptAndWrongDestinationWithoutInventoryMovement()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
