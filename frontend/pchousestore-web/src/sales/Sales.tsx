@@ -261,7 +261,9 @@ export default function Sales() {
           stockReturn.lines.some(
             (line) => line.inspectionStatus === "PENDING_INSPECTION",
           ),
-        ) ?? stockReturns[0] ?? null;
+        ) ??
+        stockReturns[0] ??
+        null;
       setActiveStockReturn(activeReturn);
       if (activeReturn) {
         setInspectionRestockQuantities(
@@ -586,7 +588,10 @@ export default function Sales() {
           setActiveStockReturn(latestReturn);
           setInspectionRestockQuantities(
             Object.fromEntries(
-              latestReturn.lines.map((line) => [line.id, line.quantityReceived]),
+              latestReturn.lines.map((line) => [
+                line.id,
+                line.quantityReceived,
+              ]),
             ),
           );
         }
@@ -627,11 +632,15 @@ export default function Sales() {
         restockQuantity <= 0 ||
         restockQuantity > quantityReceived)
     ) {
-      setError("Restock quantity must be a positive whole number not exceeding the received quantity.");
+      setError(
+        "Restock quantity must be a positive whole number not exceeding the received quantity.",
+      );
       return;
     }
     if (!inspectionEmployeeCode.trim() || !inspectionEmployeePassword) {
-      setError("Enter your employee code and password to authorize this inspection.");
+      setError(
+        "Enter your employee code and password to authorize this inspection.",
+      );
       return;
     }
     const identity = JSON.stringify([
@@ -726,7 +735,8 @@ export default function Sales() {
         ) {
           setInspectionRestockQuantities((current) => ({
             ...current,
-            [result.pendingRemainderLineId!]: quantityReceived - restockQuantity,
+            [result.pendingRemainderLineId!]:
+              quantityReceived - restockQuantity,
           }));
         }
       }
@@ -1817,36 +1827,50 @@ export default function Sales() {
                           >
                             <h4>Return #{activeStockReturn.id} inspection</h4>
                             <p className="form-help">
-                              RESTOCK increases sellable stock only for the accepted quantity. QUARANTINE and DISPOSE do not create inbound stock movements.
+                              RESTOCK increases sellable stock only for the
+                              accepted quantity. QUARANTINE and DISPOSE do not
+                              create inbound stock movements.
                             </p>
                             {activeStockReturn.lines.map((line) => (
                               <div className="sales-line" key={line.id}>
                                 <div>
                                   <strong>Return line #{line.id}</strong>
                                   <span>
-                                    Qty {line.quantityReceived} · {line.inspectionStatus}
+                                    Qty {line.quantityReceived} ·{" "}
+                                    {line.inspectionStatus}
                                   </span>
                                 </div>
-                                {line.inspectionStatus === "PENDING_INSPECTION" ? (
+                                {line.inspectionStatus ===
+                                "PENDING_INSPECTION" ? (
                                   <>
                                     <label className="auth-field">
                                       Disposition
                                       <select
-                                        value={inspectionDispositions[line.id] ?? "RESTOCK"}
+                                        value={
+                                          inspectionDispositions[line.id] ??
+                                          "RESTOCK"
+                                        }
                                         onChange={(event) => {
-                                          setInspectionDispositions((current) => ({
-                                            ...current,
-                                            [line.id]: event.target.value as StockReturnDisposition,
-                                          }));
-                                          delete inspectionIdempotencyKeys.current[line.id];
+                                          setInspectionDispositions(
+                                            (current) => ({
+                                              ...current,
+                                              [line.id]: event.target
+                                                .value as StockReturnDisposition,
+                                            }),
+                                          );
+                                          delete inspectionIdempotencyKeys
+                                            .current[line.id];
                                         }}
                                       >
                                         <option value="RESTOCK">Restock</option>
-                                        <option value="QUARANTINE">Quarantine</option>
+                                        <option value="QUARANTINE">
+                                          Quarantine
+                                        </option>
                                         <option value="DISPOSE">Dispose</option>
                                       </select>
                                     </label>
-                                    {(inspectionDispositions[line.id] ?? "RESTOCK") === "RESTOCK" && (
+                                    {(inspectionDispositions[line.id] ??
+                                      "RESTOCK") === "RESTOCK" && (
                                       <label className="sales-quantity">
                                         Restock quantity
                                         <input
@@ -1854,13 +1878,22 @@ export default function Sales() {
                                           min="1"
                                           max={line.quantityReceived}
                                           step="1"
-                                          value={inspectionRestockQuantities[line.id] ?? line.quantityReceived}
+                                          value={
+                                            inspectionRestockQuantities[
+                                              line.id
+                                            ] ?? line.quantityReceived
+                                          }
                                           onChange={(event) => {
-                                            setInspectionRestockQuantities((current) => ({
-                                              ...current,
-                                              [line.id]: Number(event.target.value),
-                                            }));
-                                            delete inspectionIdempotencyKeys.current[line.id];
+                                            setInspectionRestockQuantities(
+                                              (current) => ({
+                                                ...current,
+                                                [line.id]: Number(
+                                                  event.target.value,
+                                                ),
+                                              }),
+                                            );
+                                            delete inspectionIdempotencyKeys
+                                              .current[line.id];
                                           }}
                                         />
                                       </label>
@@ -1868,21 +1901,32 @@ export default function Sales() {
                                     <button
                                       type="button"
                                       disabled={inspectionBusyLineId !== null}
-                                      onClick={() => void inspectReceivedStockReturnLine(line.id, line.quantityReceived)}
+                                      onClick={() =>
+                                        void inspectReceivedStockReturnLine(
+                                          line.id,
+                                          line.quantityReceived,
+                                        )
+                                      }
                                     >
-                                      {inspectionBusyLineId === line.id ? "Inspecting…" : "Confirm inspection"}
+                                      {inspectionBusyLineId === line.id
+                                        ? "Inspecting…"
+                                        : "Confirm inspection"}
                                     </button>
                                   </>
                                 ) : (
-                                  <span className="form-help">Inspection completed.</span>
+                                  <span className="form-help">
+                                    Inspection completed.
+                                  </span>
                                 )}
                               </div>
                             ))}
                             {activeStockReturn.lines.every(
-                              (line) => line.inspectionStatus !== "PENDING_INSPECTION",
+                              (line) =>
+                                line.inspectionStatus !== "PENDING_INSPECTION",
                             ) && (
                               <p className="auth-notice" role="status">
-                                All received quantities in this return have been inspected.
+                                All received quantities in this return have been
+                                inspected.
                               </p>
                             )}
                             <div className="sales-employee-challenge">
@@ -1891,7 +1935,11 @@ export default function Sales() {
                                 <input
                                   autoComplete="username"
                                   value={inspectionEmployeeCode}
-                                  onChange={(event) => setInspectionEmployeeCode(event.target.value)}
+                                  onChange={(event) =>
+                                    setInspectionEmployeeCode(
+                                      event.target.value,
+                                    )
+                                  }
                                   required
                                 />
                               </label>
@@ -1901,7 +1949,11 @@ export default function Sales() {
                                   type="password"
                                   autoComplete="current-password"
                                   value={inspectionEmployeePassword}
-                                  onChange={(event) => setInspectionEmployeePassword(event.target.value)}
+                                  onChange={(event) =>
+                                    setInspectionEmployeePassword(
+                                      event.target.value,
+                                    )
+                                  }
                                   required
                                 />
                               </label>

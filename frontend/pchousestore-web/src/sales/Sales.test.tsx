@@ -774,16 +774,37 @@ describe("Sales workspace", () => {
     await screen.findByText("#1001");
     await user.click(screen.getByRole("button", { name: "View details" }));
     await screen.findByRole("region", { name: "Register physical return" });
-    await user.clear(screen.getByLabelText("Return quantity for Laptop (sold: 3)"));
-    await user.type(screen.getByLabelText("Return quantity for Laptop (sold: 3)"), "2");
-    await user.type(screen.getByLabelText("Employee code for physical return"), "EMP001");
-    await user.type(screen.getByLabelText("Employee password for physical return"), "secret");
-    await user.click(screen.getByRole("button", { name: "Receive physical return" }));
+    await user.clear(
+      screen.getByLabelText("Return quantity for Laptop (sold: 3)"),
+    );
+    await user.type(
+      screen.getByLabelText("Return quantity for Laptop (sold: 3)"),
+      "2",
+    );
+    await user.type(
+      screen.getByLabelText("Employee code for physical return"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for physical return"),
+      "secret",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Receive physical return" }),
+    );
 
     await screen.findByRole("region", { name: "Physical return inspection" });
-    await user.type(screen.getByLabelText("Employee code for inspection"), "EMP001");
-    await user.type(screen.getByLabelText("Employee password for inspection"), "secret");
-    await user.click(screen.getByRole("button", { name: "Confirm inspection" }));
+    await user.type(
+      screen.getByLabelText("Employee code for inspection"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for inspection"),
+      "secret",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirm inspection" }),
+    );
 
     await waitFor(() =>
       expect(inspectStockReturnLine).toHaveBeenCalledWith(
@@ -795,7 +816,9 @@ describe("Sales workspace", () => {
         2,
       ),
     );
-    expect(await screen.findByText("Inspection completed.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Inspection completed."),
+    ).toBeInTheDocument();
   });
 
   it("does not expose physical return for a delivered Sale without a settled refund", async () => {
