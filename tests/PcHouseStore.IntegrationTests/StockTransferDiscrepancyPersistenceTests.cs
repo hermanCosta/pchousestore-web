@@ -313,6 +313,30 @@ public sealed class StockTransferDiscrepancyPersistenceTests
         finally { await DropSchemaAsync(scenario.ConnectionString, scenario.Schema); }
     }
 
+    [PostgreSqlFact]
+    public async Task Persistence_RejectsCorrectiveTransferResolutionWithoutTransferReference()
+    {
+        var scenario = await CreateDiscrepancyScenarioAsync("missing_corrective_transfer");
+        await using var context = scenario.Context;
+        try
+        {
+            var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+                ExecuteAsync(context, """
+                    UPDATE stock_transfer_discrepancy
+                    SET status = 'RESOLVED_BY_CORRECTIVE_TRANSFER',
+                        resolved_at = now(),
+                        resolved_by_employee_id = @employee,
+                        resolution_reason = 'Corrective transfer completed'
+                    WHERE id = @id
+                    """, ("employee", scenario.EmployeeId), ("id", scenario.DiscrepancyId)));
+
+            Assert.Equal("23514", exception.SqlState);
+            Assert.Equal("OPEN", await TextAsync(context,
+                "SELECT status FROM stock_transfer_discrepancy WHERE id = @id", ("id", scenario.DiscrepancyId)));
+        }
+        finally { await DropSchemaAsync(scenario.ConnectionString, scenario.Schema); }
+    }
+
     private static RegisterStockTransferDiscrepancyCommand Command(long transferId, long lineId) =>
         new(transferId, lineId, "SHORT", 2, 1, "Short quantity", null, [],
             new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
