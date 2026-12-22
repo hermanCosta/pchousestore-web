@@ -160,8 +160,42 @@ public sealed class PaymentReceiptRepository(
             if (order.BalanceDue == 0m && order.Status == "FIXED")
                 try
                 {
-                    await stockConsumer.ConsumeFixedServiceOrderReservationsAsync(
-                        order.Id, companyId, shopId, actor.EmployeeId, order.DisplayNumber, now, cancellationToken);
+                    var stockConsumption = await stockConsumer.ConsumeFixedServiceOrderReservationsAsync(
+                        order.Id,
+                        companyId,
+                        shopId,
+                        actor.EmployeeId,
+                        order.DisplayNumber,
+                        now,
+                        cancellationToken);
+                    if (stockConsumption.Lines.Count > 0)
+                    {
+                        var stockDescription = $"Consumed {stockConsumption.TotalQuantity} reserved Product unit(s) for ServiceOrder {order.DisplayNumber} after full financial settlement.";
+                        var stockEvent = new ServiceOrderEventRecord
+                        {
+                            CompanyId = companyId,
+                            ServiceOrderId = order.Id,
+                            ShopId = shopId,
+                            EmployeeId = actor.EmployeeId,
+                            EventType = "SERVICE_ORDER_PARTS_CONSUMED_ON_SETTLEMENT",
+                            Description = stockDescription,
+                            PayloadJson = JsonSerializer.Serialize(new
+                            {
+                                serviceOrderId = order.Id,
+                                displayNumber = order.DisplayNumber,
+                                totalQuantity = stockConsumption.TotalQuantity,
+                                lines = stockConsumption.Lines
+                            }, JsonOptions),
+                            OccurredAt = now
+                        };
+                        db.ServiceOrderEvents.Add(stockEvent);
+                        await db.SaveChangesAsync(cancellationToken);
+                        historyRepository.StageAppend(new ServiceOrderHistoryAppendData(
+                            companyId, order.Id, shopId, actor.EmployeeId, actor.EmployeeNameSnapshot,
+                            "STOCK_CONSUMPTION", stockDescription, now,
+                            new ServiceOrderHistorySourceReference(
+                                ServiceOrderHistorySourceType.ServiceOrderEvent, stockEvent.Id)));
+                    }
                 }
                 catch (StockSettlementException exception)
                 {

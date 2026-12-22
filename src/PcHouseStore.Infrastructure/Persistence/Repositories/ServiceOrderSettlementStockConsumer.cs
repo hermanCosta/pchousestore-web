@@ -9,7 +9,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Repositories;
 public sealed class ServiceOrderSettlementStockConsumer(PcHouseStoreDbContext db)
     : IServiceOrderSettlementStockConsumer
 {
-    public async Task ConsumeFixedServiceOrderReservationsAsync(
+    public async Task<ServiceOrderSettlementStockConsumptionResult> ConsumeFixedServiceOrderReservationsAsync(
         long serviceOrderId,
         long companyId,
         long shopId,
@@ -46,6 +46,7 @@ public sealed class ServiceOrderSettlementStockConsumer(PcHouseStoreDbContext db
                 """)
             .ToDictionaryAsync(x => x.Id, cancellationToken);
 
+        var consumedLines = new List<ServiceOrderSettlementStockConsumptionLine>();
         foreach (var reservation in activeLines)
         {
             var line = reservation.Line;
@@ -71,6 +72,10 @@ public sealed class ServiceOrderSettlementStockConsumer(PcHouseStoreDbContext db
                 Reason = $"Service order {displayNumber} full financial settlement.",
                 InventoryReservationLineId = line.Id
             });
+            consumedLines.Add(new ServiceOrderSettlementStockConsumptionLine(
+                line.Id, line.ProductCatalogItemId, quantity));
         }
+
+        return new ServiceOrderSettlementStockConsumptionResult(consumedLines);
     }
 }

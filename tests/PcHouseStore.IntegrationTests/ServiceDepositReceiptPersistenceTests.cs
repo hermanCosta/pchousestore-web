@@ -275,6 +275,15 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.Equal(seed.CompanyId, stockConsumer.CompanyId);
             Assert.Equal(seed.ShopId, stockConsumer.ShopId);
             Assert.Equal(seed.EmployeeId, stockConsumer.EmployeeId);
+            var stockHistory = await context.ServiceOrderHistory.SingleAsync(
+                item => item.EntryType == "STOCK_CONSUMPTION");
+            Assert.Equal("Consumed 2 reserved Product unit(s) for ServiceOrder 1 after full financial settlement.",
+                stockHistory.Description);
+            Assert.NotNull(stockHistory.ServiceOrderEventId);
+            var stockEvent = await context.ServiceOrderEvents.SingleAsync(
+                item => item.EventType == "SERVICE_ORDER_PARTS_CONSUMED_ON_SETTLEMENT");
+            Assert.Equal(stockEvent.Id, stockHistory.ServiceOrderEventId);
+            Assert.Contains("\"totalQuantity\":2", stockEvent.PayloadJson);
 
             var cashClosingRepository = new CashClosingRepository(context, session, TimeProvider.System);
             var openedClosing = await cashClosingRepository.OpenAsync(
@@ -526,7 +535,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
         public long ShopId { get; private set; }
         public long EmployeeId { get; private set; }
 
-        public Task ConsumeFixedServiceOrderReservationsAsync(
+        public Task<ServiceOrderSettlementStockConsumptionResult> ConsumeFixedServiceOrderReservationsAsync(
             long serviceOrderId,
             long companyId,
             long shopId,
@@ -540,7 +549,10 @@ public sealed class ServiceDepositReceiptPersistenceTests
             CompanyId = companyId;
             ShopId = shopId;
             EmployeeId = employeeId;
-            return Task.CompletedTask;
+            return Task.FromResult(new ServiceOrderSettlementStockConsumptionResult(
+            [
+                new ServiceOrderSettlementStockConsumptionLine(123, 456, 2)
+            ]));
         }
     }
 

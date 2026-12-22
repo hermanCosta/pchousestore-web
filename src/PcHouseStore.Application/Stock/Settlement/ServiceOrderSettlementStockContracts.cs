@@ -1,12 +1,23 @@
 namespace PcHouseStore.Application.Stock.Settlement;
 
+public sealed record ServiceOrderSettlementStockConsumptionLine(
+    long ReservationLineId,
+    long ProductCatalogItemId,
+    int QuantityConsumed);
+
+public sealed record ServiceOrderSettlementStockConsumptionResult(
+    IReadOnlyList<ServiceOrderSettlementStockConsumptionLine> Lines)
+{
+    public int TotalQuantity => Lines.Sum(line => line.QuantityConsumed);
+}
+
 /// <summary>
 /// Consumes active ServiceOrder reservations as part of the caller's financial transaction.
 /// Implementations must not save or commit independently.
 /// </summary>
 public interface IServiceOrderSettlementStockConsumer
 {
-    Task ConsumeFixedServiceOrderReservationsAsync(
+    Task<ServiceOrderSettlementStockConsumptionResult> ConsumeFixedServiceOrderReservationsAsync(
         long serviceOrderId,
         long companyId,
         long shopId,
