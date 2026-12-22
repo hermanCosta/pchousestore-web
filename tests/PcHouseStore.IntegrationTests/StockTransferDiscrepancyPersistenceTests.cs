@@ -286,6 +286,74 @@ public sealed class StockTransferDiscrepancyPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task ResolveAsync_ResolvesAdministrativelyWithAuditAndIdempotentReplayWithoutStockMovement()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_discrepancy_admin_resolution_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var seed = await SeedAsync(context, 5);
+            var transferId = await CreateAndDispatchAsync(context, seed, 3);
+            var lineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", transferId));
+            var discrepancy = await new StockTransferDiscrepancyRepository(context, TimeProvider.System).RegisterAsync(
+                Command(transferId, lineId), seed.CompanyId, seed.DestinationShopId,
+                new ValidatedEmployee(seed.EmployeeId, "Reporter", "EMPLOYEE"));
+            var repository = new StockTransferDiscrepancyResolutionRepository(context, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Manager Actor", "MANAGER");
+            var command = new ResolveStockTransferDiscrepancyCommand(
+                transferId, discrepancy.Id, "Verified through administrative investigation",
+                new EmployeeCredentialChallenge("manager", "secret"), Guid.NewGuid());
+
+            var movementsBefore = await ScalarAsync(context,
+                "SELECT COUNT(*) FROM inventory_movement WHERE stock_transfer_line_id = @line", ("line", lineId));
+            var resolved = await repository.ResolveAsync(
+                command, seed.CompanyId, seed.DestinationShopId, actor);
+            var replay = await repository.ResolveAsync(
+                command, seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("RESOLVED_ADMINISTRATIVELY", resolved.Status);
+            Assert.Equal("Verified through administrative investigation", resolved.ResolutionReason);
+            Assert.Equal(seed.EmployeeId, resolved.ResolvedByEmployeeId);
+            Assert.Equal("Manager Actor", resolved.EmployeeNameSnapshot);
+            Assert.Equal(resolved.Id, replay.Id);
+            Assert.Equal(resolved.ResolvedAtUtc, replay.ResolvedAtUtc);
+            Assert.Equal("RESOLVED_ADMINISTRATIVELY", await TextAsync(context,
+                "SELECT status FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal("Verified through administrative investigation", await TextAsync(context,
+                "SELECT resolution_reason FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal(seed.EmployeeId, await ScalarAsync(context,
+                "SELECT resolved_by_employee_id FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal("Short quantity", await TextAsync(context,
+                "SELECT reason FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal("IN_TRANSIT", await TextAsync(context,
+                "SELECT status FROM stock_transfer WHERE id = @transfer", ("transfer", transferId)));
+            Assert.Equal(movementsBefore, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM inventory_movement WHERE stock_transfer_line_id = @line", ("line", lineId)));
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM idempotency_record WHERE shop_id = @shop AND operation_code = 'STOCK_TRANSFER_DISCREPANCY_RESOLVE'",
+                ("shop", seed.DestinationShopId)));
+
+            var alreadyResolved = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(() =>
+                repository.ResolveAsync(
+                    command with { IdempotencyKey = Guid.NewGuid() },
+                    seed.CompanyId, seed.DestinationShopId, actor));
+            Assert.Equal("stock_transfer_discrepancy_conflict", alreadyResolved.Code);
+            Assert.Equal(409, alreadyResolved.StatusCode);
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task Persistence_RejectsDeletingDiscrepancyAuditRecord()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
