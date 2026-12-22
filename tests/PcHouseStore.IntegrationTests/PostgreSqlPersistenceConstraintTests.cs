@@ -160,7 +160,8 @@ public sealed class PostgreSqlPersistenceConstraintTests
                     'service_order_history'::regclass,
                     'deposit_application'::regclass,
                     'service_order_transfer_event'::regclass,
-                    'stock_return_line'::regclass
+                    'stock_return_line'::regclass,
+                    'stock_transfer_discrepancy'::regclass
                   )
                 """);
 
@@ -171,6 +172,9 @@ public sealed class PostgreSqlPersistenceConstraintTests
             Assert.Contains(constraints, value => value.StartsWith("ck_transfer_event_financial_reference_shape|", StringComparison.Ordinal));
             Assert.Contains(constraints, value => value.StartsWith("ck_stock_return_line_source_xor|", StringComparison.Ordinal));
             Assert.Contains(constraints, value => value.StartsWith("ck_stock_return_line_inspection|", StringComparison.Ordinal));
+            Assert.Contains(
+                constraints,
+                value => value.StartsWith("ck_stock_transfer_discrepancy_resolution|", StringComparison.Ordinal));
 
             var indexes = await ReadCatalogAsync(
                 context,
@@ -220,6 +224,19 @@ public sealed class PostgreSqlPersistenceConstraintTests
                      corrects_history_entry_id, created_at)
                 VALUES (4, 1, 1, 1, 1, 'Employee', 'CORRECTION', 'Self correction', 4, now())
                 """);
+
+            await AssertCheckViolationAsync(
+                context,
+                """
+                INSERT INTO stock_transfer_discrepancy
+                    (transfer_id, company_id, discrepancy_type, expected_quantity,
+                     observed_quantity, reason, employee_id, reported_at, status,
+                     resolved_at, resolved_by_employee_id, resolution_reason)
+                VALUES
+                    (1, 1, 'OTHER', 1, 1, 'Observed discrepancy', 1, now(),
+                     'RESOLVED_BY_RECEIPT', now(), 1, NULL)
+                """,
+                "ck_stock_transfer_discrepancy_resolution");
 
             await AssertCheckViolationAsync(
                 context,
