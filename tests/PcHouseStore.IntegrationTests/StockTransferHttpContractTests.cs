@@ -295,6 +295,28 @@ public sealed class StockTransferHttpContractTests
     }
 
     [Fact]
+    public async Task RegisterDiscrepancyEndpoint_RejectsMissingRequestBodyBeforeCallingHandler()
+    {
+        var handler = new StubStockTransferDiscrepancyHandler(new StockTransferDiscrepancyRegisteredDto(
+            4001, 1001, 2001, "SHORT", 4, 3, "One unit missing", null,
+            [], 30, "Employee Name", DateTime.UtcNow, "OPEN"));
+        var context = CreateContext(out var body, out var loggerFactory, out var services);
+        using var serviceProvider = services;
+        var endpoint = typeof(StockTransferEndpoints).GetMethod(
+            "RegisterDiscrepancyAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint.Invoke(null,
+            [1001L, null, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Command);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("invalid_request", json.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
     public async Task RegisterDiscrepancyEndpoint_RejectsInvalidIdempotencyKeyBeforeCallingHandler()
     {
         var handler = new StubStockTransferDiscrepancyHandler(new StockTransferDiscrepancyRegisteredDto(
