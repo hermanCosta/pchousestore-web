@@ -456,6 +456,31 @@ public sealed class ServiceDepositReceiptPersistenceTests
             Assert.NotNull(settledHistory.PaymentTransactionId);
             Assert.Null(settledHistory.ServiceOrderEventId);
             Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
+
+            var pendingVoidRefund = await refundRepository.CreatePendingAsync(
+                new CreatePaymentRefundCommand(
+                    "SERVICE_ORDER",
+                    seed.ServiceOrderId,
+                    originalCashReceipt.Id,
+                    [new PaymentRefundAllocationRequest(originalCashAllocation.Id, 5m)],
+                    "Customer changed the refund request.",
+                    null,
+                    Guid.NewGuid()),
+                manager);
+            var voidedRefund = await refundRepository.VoidPendingAsync(
+                new VoidPaymentRefundCommand(
+                    long.Parse(pendingVoidRefund.TransactionId),
+                    "Customer withdrew the refund request.",
+                    null,
+                    Guid.NewGuid()),
+                manager);
+
+            Assert.Equal("VOIDED", voidedRefund.Status);
+            var voidedHistory = await context.ServiceOrderHistory
+                .SingleAsync(entry => entry.EntryType == "PAYMENT_REFUND_VOIDED");
+            Assert.Equal(long.Parse(voidedRefund.TransactionId), voidedHistory.PaymentTransactionId);
+            Assert.Null(voidedHistory.ServiceOrderEventId);
+            Assert.Equal(5, await context.ServiceOrderHistory.CountAsync());
         }
         finally
         {
