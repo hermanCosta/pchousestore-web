@@ -230,6 +230,93 @@ public sealed class StockTransferHttpContractTests
         Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
     }
 
+
+    [Fact]
+    public async Task RegisterDiscrepancyEndpoint_MapsRequestAndReturns201WithoutExposingCredentials()
+    {
+        var resource = new StockTransferDiscrepancyRegisteredDto(
+            4001, 1001, 2001, "SHORT", 4, 3, "One unit missing",
+            "Counted at destination", ["photo:1"], 30, "Employee Name", DateTime.UtcNow, "OPEN");
+        var handler = new StubStockTransferDiscrepancyHandler(resource);
+        var context = CreateContext(out var body, out var loggerFactory, out var services);
+        using var serviceProvider = services;
+        var request = new RegisterStockTransferDiscrepancyHttpRequest(
+            2001, "SHORT", 4, 3, "One unit missing", "Counted at destination",
+            ["photo:1"], "EMP001", "secret");
+        var key = Guid.NewGuid();
+        var endpoint = typeof(StockTransferEndpoints).GetMethod(
+            "RegisterDiscrepancyAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(endpoint);
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint!.Invoke(null,
+            [1001L, request, key.ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(201, context.Response.StatusCode);
+        Assert.Equal(1001, handler.Command!.StockTransferId);
+        Assert.Equal(2001, handler.Command.StockTransferLineId);
+        Assert.Equal("SHORT", handler.Command.DiscrepancyType);
+        Assert.Equal(4, handler.Command.ExpectedQuantity);
+        Assert.Equal(3, handler.Command.ObservedQuantity);
+        Assert.Equal("One unit missing", handler.Command.Reason);
+        Assert.Equal("Counted at destination", handler.Command.Notes);
+        Assert.Equal(["photo:1"], handler.Command.Evidence);
+        Assert.Equal("EMP001", handler.Command.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal("secret", handler.Command.EmployeeCredentials.Password);
+        Assert.Equal(key, handler.Command.IdempotencyKey);
+
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal(4001, json.RootElement.GetProperty("id").GetInt64());
+        Assert.Equal("SHORT", json.RootElement.GetProperty("discrepancyType").GetString());
+        Assert.Equal("OPEN", json.RootElement.GetProperty("status").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RegisterDiscrepancyEndpoint_RejectsInvalidIdempotencyKeyBeforeCallingHandler()
+    {
+        var handler = new StubStockTransferDiscrepancyHandler(new StockTransferDiscrepancyRegisteredDto(
+            4001, 1001, 2001, "SHORT", 4, 3, "One unit missing", null,
+            [], 30, "Employee Name", DateTime.UtcNow, "OPEN"));
+        var context = CreateContext(out _, out var loggerFactory, out var services);
+        using var serviceProvider = services;
+        var request = new RegisterStockTransferDiscrepancyHttpRequest(
+            2001, "SHORT", 4, 3, "One unit missing", null, [], "EMP001", "secret");
+        var endpoint = typeof(StockTransferEndpoints).GetMethod(
+            "RegisterDiscrepancyAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint.Invoke(null,
+            [1001L, request, "not-a-guid", handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Command);
+    }
+
+    [Fact]
+    public async Task RegisterDiscrepancyEndpoint_MapsApplicationErrorsWithoutExposingCredentials()
+    {
+        var handler = new StubStockTransferDiscrepancyHandler(new StockTransferDiscrepancyException(
+            "stock_transfer_not_found", "StockTransfer was not found.", 404));
+        var context = CreateContext(out var body, out var loggerFactory, out var services);
+        using var serviceProvider = services;
+        var request = new RegisterStockTransferDiscrepancyHttpRequest(
+            2001, "SHORT", 4, 3, "One unit missing", null, [], "EMP001", "secret");
+        var endpoint = typeof(StockTransferEndpoints).GetMethod(
+            "RegisterDiscrepancyAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint.Invoke(null,
+            [1001L, request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(404, context.Response.StatusCode);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("stock_transfer_not_found", json.RootElement.GetProperty("code").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
     private static DefaultHttpContext CreateContext(
         out MemoryStream body,
         out ILoggerFactory loggerFactory,
@@ -244,6 +331,31 @@ public sealed class StockTransferHttpContractTests
         return context;
     }
 
+
+
+    private sealed class StubStockTransferDiscrepancyHandler : IStockTransferDiscrepancyCommandHandler
+    {
+        private readonly StockTransferDiscrepancyRegisteredDto? result;
+        private readonly StockTransferDiscrepancyException? exception;
+
+        public StubStockTransferDiscrepancyHandler(StockTransferDiscrepancyRegisteredDto result) =>
+            this.result = result;
+
+        public StubStockTransferDiscrepancyHandler(StockTransferDiscrepancyException exception) =>
+            this.exception = exception;
+
+        public RegisterStockTransferDiscrepancyCommand? Command { get; private set; }
+
+        public Task<StockTransferDiscrepancyRegisteredDto> HandleAsync(
+            RegisterStockTransferDiscrepancyCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            if (exception is not null)
+                throw exception;
+            return Task.FromResult(result!);
+        }
+    }
 
     private sealed class StubStockTransferReceiptHandler : IStockTransferReceiptCommandHandler
     {
