@@ -207,6 +207,40 @@ public sealed class StockTransferDiscrepancyPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task Persistence_AllowsResolutionWithoutChangingOriginalEvidence()
+    {
+        var scenario = await CreateDiscrepancyScenarioAsync("allowed_resolution");
+        try
+        {
+            var context = scenario.Context;
+            var affected = await ExecuteAsync(context, """
+                UPDATE stock_transfer_discrepancy
+                SET status = 'RESOLVED_BY_RECEIPT',
+                    resolved_at = NOW(),
+                    resolved_by_employee_id = @employee,
+                    resolution_reason = 'Verified physical receipt'
+                WHERE id = @id
+                """, ("employee", scenario.EmployeeId), ("id", scenario.DiscrepancyId));
+
+            Assert.Equal(1, affected);
+            Assert.Equal("RESOLVED_BY_RECEIPT", await TextAsync(context,
+                "SELECT status FROM stock_transfer_discrepancy WHERE id = @id", ("id", scenario.DiscrepancyId)));
+            Assert.Equal("Short quantity", await TextAsync(context,
+                "SELECT reason FROM stock_transfer_discrepancy WHERE id = @id", ("id", scenario.DiscrepancyId)));
+            Assert.Equal("SHORT", await TextAsync(context,
+                "SELECT discrepancy_type FROM stock_transfer_discrepancy WHERE id = @id", ("id", scenario.DiscrepancyId)));
+            Assert.Equal(2, await ScalarAsync(context,
+                "SELECT expected_quantity FROM stock_transfer_discrepancy WHERE id = @id", ("id", scenario.DiscrepancyId)));
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT observed_quantity FROM stock_transfer_discrepancy WHERE id = @id", ("id", scenario.DiscrepancyId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(scenario.ConnectionString, scenario.Schema);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task Persistence_RejectsDeletingDiscrepancyAuditRecord()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
