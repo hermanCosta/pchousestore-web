@@ -14,6 +14,14 @@ public sealed class AddAdministrativeStockTransferDiscrepancyResolution : Migrat
     {
         migrationBuilder.Sql("""
             ALTER TABLE stock_transfer_discrepancy
+                DROP CONSTRAINT ck_stock_transfer_discrepancy_status;
+
+            ALTER TABLE stock_transfer_discrepancy
+                ADD CONSTRAINT ck_stock_transfer_discrepancy_status CHECK (
+                    status IN ('OPEN', 'RESOLVED_BY_RECEIPT',
+                               'RESOLVED_BY_CORRECTIVE_TRANSFER', 'RESOLVED_ADMINISTRATIVELY'));
+
+            ALTER TABLE stock_transfer_discrepancy
                 DROP CONSTRAINT ck_stock_transfer_discrepancy_resolution;
 
             ALTER TABLE stock_transfer_discrepancy
@@ -65,6 +73,13 @@ public sealed class AddAdministrativeStockTransferDiscrepancyResolution : Migrat
 
             ALTER TABLE stock_transfer_discrepancy
                 DROP CONSTRAINT ck_stock_transfer_discrepancy_resolution;
+
+            ALTER TABLE stock_transfer_discrepancy
+                DROP CONSTRAINT ck_stock_transfer_discrepancy_status;
+
+            ALTER TABLE stock_transfer_discrepancy
+                ADD CONSTRAINT ck_stock_transfer_discrepancy_status CHECK (
+                    status IN ('OPEN', 'RESOLVED_BY_RECEIPT', 'RESOLVED_BY_CORRECTIVE_TRANSFER'));
 
             ALTER TABLE stock_transfer_discrepancy
                 ADD CONSTRAINT ck_stock_transfer_discrepancy_resolution CHECK (
