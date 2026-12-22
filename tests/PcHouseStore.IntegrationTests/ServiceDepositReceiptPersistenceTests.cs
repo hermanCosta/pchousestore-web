@@ -212,6 +212,12 @@ public sealed class ServiceDepositReceiptPersistenceTests
                     Guid.NewGuid()),
                 actor);
             Assert.Equal("PENDING", pendingRefund.Status);
+            Assert.Contains(
+                await context.ServiceOrderHistory
+                    .Where(item => item.ServiceOrderId == seed.ServiceOrderId)
+                    .Select(item => item.EntryType)
+                    .ToArrayAsync(),
+                "DEPOSIT_REFUND_PENDING");
             var settledRefund = await refundRepository.SettleAsync(
                 new SettlePaymentRefundCommand(
                     long.Parse(pendingRefund.TransactionId),
@@ -224,6 +230,12 @@ public sealed class ServiceDepositReceiptPersistenceTests
                     Guid.NewGuid()),
                 actor);
             Assert.Equal("SETTLED", settledRefund.Status);
+            Assert.Contains(
+                await context.ServiceOrderHistory
+                    .Where(item => item.ServiceOrderId == seed.ServiceOrderId)
+                    .Select(item => item.EntryType)
+                    .ToArrayAsync(),
+                "DEPOSIT_REFUNDED");
             Assert.Equal(0m, await context.ServiceDeposits
                 .Select(item => item.AvailableHeld)
                 .SingleAsync());
