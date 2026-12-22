@@ -264,12 +264,8 @@ public sealed class StockTransferReceiptRepository(
                 Add(resolveCorrective, "corrective_transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
                 Add(resolveCorrective, "discrepancy_id", NpgsqlDbType.Bigint, correctiveDiscrepancyId);
                 Add(resolveCorrective, "company_id", NpgsqlDbType.Bigint, companyId);
-                if (await resolveCorrective.ExecuteNonQueryAsync(cancellationToken) != 1)
-                    throw new StockTransferReceiptException(
-                        "stock_transfer_discrepancy_conflict",
-                        "The linked discrepancy is no longer OPEN; the corrective receipt was rolled back.",
-                        409);
-                resolvedCorrectiveDiscrepancyId = correctiveDiscrepancyId;
+                if (await resolveCorrective.ExecuteNonQueryAsync(cancellationToken) == 1)
+                    resolvedCorrectiveDiscrepancyId = correctiveDiscrepancyId;
             }
 
             var response = new StockTransferReceivedDto(

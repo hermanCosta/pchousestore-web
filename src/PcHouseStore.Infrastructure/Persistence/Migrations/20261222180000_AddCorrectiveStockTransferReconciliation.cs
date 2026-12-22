@@ -36,13 +36,15 @@ public sealed class AddCorrectiveStockTransferReconciliation : Migration
                 discrepancy_status text;
                 discrepancy_type text;
             BEGIN
-                IF NEW.corrects_discrepancy_id IS NULL THEN
+                IF TG_OP = 'UPDATE' THEN
+                    IF NEW.corrects_discrepancy_id IS DISTINCT FROM OLD.corrects_discrepancy_id THEN
+                        RAISE EXCEPTION 'corrective_transfer_discrepancy_link_is_immutable'
+                            USING ERRCODE = '55000';
+                    END IF;
                     RETURN NEW;
                 END IF;
-                IF TG_OP = 'UPDATE'
-                   AND NEW.corrects_discrepancy_id IS DISTINCT FROM OLD.corrects_discrepancy_id THEN
-                    RAISE EXCEPTION 'corrective_transfer_discrepancy_link_is_immutable'
-                        USING ERRCODE = '55000';
+                IF NEW.corrects_discrepancy_id IS NULL THEN
+                    RETURN NEW;
                 END IF;
 
                 SELECT t.source_shop_id, t.destination_shop_id, d.status, d.discrepancy_type
@@ -114,6 +116,29 @@ public sealed class AddCorrectiveStockTransferReconciliation : Migration
             CREATE TRIGGER trg_corrective_stock_transfer_line_guard
                 BEFORE INSERT ON stock_transfer_line
                 FOR EACH ROW EXECUTE FUNCTION guard_corrective_stock_transfer_line();
+
+            CREATE OR REPLACE FUNCTION guard_corrective_discrepancy_resolution()
+            RETURNS trigger LANGUAGE plpgsql AS $corrective$
+            DECLARE
+                linked_discrepancy_id bigint;
+            BEGIN
+                IF NEW.status = 'RESOLVED_BY_CORRECTIVE_TRANSFER' THEN
+                    SELECT corrects_discrepancy_id INTO linked_discrepancy_id
+                    FROM stock_transfer
+                    WHERE id = NEW.resolution_transfer_id
+                      AND company_id = NEW.company_id;
+                    IF linked_discrepancy_id IS DISTINCT FROM NEW.id THEN
+                        RAISE EXCEPTION 'corrective_resolution_transfer_link_mismatch'
+                            USING ERRCODE = '23514';
+                    END IF;
+                END IF;
+                RETURN NEW;
+            END;
+            $corrective$;
+
+            CREATE TRIGGER trg_corrective_discrepancy_resolution_guard
+                BEFORE UPDATE ON stock_transfer_discrepancy
+                FOR EACH ROW EXECUTE FUNCTION guard_corrective_discrepancy_resolution();
             """);
     }
 
@@ -130,6 +155,8 @@ public sealed class AddCorrectiveStockTransferReconciliation : Migration
                 END IF;
             END;
             $block$;
+            DROP TRIGGER IF EXISTS trg_corrective_discrepancy_resolution_guard ON stock_transfer_discrepancy;
+            DROP FUNCTION IF EXISTS guard_corrective_discrepancy_resolution();
             DROP TRIGGER IF EXISTS trg_corrective_stock_transfer_line_guard ON stock_transfer_line;
             DROP FUNCTION IF EXISTS guard_corrective_stock_transfer_line();
             DROP TRIGGER IF EXISTS trg_corrective_stock_transfer_header_guard ON stock_transfer;
