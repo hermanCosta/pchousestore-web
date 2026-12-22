@@ -539,6 +539,51 @@ describe("Sales workspace", () => {
     ).toBeInTheDocument();
   });
 
+  it("restores a pending physical return when reopening Sale details", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails).mockResolvedValue({
+      ...saleDetails,
+      status: "CANCELLED",
+    });
+    vi.mocked(listStockReturnsForSale).mockResolvedValue([
+      {
+        id: "9501",
+        saleId: "1001",
+        serviceOrderId: null,
+        refundPaymentTransactionId: null,
+        status: "RECEIVED",
+        returnedAtUtc: "2026-12-18T12:00:00Z",
+        returnedByEmployeeId: 91,
+        notes: "Customer return",
+        lines: [
+          {
+            id: "9601",
+            sourceItemId: "3001",
+            productCatalogItemId: "50",
+            quantityReceived: 2,
+            inspectionStatus: "PENDING_INSPECTION",
+            disposition: null,
+            inspectedByEmployeeId: null,
+            inspectedAtUtc: null,
+            notes: null,
+          },
+        ],
+      },
+    ]);
+
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+
+    expect(
+      await screen.findByRole("region", { name: "Physical return inspection" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Return #9501 inspection")).toBeInTheDocument();
+    expect(screen.getByText("Qty 2 · PENDING_INSPECTION")).toBeInTheDocument();
+    expect(listStockReturnsForSale).toHaveBeenCalledWith("1001");
+  });
+
   it("registers a physical return for a delivered Sale with a settled refund", async () => {
     const user = userEvent.setup();
     const settledRefund = {
