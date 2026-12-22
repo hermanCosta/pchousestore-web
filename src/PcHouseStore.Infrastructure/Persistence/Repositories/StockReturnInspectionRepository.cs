@@ -47,6 +47,26 @@ public sealed class StockReturnInspectionRepository(
                 throw new StockReturnInspectionException("shop_session_required",
                     "The active ShopSession is no longer valid.", 401);
 
+            var serviceOrderId = await db.StockReturns.AsNoTracking()
+                .Where(item => item.Id == command.StockReturnId &&
+                               item.CompanyId == companyId &&
+                               item.ShopId == shopId)
+                .Select(item => item.ServiceOrderId)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (serviceOrderId is long linkedServiceOrderId)
+            {
+                var serviceOrder = await db.ServiceOrders.FromSqlInterpolated($"""
+                    SELECT * FROM service_order
+                    WHERE id = {linkedServiceOrderId}
+                      AND company_id = {companyId}
+                      AND shop_id = {shopId}
+                    FOR UPDATE
+                    """).SingleOrDefaultAsync(cancellationToken);
+                if (serviceOrder is null)
+                    throw new StockReturnInspectionException("stock_return_not_found",
+                        "The StockReturn was not found in the active Shop.", 404);
+            }
+
             var stockReturn = await db.StockReturns.FromSqlInterpolated($"""
                 SELECT * FROM stock_return
                 WHERE id = {command.StockReturnId} AND company_id = {companyId} AND shop_id = {shopId}
