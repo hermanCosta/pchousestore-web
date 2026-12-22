@@ -30,6 +30,99 @@ public sealed record StockTransferDiscrepancyRegisteredDto(
     DateTime ReportedAtUtc,
     string Status);
 
+public sealed record ResolveStockTransferDiscrepancyCommand(
+    long StockTransferId,
+    long DiscrepancyId,
+    string? Reason,
+    EmployeeCredentialChallenge? EmployeeCredentials,
+    Guid IdempotencyKey);
+
+public sealed record StockTransferDiscrepancyResolvedDto(
+    long Id,
+    long StockTransferId,
+    string Status,
+    string ResolutionReason,
+    DateTime ResolvedAtUtc,
+    long ResolvedByEmployeeId,
+    string EmployeeNameSnapshot);
+
+public interface IStockTransferDiscrepancyResolutionRepository
+{
+    Task<StockTransferDiscrepancyResolvedDto> ResolveAsync(
+        ResolveStockTransferDiscrepancyCommand command,
+        long companyId,
+        long destinationShopId,
+        ValidatedEmployee actor,
+        CancellationToken cancellationToken = default);
+}
+
+public interface IStockTransferDiscrepancyResolutionCommandHandler
+{
+    Task<StockTransferDiscrepancyResolvedDto> HandleAsync(
+        ResolveStockTransferDiscrepancyCommand command,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class StockTransferDiscrepancyResolutionCommandHandler(
+    IEmployeeCredentialChallengeValidator employeeValidator,
+    IStockTransferDiscrepancyResolutionRepository repository,
+    IShopSessionContext shopSession) : IStockTransferDiscrepancyResolutionCommandHandler
+{
+    public async Task<StockTransferDiscrepancyResolvedDto> HandleAsync(
+        ResolveStockTransferDiscrepancyCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (command.StockTransferId <= 0 || command.DiscrepancyId <= 0)
+            throw Invalid("Positive StockTransfer and discrepancy identifiers are required.");
+        if (string.IsNullOrWhiteSpace(command.Reason) || command.Reason.Trim().Length > 500)
+            throw Invalid("An administrative resolution reason between 1 and 500 characters is required.");
+        if (command.EmployeeCredentials is null ||
+            string.IsNullOrWhiteSpace(command.EmployeeCredentials.EmployeeCode) ||
+            string.IsNullOrWhiteSpace(command.EmployeeCredentials.Password))
+            throw new StockTransferDiscrepancyException(
+                "invalid_employee_credentials",
+                "Fresh employee credentials are required for administrative discrepancy resolution.",
+                401);
+        if (command.IdempotencyKey == Guid.Empty)
+            throw Invalid("A valid UUID Idempotency-Key header is required.");
+
+        var companyId = shopSession.CompanyId;
+        var destinationShopId = shopSession.ShopId;
+        if (companyId <= 0 || destinationShopId <= 0)
+            throw new StockTransferDiscrepancyException(
+                "shop_session_required", "A valid authenticated destination ShopSession is required.", 401);
+
+        ValidatedEmployee actor;
+        try
+        {
+            actor = await employeeValidator.ValidateAsync(
+                command.EmployeeCredentials,
+                companyId,
+                EmployeeProtectedOperation.StockTransferDiscrepancyResolve,
+                cancellationToken);
+        }
+        catch (EmployeeCredentialChallengeException exception)
+        {
+            throw new StockTransferDiscrepancyException(
+                exception.Code, exception.Message, exception.StatusCode, exception);
+        }
+
+        if (!StockTransferDiscrepancyResolvePermission.IsAllowedProfile(actor.Profile))
+            throw new StockTransferDiscrepancyException(
+                "employee_permission_denied",
+                "Only MANAGER or ADMIN may resolve a StockTransfer discrepancy administratively.",
+                403);
+
+        var normalized = command with { Reason = command.Reason.Trim() };
+        return await repository.ResolveAsync(
+            normalized, companyId, destinationShopId, actor, cancellationToken);
+    }
+
+    private static StockTransferDiscrepancyException Invalid(string message) =>
+        new("invalid_request", message, 400);
+}
+
 public sealed class StockTransferDiscrepancyException(
     string code, string message, int statusCode, Exception? innerException = null)
     : Exception(message, innerException)
