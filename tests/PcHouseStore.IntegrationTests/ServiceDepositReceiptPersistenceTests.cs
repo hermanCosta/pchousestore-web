@@ -405,6 +405,57 @@ public sealed class ServiceDepositReceiptPersistenceTests
                 .Select(allocation => allocation.ProviderReference)
                 .SingleAsync());
             Assert.Equal(2, await context.ServiceOrderHistory.CountAsync(entry => entry.EntryType == "PAYMENT_RECEIVED"));
+
+            var order = await context.ServiceOrders.SingleAsync();
+            order.Status = "NOT_FIXED";
+            order.TechnicalOutcome = "NOT_FIXED";
+            await context.SaveChangesAsync();
+
+            var originalCashReceipt = await context.PaymentTransactions
+                .SingleAsync(item => item.Id == long.Parse(cash.Id));
+            var originalCashAllocation = await (
+                from allocation in context.PaymentAllocations
+                join method in context.PaymentMethods on allocation.PaymentMethodId equals method.Id
+                where allocation.PaymentTransactionId == originalCashReceipt.Id &&
+                      method.Code == "CASH"
+                select allocation).SingleAsync();
+            var refundRepository = new PaymentRefundRepository(context, session, history, TimeProvider.System);
+            var manager = new ValidatedEmployee(seed.EmployeeId, "Verified Refund Manager", "MANAGER");
+            var pendingRefund = await refundRepository.CreatePendingAsync(
+                new CreatePaymentRefundCommand(
+                    "SERVICE_ORDER",
+                    seed.ServiceOrderId,
+                    originalCashReceipt.Id,
+                    [new PaymentRefundAllocationRequest(originalCashAllocation.Id, 10m)],
+                    "Customer requested a partial service-order refund.",
+                    null,
+                    Guid.NewGuid()),
+                manager);
+
+            Assert.Equal("PENDING", pendingRefund.Status);
+            var pendingHistory = await context.ServiceOrderHistory
+                .SingleAsync(entry => entry.EntryType == "PAYMENT_REFUND_PENDING");
+            Assert.NotNull(pendingHistory.ServiceOrderEventId);
+            Assert.Null(pendingHistory.PaymentTransactionId);
+
+            var settledRefund = await refundRepository.SettleAsync(
+                new SettlePaymentRefundCommand(
+                    long.Parse(pendingRefund.TransactionId),
+                    [new SettlePaymentRefundAllocationRequest(
+                        long.Parse(Assert.Single(pendingRefund.Allocations).Id),
+                        10m,
+                        null,
+                        null)],
+                    null,
+                    Guid.NewGuid()),
+                manager);
+
+            Assert.Equal("SETTLED", settledRefund.Status);
+            var settledHistory = await context.ServiceOrderHistory
+                .SingleAsync(entry => entry.EntryType == "PAYMENT_REFUNDED");
+            Assert.NotNull(settledHistory.PaymentTransactionId);
+            Assert.Null(settledHistory.ServiceOrderEventId);
+            Assert.Equal(4, await context.ServiceOrderHistory.CountAsync());
         }
         finally
         {
