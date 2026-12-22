@@ -83,6 +83,52 @@ public sealed class StockTransferDiscrepancyPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task RegisterAsync_RejectsReusingIdempotencyKeyWithDifferentPayload()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_discrepancy_idempotency_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var seed = await SeedAsync(context, 5);
+            var transferId = await CreateAndDispatchAsync(context, seed, 3);
+            var lineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", transferId));
+            var repository = new StockTransferDiscrepancyRepository(context, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Reporter", "EMPLOYEE");
+            var key = Guid.NewGuid();
+            var original = Command(transferId, lineId) with { IdempotencyKey = key };
+            var conflicting = original with { Reason = "A different physical count explanation" };
+
+            var registered = await repository.RegisterAsync(
+                original, seed.CompanyId, seed.DestinationShopId, actor);
+            var exception = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(() =>
+                repository.RegisterAsync(conflicting, seed.CompanyId, seed.DestinationShopId, actor));
+
+            Assert.Equal("idempotency_key_reused", exception.Code);
+            Assert.Equal(409, exception.StatusCode);
+            Assert.Equal(registered.Id, await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_discrepancy WHERE transfer_id = @transfer",
+                ("transfer", transferId)));
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM stock_transfer_discrepancy WHERE transfer_id = @transfer",
+                ("transfer", transferId)));
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM idempotency_record WHERE shop_id = @shop AND operation_code = 'STOCK_TRANSFER_DISCREPANCY_REGISTER'",
+                ("shop", seed.DestinationShopId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task RegisterAsync_RejectsWrongDestinationAndLineFromAnotherTransfer()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
