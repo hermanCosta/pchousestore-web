@@ -466,8 +466,10 @@ public sealed class StockTransferDiscrepancyPersistenceTests
             Assert.Equal(1, await ScalarAsync(context,
                 "SELECT COUNT(*) FROM stock_transfer_discrepancy WHERE id = @id",
                 ("id", scenario.DiscrepancyId)));
-            Assert.Contains("AddStockTransferDiscrepancyPersistence",
-                await context.Database.GetAppliedMigrationsAsync());
+            Assert.Contains(
+                await context.Database.GetAppliedMigrationsAsync(),
+                migration => migration.EndsWith(
+                    "AddStockTransferDiscrepancyPersistence", StringComparison.Ordinal));
         }
         finally
         {
