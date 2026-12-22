@@ -3,7 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Sales from "./Sales";
 import { createPaymentRefund, settlePaymentRefund } from "./paymentRefundsApi";
-import { createStockReturn, inspectStockReturnLine } from "./stockReturnsApi";
+import {
+  createStockReturn,
+  inspectStockReturnLine,
+  listStockReturnsForSale,
+} from "./stockReturnsApi";
 import {
   cancelSale,
   createSale,
@@ -20,6 +24,7 @@ import {
 vi.mock("./stockReturnsApi", () => ({
   createStockReturn: vi.fn(),
   inspectStockReturnLine: vi.fn(),
+  listStockReturnsForSale: vi.fn(),
 }));
 
 vi.mock("./paymentRefundsApi", () => ({
@@ -98,6 +103,7 @@ const salePage = {
 describe("Sales workspace", () => {
   beforeEach(() => {
     vi.mocked(listSales).mockReset().mockResolvedValue(salePage);
+    vi.mocked(listStockReturnsForSale).mockReset().mockResolvedValue([]);
     vi.mocked(getSaleDetails).mockReset().mockResolvedValue(saleDetails);
     vi.mocked(cancelSale).mockReset().mockResolvedValue({
       saleId: "1001",
@@ -573,6 +579,34 @@ describe("Sales workspace", () => {
         },
       ],
     });
+    vi.mocked(listStockReturnsForSale)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "9501",
+          saleId: "1001",
+          serviceOrderId: null,
+          refundPaymentTransactionId: "9001",
+          status: "RECEIVED",
+          returnedAtUtc: "2026-12-18T12:00:00Z",
+          returnedByEmployeeId: 91,
+          notes: null,
+          lines: [
+            {
+              id: "9601",
+              sourceItemId: "3001",
+              productCatalogItemId: "50",
+              quantityReceived: 2,
+              inspectionStatus: "PENDING_INSPECTION",
+              disposition: null,
+              inspectedByEmployeeId: null,
+              inspectedAtUtc: null,
+              notes: null,
+            },
+          ],
+        },
+      ]);
+
     render(<Sales />);
 
     await screen.findByText("#1001");
@@ -638,6 +672,58 @@ describe("Sales workspace", () => {
       status: "DELIVERED",
       refunds: [settledRefund],
     });
+    vi.mocked(listStockReturnsForSale)
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: "9501",
+          saleId: "1001",
+          serviceOrderId: null,
+          refundPaymentTransactionId: "9001",
+          status: "RECEIVED",
+          returnedAtUtc: "2026-12-18T12:00:00Z",
+          returnedByEmployeeId: 91,
+          notes: null,
+          lines: [
+            {
+              id: "9601",
+              sourceItemId: "3001",
+              productCatalogItemId: "50",
+              quantityReceived: 2,
+              inspectionStatus: "PENDING_INSPECTION",
+              disposition: null,
+              inspectedByEmployeeId: null,
+              inspectedAtUtc: null,
+              notes: null,
+            },
+          ],
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: "9501",
+          saleId: "1001",
+          serviceOrderId: null,
+          refundPaymentTransactionId: "9001",
+          status: "DISPOSED",
+          returnedAtUtc: "2026-12-18T12:00:00Z",
+          returnedByEmployeeId: 91,
+          notes: null,
+          lines: [
+            {
+              id: "9601",
+              sourceItemId: "3001",
+              productCatalogItemId: "50",
+              quantityReceived: 2,
+              inspectionStatus: "INSPECTED",
+              disposition: "RESTOCK",
+              inspectedByEmployeeId: 91,
+              inspectedAtUtc: "2026-12-18T12:10:00Z",
+              notes: null,
+            },
+          ],
+        },
+      ]);
     render(<Sales />);
 
     await screen.findByText("#1001");

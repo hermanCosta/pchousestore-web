@@ -14,7 +14,8 @@ import {
 import {
   createStockReturn,
   inspectStockReturnLine,
-  type StockReturnCreated,
+  listStockReturnsForSale,
+  type StockReturnDetails,
   type StockReturnDisposition,
 } from "./stockReturnsApi";
 import {
@@ -108,7 +109,7 @@ export default function Sales() {
   const [returnEmployeePassword, setReturnEmployeePassword] = useState("");
   const [returnBusy, setReturnBusy] = useState(false);
   const [activeStockReturn, setActiveStockReturn] =
-    useState<StockReturnCreated | null>(null);
+    useState<StockReturnDetails | null>(null);
   const [inspectionDispositions, setInspectionDispositions] = useState<
     Record<string, StockReturnDisposition>
   >({});
@@ -217,6 +218,7 @@ export default function Sales() {
     if (selectedSaleId === saleId) {
       setSelectedSaleId(null);
       setSaleDetails(null);
+      setActiveStockReturn(null);
       setCreatedRefund(null);
       setSettlementConfirmed(false);
       setSettlementProviderReference("");
@@ -233,6 +235,7 @@ export default function Sales() {
 
     setSelectedSaleId(saleId);
     setSaleDetails(null);
+    setActiveStockReturn(null);
     setCreatedRefund(null);
     setSettlementConfirmed(false);
     setSettlementProviderReference("");
@@ -248,8 +251,25 @@ export default function Sales() {
     setError(null);
 
     try {
-      const result = await getSaleDetails(saleId);
+      const [result, stockReturns] = await Promise.all([
+        getSaleDetails(saleId),
+        listStockReturnsForSale(saleId),
+      ]);
       setSaleDetails(result);
+      const activeReturn =
+        stockReturns.find((stockReturn) =>
+          stockReturn.lines.some(
+            (line) => line.inspectionStatus === "PENDING_INSPECTION",
+          ),
+        ) ?? stockReturns[0] ?? null;
+      setActiveStockReturn(activeReturn);
+      if (activeReturn) {
+        setInspectionRestockQuantities(
+          Object.fromEntries(
+            activeReturn.lines.map((line) => [line.id, line.quantityReceived]),
+          ),
+        );
+      }
       setCreatedRefund(
         result.refunds.find((refund) => refund.status === "PENDING") ?? null,
       );
@@ -535,14 +555,44 @@ export default function Sales() {
         returnIdempotencyKey.current.key,
       );
       returnIdempotencyKey.current = null;
-      setActiveStockReturn(result);
+      const createdDetails: StockReturnDetails = {
+        ...result,
+        notes: returnNotes.trim() || null,
+        lines: result.lines.map((line) => ({
+          ...line,
+          disposition: null,
+          inspectedByEmployeeId: null,
+          inspectedAtUtc: null,
+          notes: null,
+        })),
+      };
+      setActiveStockReturn(createdDetails);
       setInspectionDispositions({});
       setInspectionRestockQuantities(
         Object.fromEntries(
-          result.lines.map((line) => [line.id, line.quantityReceived]),
+          createdDetails.lines.map((line) => [line.id, line.quantityReceived]),
         ),
       );
       inspectionIdempotencyKeys.current = {};
+      try {
+        const stockReturns = await listStockReturnsForSale(saleDetails.id);
+        const latestReturn =
+          stockReturns.find((stockReturn) =>
+            stockReturn.lines.some(
+              (line) => line.inspectionStatus === "PENDING_INSPECTION",
+            ),
+          ) ?? stockReturns.find((stockReturn) => stockReturn.id === result.id);
+        if (latestReturn) {
+          setActiveStockReturn(latestReturn);
+          setInspectionRestockQuantities(
+            Object.fromEntries(
+              latestReturn.lines.map((line) => [line.id, line.quantityReceived]),
+            ),
+          );
+        }
+      } catch {
+        // Keep the creation response visible if the follow-up read is temporarily unavailable.
+      }
       setReturnNotes("");
       setReturnEmployeePassword("");
       setReturnQuantities({});
@@ -611,37 +661,29 @@ export default function Sales() {
         inspectionIdempotencyKeys.current[lineId]!.key,
         disposition === "RESTOCK" ? restockQuantity : undefined,
       );
-      setActiveStockReturn((current) => {
-        if (!current) return current;
-        const inspectedLines = current.lines.map((line) =>
-          line.id === lineId
-            ? { ...line, inspectionStatus: result.inspectionStatus }
-            : line,
-        );
-        if (
-          result.pendingRemainderLineId &&
-          disposition === "RESTOCK" &&
-          restockQuantity < quantityReceived
-        ) {
-          const sourceLine = current.lines.find((line) => line.id === lineId);
-          inspectedLines.push({
-            id: result.pendingRemainderLineId,
-            sourceItemId: sourceLine?.sourceItemId ?? "",
-            productCatalogItemId: sourceLine?.productCatalogItemId ?? "",
-            quantityReceived: quantityReceived - restockQuantity,
-            inspectionStatus: "PENDING_INSPECTION",
-          });
-        }
-        return { ...current, lines: inspectedLines };
-      });
-      if (
-        result.pendingRemainderLineId &&
-        disposition === "RESTOCK" &&
-        restockQuantity < quantityReceived
-      ) {
+      const refreshedReturns = await listStockReturnsForSale(
+        activeStockReturn.saleId!,
+      );
+      const refreshedReturn =
+        refreshedReturns.find((stockReturn) =>
+          stockReturn.lines.some(
+            (line) => line.inspectionStatus === "PENDING_INSPECTION",
+          ),
+        ) ??
+        refreshedReturns.find(
+          (stockReturn) => stockReturn.id === activeStockReturn.id,
+        ) ??
+        null;
+      setActiveStockReturn(refreshedReturn);
+      if (refreshedReturn) {
         setInspectionRestockQuantities((current) => ({
           ...current,
-          [result.pendingRemainderLineId!]: quantityReceived - restockQuantity,
+          ...Object.fromEntries(
+            refreshedReturn.lines.map((line) => [
+              line.id,
+              current[line.id] ?? line.quantityReceived,
+            ]),
+          ),
         }));
       }
       setNotice(
