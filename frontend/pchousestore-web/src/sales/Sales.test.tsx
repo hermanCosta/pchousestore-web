@@ -554,6 +554,25 @@ describe("Sales workspace", () => {
       status: "DELIVERED",
       refunds: [settledRefund],
     });
+    vi.mocked(createStockReturn).mockResolvedValueOnce({
+      id: "9501",
+      saleId: "1001",
+      serviceOrderId: null,
+      refundPaymentTransactionId: "9001",
+      status: "PENDING_INSPECTION",
+      returnedAtUtc: "2026-12-18T12:00:00Z",
+      returnedByEmployeeId: 91,
+      employeeNameSnapshot: "Return Employee",
+      lines: [
+        {
+          id: "9601",
+          sourceItemId: "3001",
+          productCatalogItemId: "50",
+          quantityReceived: 2,
+          inspectionStatus: "PENDING_INSPECTION",
+        },
+      ],
+    });
     render(<Sales />);
 
     await screen.findByText("#1001");
