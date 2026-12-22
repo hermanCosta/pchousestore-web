@@ -222,6 +222,52 @@ public sealed class StockTransferReceiptPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task ReceiveAsync_DoesNotResolveDiscrepancyWhenTransferIsFullyReceived()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_receipt_full_discrepancy_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 5);
+            var transferId = await CreateAndDispatchAsync(context, seed, 3);
+            var lineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", transferId));
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Receipt Actor", "EMPLOYEE");
+            var discrepancyRepository = new StockTransferDiscrepancyRepository(context, TimeProvider.System);
+            var discrepancy = await discrepancyRepository.RegisterAsync(
+                new RegisterStockTransferDiscrepancyCommand(
+                    transferId, lineId, "SHORT", 3, 2, "Initial shortage report",
+                    null, ["photo:shortage"],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            var receiptRepository = new StockTransferReceiptRepository(context, TimeProvider.System);
+            var receipt = await receiptRepository.ReceiveAsync(
+                new ReceiveStockTransferCommand(
+                    transferId, [new StockTransferReceiptLineSelection(lineId, 3)],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("RECEIVED", receipt.Status);
+            Assert.Equal("OPEN", await TextAsync(context,
+                "SELECT status FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Null(await NullableTextAsync(context,
+                "SELECT resolution_reason FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal("Initial shortage report", await TextAsync(context,
+                "SELECT reason FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
     private static async Task CreateSchemaAsync(string connectionString, string schema)
     {
         await using var admin = new NpgsqlConnection(connectionString);
@@ -376,6 +422,23 @@ public sealed class StockTransferReceiptPersistenceTests
             foreach (var (name, value) in parameters)
                 command.Parameters.Add(new NpgsqlParameter(name, value));
             return (string)(await command.ExecuteScalarAsync())!;
+        }
+        finally { if (close) await connection.CloseAsync(); }
+    }
+
+    private static async Task<string?> NullableTextAsync(
+        PcHouseStoreDbContext context, string sql, params (string Name, object Value)[] parameters)
+    {
+        var connection = context.Database.GetDbConnection();
+        var close = connection.State != System.Data.ConnectionState.Open;
+        if (close) await connection.OpenAsync();
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            foreach (var (name, value) in parameters)
+                command.Parameters.Add(new NpgsqlParameter(name, value));
+            return (string?)await command.ExecuteScalarAsync();
         }
         finally { if (close) await connection.CloseAsync(); }
     }
