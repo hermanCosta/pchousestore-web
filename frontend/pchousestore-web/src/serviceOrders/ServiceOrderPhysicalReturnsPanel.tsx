@@ -308,7 +308,7 @@ export default function ServiceOrderPhysicalReturnsPanel({
                       ...current,
                       [line.id]: value,
                     }));
-                  }
+                  }}
                 />
               </label>
             ))
@@ -397,7 +397,7 @@ export default function ServiceOrderPhysicalReturnsPanel({
                           ...current,
                           [line.id]: value,
                         }));
-                      }
+                      }}
                     >
                       <option value="RESTOCK">Restock</option>
                       <option value="QUARANTINE">Quarantine</option>
