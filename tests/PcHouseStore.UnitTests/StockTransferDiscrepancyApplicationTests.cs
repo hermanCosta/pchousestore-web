@@ -134,6 +134,18 @@ public sealed class StockTransferDiscrepancyApplicationTests
         Assert.Null(repository.Command);
     }
 
+    [Theory]
+    [InlineData("EMPLOYEE", true)]
+    [InlineData("MANAGER", true)]
+    [InlineData("ADMIN", true)]
+    [InlineData("TECHNICIAN", false)]
+    [InlineData("CUSTOMER", false)]
+    [InlineData(null, false)]
+    public void RegisterPermission_AllowsOnlyApprovedProfiles(string? profile, bool expected)
+    {
+        Assert.Equal(expected, StockTransferDiscrepancyRegisterPermission.IsAllowedProfile(profile));
+    }
+
     private static RegisterStockTransferDiscrepancyCommand ValidCommand() => new(
         5001, 6001, "SHORT", 5, 3, "Missing units", null, [],
         new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
