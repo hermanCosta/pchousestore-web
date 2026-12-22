@@ -190,6 +190,7 @@ public sealed class StockTransferDiscrepancyPersistenceTests
                 Command(transferId, lineId), seed.CompanyId, seed.DestinationShopId,
                 new ValidatedEmployee(seed.EmployeeId, "Reporter", "EMPLOYEE"));
 
+            await context.Database.OpenConnectionAsync();
             await using var command = context.Database.GetDbConnection().CreateCommand();
             command.CommandText = "UPDATE stock_transfer_discrepancy SET reason = 'Edited after registration' WHERE id = @id";
             command.Parameters.Add(new NpgsqlParameter("id", registered.Id));
