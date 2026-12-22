@@ -6,7 +6,7 @@ namespace PcHouseStore.Application.Stock.Transfers;
 public sealed record StockTransferReceiptLineSelection(long StockTransferLineId, int QuantityReceived);
 public sealed record ReceiveStockTransferCommand(long StockTransferId, IReadOnlyList<StockTransferReceiptLineSelection>? Lines, EmployeeCredentialChallenge? EmployeeCredentials, Guid IdempotencyKey, IReadOnlyList<long>? DiscrepancyIdsToResolve = null);
 public sealed record StockTransferReceivedLineDto(long StockTransferLineId, long ProductCatalogItemId, int QuantityReceived, int QuantityReceivedTotal, int QuantityOutstanding);
-public sealed record StockTransferReceivedDto(long Id, string Status, DateTime ReceivedAtUtc, long ReceivedByEmployeeId, string EmployeeNameSnapshot, IReadOnlyList<StockTransferReceivedLineDto> Lines, IReadOnlyList<long>? ResolvedDiscrepancyIds = null);
+public sealed record StockTransferReceivedDto(long Id, string Status, DateTime ReceivedAtUtc, long ReceivedByEmployeeId, string EmployeeNameSnapshot, IReadOnlyList<StockTransferReceivedLineDto> Lines, IReadOnlyList<long>? ResolvedDiscrepancyIds = null, long? ResolvedCorrectiveDiscrepancyId = null);
 
 public sealed class StockTransferReceiptException(string code, string message, int statusCode, Exception? innerException = null) : Exception(message, innerException)
 {

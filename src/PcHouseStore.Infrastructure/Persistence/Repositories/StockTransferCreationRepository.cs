@@ -135,7 +135,8 @@ public sealed class StockTransferCreationRepository(
                 now,
                 actor.EmployeeId,
                 actor.EmployeeNameSnapshot,
-                createdLines);
+                createdLines,
+                command.CorrectsDiscrepancyId);
 
             await CompleteIdempotencyAsync(
                 sourceShopId,

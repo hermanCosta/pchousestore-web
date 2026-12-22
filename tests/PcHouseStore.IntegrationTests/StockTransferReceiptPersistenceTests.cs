@@ -333,6 +333,93 @@ public sealed class StockTransferReceiptPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task CorrectiveTransfer_ResolvesDiscrepancyOnlyAfterFullPhysicalReceipt()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_corrective_transfer_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 10);
+            var originalTransferId = await CreateAndDispatchAsync(context, seed, 4);
+            var originalLineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", originalTransferId));
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Corrective Transfer Actor", "EMPLOYEE");
+            var discrepancyRepository = new StockTransferDiscrepancyRepository(context, TimeProvider.System);
+            var discrepancy = await discrepancyRepository.RegisterAsync(
+                new RegisterStockTransferDiscrepancyCommand(
+                    originalTransferId, originalLineId, "SHORT", 4, 2,
+                    "Two units missing from original transfer", null, ["photo:short"],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            var creationRepository = new StockTransferCreationRepository(context, TimeProvider.System);
+            var corrective = await creationRepository.CreateAsync(
+                new CreateStockTransferCommand(
+                    seed.DestinationShopId,
+                    [new StockTransferLineSelection(seed.ProductId, 2)],
+                    new EmployeeCredentialChallenge("employee", "secret"),
+                    Guid.NewGuid(),
+                    discrepancy.Id),
+                seed.CompanyId, seed.SourceShopId, actor);
+            Assert.Equal(discrepancy.Id, corrective.CorrectsDiscrepancyId);
+            Assert.Equal(2, await ScalarAsync(context,
+                "SELECT quantity_requested FROM stock_transfer_line WHERE transfer_id = @transfer",
+                ("transfer", corrective.Id)));
+
+            var dispatchRepository = new StockTransferDispatchRepository(context, TimeProvider.System);
+            await dispatchRepository.DispatchAsync(
+                new DispatchStockTransferCommand(corrective.Id,
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.SourceShopId, actor);
+
+            var correctiveLineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", corrective.Id));
+            var receiptRepository = new StockTransferReceiptRepository(context, TimeProvider.System);
+            var partial = await receiptRepository.ReceiveAsync(
+                new ReceiveStockTransferCommand(
+                    corrective.Id, [new StockTransferReceiptLineSelection(correctiveLineId, 1)],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("PARTIALLY_RECEIVED", partial.Status);
+            Assert.Null(partial.ResolvedCorrectiveDiscrepancyId);
+            Assert.Equal("OPEN", await TextAsync(context,
+                "SELECT status FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+
+            var completed = await receiptRepository.ReceiveAsync(
+                new ReceiveStockTransferCommand(
+                    corrective.Id, [new StockTransferReceiptLineSelection(correctiveLineId, 1)],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("RECEIVED", completed.Status);
+            Assert.Equal(discrepancy.Id, completed.ResolvedCorrectiveDiscrepancyId);
+            Assert.Equal("RESOLVED_BY_CORRECTIVE_TRANSFER", await TextAsync(context,
+                "SELECT status FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal(corrective.Id, await ScalarAsync(context,
+                "SELECT resolution_transfer_id FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal(seed.EmployeeId, await ScalarAsync(context,
+                "SELECT resolved_by_employee_id FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.NotNull(await NullableTextAsync(context,
+                "SELECT resolved_at::text FROM stock_transfer_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal("IN_TRANSIT", await TextAsync(context,
+                "SELECT status FROM stock_transfer WHERE id = @id", ("id", originalTransferId)));
+            Assert.Equal(2, await ScalarAsync(context,
+                "SELECT quantity_on_hand FROM shop_inventory WHERE shop_id = @shop AND product_catalog_item_id = @product",
+                ("shop", seed.DestinationShopId), ("product", seed.ProductId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
     private static async Task CreateSchemaAsync(string connectionString, string schema)
     {
         await using var admin = new NpgsqlConnection(connectionString);

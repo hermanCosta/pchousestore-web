@@ -25,7 +25,8 @@ public sealed record StockTransferCreatedDto(
     DateTime CreatedAtUtc,
     long CreatedByEmployeeId,
     string EmployeeNameSnapshot,
-    IReadOnlyList<StockTransferCreatedLineDto> Lines);
+    IReadOnlyList<StockTransferCreatedLineDto> Lines,
+    long? CorrectsDiscrepancyId = null);
 
 public sealed class StockTransferCreationException(
     string code, string message, int statusCode, Exception? innerException = null)
