@@ -92,6 +92,113 @@ public sealed class StockReturnCreationPersistenceTests
 
     [PostgreSqlFact]
     [PostgreSqlFact]
+    [PostgreSqlFact]
+    public async Task ServiceOrderReturn_HistoryFailureRollsBackReceiptAndInspectionAtomically()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_service_order_return_rollback_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \\"{schema}\\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
+            var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 21, 13, 0, 0, TimeSpan.Zero));
+            var history = CreateHistoryRepository(context);
+            var parts = new ServicePartRequirementRepository(context, history, session, clock);
+            var requirement = await parts.CreateAsync(
+                new CreateServicePartRequirementCommand(
+                    seed.ServiceOrderId, seed.ServiceOrderItemId, 1, true, null, Guid.NewGuid()), actor);
+            await parts.ReserveAsync(
+                new ReserveServicePartCommand(
+                    seed.ServiceOrderId, long.Parse(requirement.RequirementId), 1, null, Guid.NewGuid()), actor);
+            var reservationLineId = await context.InventoryReservationLines
+                .Where(line => line.ServiceOrderId == seed.ServiceOrderId)
+                .Select(line => line.Id)
+                .SingleAsync();
+            var order = await context.ServiceOrders.SingleAsync(item => item.Id == seed.ServiceOrderId);
+            order.Status = "IN_PROGRESS";
+            await context.SaveChangesAsync();
+            await parts.ConsumeAsync(
+                new ConsumeServicePartCommand(
+                    seed.ServiceOrderId, long.Parse(requirement.RequirementId), reservationLineId, 1, null, Guid.NewGuid()),
+                actor);
+            order.Status = "CANCELLED";
+            await context.SaveChangesAsync();
+
+            var creation = new StockReturnCreationRepository(context, history, session, clock);
+            var createCommand = new CreateStockReturnCommand(
+                null, seed.ServiceOrderId, null,
+                [new StockReturnLineSelection(seed.ServiceOrderItemId, 1)],
+                "Atomicity test", new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+
+            await InstallHistoryFailureTriggerAsync(context, "STOCK_RETURN_RECEIVED");
+            var receiptFailure = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                creation.CreateAsync(createCommand, actor));
+            Assert.IsType<PostgresException>(receiptFailure.InnerException);
+            context.ChangeTracker.Clear();
+            Assert.Empty(await context.StockReturns.Where(item => item.ServiceOrderId == seed.ServiceOrderId).ToListAsync());
+            Assert.Empty(await context.ServiceOrderEvents.Where(item =>
+                item.ServiceOrderId == seed.ServiceOrderId && item.EventType == "STOCK_RETURN_RECEIVED").ToListAsync());
+            Assert.False(await context.IdempotencyRecords.AnyAsync(item =>
+                item.OperationCode == "STOCK_RETURN_CREATE" && item.IdempotencyKey == createCommand.IdempotencyKey));
+            await DropHistoryFailureTriggerAsync(context);
+
+            var received = await creation.CreateAsync(createCommand, actor);
+            var receivedLine = Assert.Single(received.Lines);
+            var inspection = new StockReturnInspectionRepository(context, history, session, clock);
+            var inspectCommand = new InspectStockReturnLineCommand(
+                long.Parse(received.Id), long.Parse(receivedLine.Id), "RESTOCK",
+                new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+
+            await InstallHistoryFailureTriggerAsync(context, "STOCK_RETURN_INSPECTED");
+            var inspectionFailure = await Assert.ThrowsAsync<DbUpdateException>(() =>
+                inspection.InspectAsync(inspectCommand, actor));
+            Assert.IsType<PostgresException>(inspectionFailure.InnerException);
+            context.ChangeTracker.Clear();
+
+            var persistedLine = await context.StockReturnLines.SingleAsync(item => item.Id == long.Parse(receivedLine.Id));
+            Assert.Equal("PENDING_INSPECTION", persistedLine.InspectionStatus);
+            Assert.Null(persistedLine.Disposition);
+            Assert.Empty(await context.ServiceOrderEvents.Where(item =>
+                item.ServiceOrderId == seed.ServiceOrderId && item.EventType == "STOCK_RETURN_INSPECTED").ToListAsync());
+            Assert.Empty(await context.ServiceOrderHistory.Where(item =>
+                item.ServiceOrderId == seed.ServiceOrderId && item.EntryType == "STOCK_RETURN_INSPECTED").ToListAsync());
+            Assert.Empty(await context.InventoryMovements.Where(item =>
+                item.MovementKind == "RETURN_IN" && item.StockReturnLineId == long.Parse(receivedLine.Id)).ToListAsync());
+            Assert.False(await context.IdempotencyRecords.AnyAsync(item =>
+                item.OperationCode == "STOCK_RETURN_INSPECTION" && item.IdempotencyKey == inspectCommand.IdempotencyKey));
+
+            await DropHistoryFailureTriggerAsync(context);
+            var inspected = await inspection.InspectAsync(inspectCommand, actor);
+            Assert.Equal("INSPECTED", inspected.InspectionStatus);
+            Assert.Equal(1, await context.ServiceOrderEvents.CountAsync(item =>
+                item.ServiceOrderId == seed.ServiceOrderId && item.EventType == "STOCK_RETURN_INSPECTED"));
+            Assert.Equal(1, await context.InventoryMovements.CountAsync(item =>
+                item.MovementKind == "RETURN_IN" && item.StockReturnLineId == long.Parse(receivedLine.Id)));
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \\"{schema}\\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
     public async Task ServiceOrderReturn_RecordsReceiptAndInspectionInHistoryAndReplaysWithoutDuplicates()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
@@ -565,6 +672,28 @@ public sealed class StockReturnCreationPersistenceTests
             await drop.ExecuteNonQueryAsync();
         }
     }
+
+    private static Task InstallHistoryFailureTriggerAsync(PcHouseStoreDbContext context, string entryType) =>
+        context.Database.ExecuteSqlInterpolatedAsync($"""
+            CREATE FUNCTION fail_selected_service_order_history_insert() RETURNS trigger
+            LANGUAGE plpgsql AS $
+            BEGIN
+                IF NEW.entry_type = {entryType} THEN
+                    RAISE EXCEPTION 'Injected ServiceOrderHistory failure' USING ERRCODE = 'P0001';
+                END IF;
+                RETURN NEW;
+            END;
+            $;
+            CREATE TRIGGER fail_selected_service_order_history_insert
+            BEFORE INSERT ON service_order_history
+            FOR EACH ROW EXECUTE FUNCTION fail_selected_service_order_history_insert();
+            """);
+
+    private static Task DropHistoryFailureTriggerAsync(PcHouseStoreDbContext context) =>
+        context.Database.ExecuteSqlRawAsync("""
+            DROP TRIGGER IF EXISTS fail_selected_service_order_history_insert ON service_order_history;
+            DROP FUNCTION IF EXISTS fail_selected_service_order_history_insert();
+            """);
 
     private static IServiceOrderHistoryRepository CreateHistoryRepository(PcHouseStoreDbContext context) =>
         new ServiceOrderHistoryRepository(
