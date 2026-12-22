@@ -212,12 +212,18 @@ public sealed class ServiceDepositReceiptPersistenceTests
                     Guid.NewGuid()),
                 actor);
             Assert.Equal("PENDING", pendingRefund.Status);
-            Assert.Contains(
+            var pendingRefundHistory = await context.ServiceOrderHistory
+                .SingleAsync(item => item.ServiceOrderId == seed.ServiceOrderId &&
+                                     item.EntryType == "DEPOSIT_REFUND_PENDING");
+            Assert.NotNull(pendingRefundHistory.ServiceOrderEventId);
+            Assert.Null(pendingRefundHistory.PaymentTransactionId);
+            Assert.Equal(
                 "DEPOSIT_REFUND_PENDING",
-                await context.ServiceOrderHistory
-                    .Where(item => item.ServiceOrderId == seed.ServiceOrderId)
-                    .Select(item => item.EntryType)
-                    .ToArrayAsync());
+                (await context.ServiceOrderEvents.SingleAsync(
+                    item => item.Id == pendingRefundHistory.ServiceOrderEventId)).EventType);
+            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync(
+                item => item.ServiceOrderId == seed.ServiceOrderId &&
+                        item.EntryType == "DEPOSIT_REFUND_PENDING"));
             var settledRefund = await refundRepository.SettleAsync(
                 new SettlePaymentRefundCommand(
                     long.Parse(pendingRefund.TransactionId),
@@ -230,12 +236,14 @@ public sealed class ServiceDepositReceiptPersistenceTests
                     Guid.NewGuid()),
                 actor);
             Assert.Equal("SETTLED", settledRefund.Status);
-            Assert.Contains(
-                "DEPOSIT_REFUNDED",
-                await context.ServiceOrderHistory
-                    .Where(item => item.ServiceOrderId == seed.ServiceOrderId)
-                    .Select(item => item.EntryType)
-                    .ToArrayAsync());
+            var settledRefundHistory = await context.ServiceOrderHistory
+                .SingleAsync(item => item.ServiceOrderId == seed.ServiceOrderId &&
+                                     item.EntryType == "DEPOSIT_REFUNDED");
+            Assert.Equal(long.Parse(settledRefund.TransactionId), settledRefundHistory.PaymentTransactionId);
+            Assert.Null(settledRefundHistory.ServiceOrderEventId);
+            Assert.Equal(1, await context.ServiceOrderHistory.CountAsync(
+                item => item.ServiceOrderId == seed.ServiceOrderId &&
+                        item.EntryType == "DEPOSIT_REFUNDED"));
             Assert.Equal(0m, await context.ServiceDeposits
                 .Select(item => item.AvailableHeld)
                 .SingleAsync());
