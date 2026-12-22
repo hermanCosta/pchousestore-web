@@ -11,6 +11,7 @@ import {
 } from "./serviceOrderDetailApi";
 import { recordServiceOrderDiagnosis } from "./serviceOrderDiagnosisApi";
 import { markServiceOrderFixed } from "./serviceOrderMarkFixedApi";
+import { markServiceOrderNotFixed } from "./serviceOrderMarkNotFixedApi";
 import { cancelServiceOrder } from "./serviceOrderCancellationApi";
 import { startServiceOrderWork } from "./serviceOrderStartWorkApi";
 import { addServiceOrderHistoryNote } from "./serviceOrderHistoryNoteApi";
@@ -134,6 +135,10 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
   const [startWorkSaving, setStartWorkSaving] = useState(false);
   const [startWorkError, setStartWorkError] = useState<string | null>(null);
   const [startWorkIdempotencyKey, setStartWorkIdempotencyKey] = useState<string | null>(null);
+  const [markNotFixedDialogOpen, setMarkNotFixedDialogOpen] = useState(false);
+  const [markNotFixedSaving, setMarkNotFixedSaving] = useState(false);
+  const [markNotFixedError, setMarkNotFixedError] = useState<string | null>(null);
+  const [markNotFixedIdempotencyKey, setMarkNotFixedIdempotencyKey] = useState<string | null>(null);
   const [markFixedDialogOpen, setMarkFixedDialogOpen] = useState(false);
   const [markFixedSaving, setMarkFixedSaving] = useState(false);
   const [markFixedError, setMarkFixedError] = useState<string | null>(null);
@@ -642,6 +647,59 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
     setStartWorkError(null);
   }
 
+  function requestMarkNotFixed() {
+    if (!detail || detail.status !== "IN_PROGRESS" || markNotFixedSaving) return;
+    setMarkNotFixedError(null);
+    setMarkNotFixedIdempotencyKey((current) => current ?? crypto.randomUUID());
+    setMarkNotFixedDialogOpen(true);
+  }
+
+  async function confirmMarkNotFixed(
+    credentials: ManagerCredentials,
+  ): Promise<boolean> {
+    if (
+      !detail ||
+      detail.status !== "IN_PROGRESS" ||
+      markNotFixedSaving ||
+      !markNotFixedIdempotencyKey
+    ) {
+      return false;
+    }
+
+    setMarkNotFixedSaving(true);
+    setMarkNotFixedError(null);
+    try {
+      const result = await markServiceOrderNotFixed(
+        serviceOrderId,
+        credentials,
+        markNotFixedIdempotencyKey,
+      );
+      setMarkNotFixedDialogOpen(false);
+      setMarkNotFixedIdempotencyKey(null);
+      setPartsLifecycleNotice(
+        "Service order marked not fixed by " + result.employeeName + ".",
+      );
+      setRetryVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setMarkNotFixedError(
+        cause instanceof Error
+          ? cause.message
+          : "The ServiceOrder could not be marked not fixed.",
+      );
+      return false;
+    } finally {
+      setMarkNotFixedSaving(false);
+    }
+  }
+
+  function cancelMarkNotFixed() {
+    if (markNotFixedSaving) return;
+    setMarkNotFixedDialogOpen(false);
+    setMarkNotFixedIdempotencyKey(null);
+    setMarkNotFixedError(null);
+  }
+
   function requestMarkFixed() {
     if (!detail || detail.status !== "IN_PROGRESS" || markFixedSaving) return;
     setMarkFixedError(null);
@@ -1020,13 +1078,23 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
             </button>
           )}
           {detail.status === "IN_PROGRESS" && (
-            <button
-              type="button"
-              onClick={requestMarkFixed}
+            <>
+              <button
+                type="button"
+                onClick={requestMarkFixed}
               disabled={markFixedSaving}
             >
-              Mark as Fixed
-            </button>
+                Mark as Fixed
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={requestMarkNotFixed}
+                disabled={markNotFixedSaving}
+              >
+                Mark Not Fixed
+              </button>
+            </>
           )}
         </div>
       </header>
@@ -1576,6 +1644,14 @@ export default function ServiceOrderDetailPanel({ serviceOrderId }: Props) {
         credentialRole="Employee"
         onCancel={cancelStartWork}
         onSubmit={confirmStartWork}
+      />
+      <ManagerCredentialsDialog
+        open={markNotFixedDialogOpen}
+        busy={markNotFixedSaving}
+        error={markNotFixedError}
+        credentialRole="Employee"
+        onCancel={cancelMarkNotFixed}
+        onSubmit={confirmMarkNotFixed}
       />
       <ManagerCredentialsDialog
         open={markFixedDialogOpen}
