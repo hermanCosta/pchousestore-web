@@ -154,3 +154,9 @@ public static class StockTransferDiscrepancyRegisterPermission
     public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is
         "EMPLOYEE" or "MANAGER" or "ADMIN";
 }
+
+public static class StockTransferDiscrepancyResolvePermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "MANAGER" or "ADMIN";
+}
