@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Sales from "./Sales";
 import { createPaymentRefund, settlePaymentRefund } from "./paymentRefundsApi";
+import { createStockReturn } from "./stockReturnsApi";
 import {
   cancelSale,
   createSale,
@@ -15,6 +16,10 @@ import {
   searchSaleCatalogue,
   searchSaleCustomers,
 } from "./salesApi";
+
+vi.mock("./stockReturnsApi", () => ({
+  createStockReturn: vi.fn(),
+}));
 
 vi.mock("./paymentRefundsApi", () => ({
   createPaymentRefund: vi.fn(),
@@ -108,6 +113,25 @@ describe("Sales workspace", () => {
       deliveredAtUtc: "2026-12-16T11:00:00Z",
       deliveredByEmployeeId: 91,
       employeeNameSnapshot: "Delivery Employee",
+    });
+    vi.mocked(createStockReturn).mockReset().mockResolvedValue({
+      id: "9501",
+      saleId: "1001",
+      serviceOrderId: null,
+      refundPaymentTransactionId: "9001",
+      status: "PENDING_INSPECTION",
+      returnedAtUtc: "2026-12-18T12:00:00Z",
+      returnedByEmployeeId: 91,
+      employeeNameSnapshot: "Return Employee",
+      lines: [
+        {
+          id: "9601",
+          sourceItemId: "3001",
+          productCatalogItemId: "50",
+          quantityReceived: 1,
+          inspectionStatus: "PENDING_INSPECTION",
+        },
+      ],
     });
     vi.mocked(createPaymentRefund)
       .mockReset()
@@ -494,6 +518,75 @@ describe("Sales workspace", () => {
     expect(
       await screen.findByText("Refund #9001 settled successfully."),
     ).toBeInTheDocument();
+  });
+
+  it("registers a physical return for a delivered Sale with a settled refund", async () => {
+    const user = userEvent.setup();
+    const settledRefund = {
+      transactionId: "9001",
+      targetKind: "SALE" as const,
+      targetId: "1001",
+      originalTransactionId: "7001",
+      kind: "REFUND" as const,
+      status: "SETTLED" as const,
+      amountApplied: 15,
+      currencyCode: "EUR" as const,
+      reason: "Customer returned item",
+      createdAtUtc: "2026-12-18T11:00:00Z",
+      settledAtUtc: "2026-12-18T11:05:00Z",
+      allocations: [],
+    };
+    vi.mocked(getSaleDetails).mockResolvedValue({
+      ...saleDetails,
+      status: "DELIVERED",
+      refunds: [settledRefund],
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+    await screen.findByRole("region", { name: "Register physical return" });
+
+    await user.clear(screen.getByLabelText("Return quantity for Laptop (sold: 3)"));
+    await user.type(screen.getByLabelText("Return quantity for Laptop (sold: 3)"), "1");
+    await user.type(screen.getByLabelText("Employee code for physical return"), "EMP001");
+    await user.type(screen.getByLabelText("Employee password for physical return"), "secret");
+    await user.click(screen.getByRole("button", { name: "Receive physical return" }));
+
+    await waitFor(() =>
+      expect(createStockReturn).toHaveBeenCalledWith(
+        {
+          saleId: "1001",
+          refundPaymentTransactionId: "9001",
+          lines: [{ sourceItemId: "3001", quantity: 1 }],
+          notes: null,
+        },
+        { employeeCode: "EMP001", password: "secret" },
+        "idempotency-key",
+      ),
+    );
+    expect(
+      await screen.findByText(/Physical return #9501 received.*pending inspection/),
+    ).toBeInTheDocument();
+  });
+
+  it("does not expose physical return for a delivered Sale without a settled refund", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getSaleDetails).mockResolvedValue({
+      ...saleDetails,
+      status: "DELIVERED",
+    });
+    render(<Sales />);
+
+    await screen.findByText("#1001");
+    await user.click(screen.getByRole("button", { name: "View details" }));
+
+    expect(
+      await screen.findByText("Sale #1001"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Register physical return" }),
+    ).not.toBeInTheDocument();
   });
 
   it("loads SaleItem details and reserves stock with a fresh employee challenge", async () => {
