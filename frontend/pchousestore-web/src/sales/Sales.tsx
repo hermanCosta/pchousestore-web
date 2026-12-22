@@ -458,9 +458,10 @@ export default function Sales() {
       return;
     }
 
-    const selectedRefund = settledSaleRefunds.find(
-      (refund) => refund.transactionId === returnRefundTransactionId,
-    );
+    const selectedRefund =
+      settledSaleRefunds.find(
+        (refund) => refund.transactionId === returnRefundTransactionId,
+      ) ?? settledSaleRefunds[0];
     if (
       saleDetails.status !== "CANCELLED" &&
       !selectedRefund
