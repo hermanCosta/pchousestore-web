@@ -93,13 +93,18 @@ export default function Sales() {
   const [refundEmployeeCode, setRefundEmployeeCode] = useState("");
   const [refundEmployeePassword, setRefundEmployeePassword] = useState("");
   const [refundBusy, setRefundBusy] = useState(false);
-  const [returnQuantities, setReturnQuantities] = useState<Record<string, number>>({});
-  const [returnRefundTransactionId, setReturnRefundTransactionId] = useState("");
+  const [returnQuantities, setReturnQuantities] = useState<
+    Record<string, number>
+  >({});
+  const [returnRefundTransactionId, setReturnRefundTransactionId] =
+    useState("");
   const [returnNotes, setReturnNotes] = useState("");
   const [returnEmployeeCode, setReturnEmployeeCode] = useState("");
   const [returnEmployeePassword, setReturnEmployeePassword] = useState("");
   const [returnBusy, setReturnBusy] = useState(false);
-  const returnIdempotencyKey = useRef<{ identity: string; key: string } | null>(null);
+  const returnIdempotencyKey = useRef<{ identity: string; key: string } | null>(
+    null,
+  );
   const [createdRefund, setCreatedRefund] = useState<PaymentRefund | null>(
     null,
   );
@@ -454,7 +459,9 @@ export default function Sales() {
         (line) => !Number.isInteger(line.quantity) || line.quantity <= 0,
       )
     ) {
-      setError("Select at least one Product line with a positive whole return quantity.");
+      setError(
+        "Select at least one Product line with a positive whole return quantity.",
+      );
       return;
     }
 
@@ -462,16 +469,17 @@ export default function Sales() {
       settledSaleRefunds.find(
         (refund) => refund.transactionId === returnRefundTransactionId,
       ) ?? settledSaleRefunds[0];
-    if (
-      saleDetails.status !== "CANCELLED" &&
-      !selectedRefund
-    ) {
-      setError("A settled refund is required before registering this physical return.");
+    if (saleDetails.status !== "CANCELLED" && !selectedRefund) {
+      setError(
+        "A settled refund is required before registering this physical return.",
+      );
       return;
     }
 
     if (!returnEmployeeCode.trim() || !returnEmployeePassword) {
-      setError("Enter your employee code and password to authorize the physical return.");
+      setError(
+        "Enter your employee code and password to authorize the physical return.",
+      );
       return;
     }
 
@@ -1477,35 +1485,49 @@ export default function Sales() {
 
                 {(saleDetails.status === "CANCELLED" ||
                   settledSaleRefunds.length > 0) &&
-                  saleDetails.lines.some((line) => line.itemKind === "PRODUCT") && (
+                  saleDetails.lines.some(
+                    (line) => line.itemKind === "PRODUCT",
+                  ) && (
                     <section
                       className="sales-payment-history"
                       aria-label="Register physical return"
                     >
                       <h4>Register physical return</h4>
                       <p className="form-help">
-                        Physical receipt is separate from the financial refund. Received items remain pending inspection and do not increase sellable stock until an authorized RESTOCK inspection.
+                        Physical receipt is separate from the financial refund.
+                        Received items remain pending inspection and do not
+                        increase sellable stock until an authorized RESTOCK
+                        inspection.
                       </p>
                       {settledSaleRefunds.length > 0 ? (
                         <label className="auth-field">
                           Settled refund linked to this return
                           <select
-                            value={returnRefundTransactionId || settledSaleRefunds[0]!.transactionId}
+                            value={
+                              returnRefundTransactionId ||
+                              settledSaleRefunds[0]!.transactionId
+                            }
                             onChange={(event) => {
                               returnIdempotencyKey.current = null;
                               setReturnRefundTransactionId(event.target.value);
                             }}
                           >
                             {settledSaleRefunds.map((refund) => (
-                              <option key={refund.transactionId} value={refund.transactionId}>
-                                Refund #{refund.transactionId} · {currency.format(refund.amountApplied)}
+                              <option
+                                key={refund.transactionId}
+                                value={refund.transactionId}
+                              >
+                                Refund #{refund.transactionId} ·{" "}
+                                {currency.format(refund.amountApplied)}
                               </option>
                             ))}
                           </select>
                         </label>
                       ) : (
                         <p className="form-help">
-                          No settled refund is linked. The backend will validate that the cancelled Sale has consumed quantities eligible for return.
+                          No settled refund is linked. The backend will validate
+                          that the cancelled Sale has consumed quantities
+                          eligible for return.
                         </p>
                       )}
                       <form onSubmit={submitPhysicalSaleReturn}>
@@ -1513,7 +1535,8 @@ export default function Sales() {
                           .filter((line) => line.itemKind === "PRODUCT")
                           .map((line) => (
                             <label className="auth-field" key={line.id}>
-                              Return quantity for {line.description} (sold: {line.quantity})
+                              Return quantity for {line.description} (sold:{" "}
+                              {line.quantity})
                               <input
                                 type="number"
                                 min="0"
@@ -1548,7 +1571,9 @@ export default function Sales() {
                             <input
                               autoComplete="username"
                               value={returnEmployeeCode}
-                              onChange={(event) => setReturnEmployeeCode(event.target.value)}
+                              onChange={(event) =>
+                                setReturnEmployeeCode(event.target.value)
+                              }
                               required
                             />
                           </label>
@@ -1558,13 +1583,17 @@ export default function Sales() {
                               type="password"
                               autoComplete="current-password"
                               value={returnEmployeePassword}
-                              onChange={(event) => setReturnEmployeePassword(event.target.value)}
+                              onChange={(event) =>
+                                setReturnEmployeePassword(event.target.value)
+                              }
                               required
                             />
                           </label>
                         </div>
                         <button type="submit" disabled={returnBusy}>
-                          {returnBusy ? "Registering return…" : "Receive physical return"}
+                          {returnBusy
+                            ? "Registering return…"
+                            : "Receive physical return"}
                         </button>
                       </form>
                     </section>

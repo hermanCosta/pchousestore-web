@@ -114,25 +114,27 @@ describe("Sales workspace", () => {
       deliveredByEmployeeId: 91,
       employeeNameSnapshot: "Delivery Employee",
     });
-    vi.mocked(createStockReturn).mockReset().mockResolvedValue({
-      id: "9501",
-      saleId: "1001",
-      serviceOrderId: null,
-      refundPaymentTransactionId: "9001",
-      status: "PENDING_INSPECTION",
-      returnedAtUtc: "2026-12-18T12:00:00Z",
-      returnedByEmployeeId: 91,
-      employeeNameSnapshot: "Return Employee",
-      lines: [
-        {
-          id: "9601",
-          sourceItemId: "3001",
-          productCatalogItemId: "50",
-          quantityReceived: 1,
-          inspectionStatus: "PENDING_INSPECTION",
-        },
-      ],
-    });
+    vi.mocked(createStockReturn)
+      .mockReset()
+      .mockResolvedValue({
+        id: "9501",
+        saleId: "1001",
+        serviceOrderId: null,
+        refundPaymentTransactionId: "9001",
+        status: "PENDING_INSPECTION",
+        returnedAtUtc: "2026-12-18T12:00:00Z",
+        returnedByEmployeeId: 91,
+        employeeNameSnapshot: "Return Employee",
+        lines: [
+          {
+            id: "9601",
+            sourceItemId: "3001",
+            productCatalogItemId: "50",
+            quantityReceived: 1,
+            inspectionStatus: "PENDING_INSPECTION",
+          },
+        ],
+      });
     vi.mocked(createPaymentRefund)
       .mockReset()
       .mockResolvedValue({
@@ -547,11 +549,24 @@ describe("Sales workspace", () => {
     await user.click(screen.getByRole("button", { name: "View details" }));
     await screen.findByRole("region", { name: "Register physical return" });
 
-    await user.clear(screen.getByLabelText("Return quantity for Laptop (sold: 3)"));
-    await user.type(screen.getByLabelText("Return quantity for Laptop (sold: 3)"), "1");
-    await user.type(screen.getByLabelText("Employee code for physical return"), "EMP001");
-    await user.type(screen.getByLabelText("Employee password for physical return"), "secret");
-    await user.click(screen.getByRole("button", { name: "Receive physical return" }));
+    await user.clear(
+      screen.getByLabelText("Return quantity for Laptop (sold: 3)"),
+    );
+    await user.type(
+      screen.getByLabelText("Return quantity for Laptop (sold: 3)"),
+      "1",
+    );
+    await user.type(
+      screen.getByLabelText("Employee code for physical return"),
+      "EMP001",
+    );
+    await user.type(
+      screen.getByLabelText("Employee password for physical return"),
+      "secret",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Receive physical return" }),
+    );
 
     await waitFor(() =>
       expect(createStockReturn).toHaveBeenCalledWith(
@@ -566,7 +581,9 @@ describe("Sales workspace", () => {
       ),
     );
     expect(
-      await screen.findByText(/Physical return #9501 received.*pending inspection/),
+      await screen.findByText(
+        /Physical return #9501 received.*pending inspection/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -581,9 +598,7 @@ describe("Sales workspace", () => {
     await screen.findByText("#1001");
     await user.click(screen.getByRole("button", { name: "View details" }));
 
-    expect(
-      await screen.findByText("Sale #1001"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Sale #1001")).toBeInTheDocument();
     expect(
       screen.queryByRole("region", { name: "Register physical return" }),
     ).not.toBeInTheDocument();
