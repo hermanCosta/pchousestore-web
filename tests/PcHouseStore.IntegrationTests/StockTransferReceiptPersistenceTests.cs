@@ -359,6 +359,17 @@ public sealed class StockTransferReceiptPersistenceTests
                 seed.CompanyId, seed.DestinationShopId, actor);
 
             var creationRepository = new StockTransferCreationRepository(context, TimeProvider.System);
+            var wrongQuantity = await Assert.ThrowsAsync<StockTransferCreationException>(() =>
+                creationRepository.CreateAsync(
+                    new CreateStockTransferCommand(
+                        seed.DestinationShopId,
+                        [new StockTransferLineSelection(seed.ProductId, 1)],
+                        new EmployeeCredentialChallenge("employee", "secret"),
+                        Guid.NewGuid(),
+                        discrepancy.Id),
+                    seed.CompanyId, seed.SourceShopId, actor));
+            Assert.Equal("stock_transfer_corrective_line_mismatch", wrongQuantity.Code);
+
             var corrective = await creationRepository.CreateAsync(
                 new CreateStockTransferCommand(
                     seed.DestinationShopId,
@@ -371,6 +382,16 @@ public sealed class StockTransferReceiptPersistenceTests
             Assert.Equal(2, await ScalarAsync(context,
                 "SELECT quantity_requested FROM stock_transfer_line WHERE transfer_id = @transfer",
                 ("transfer", corrective.Id)));
+            var duplicateCorrective = await Assert.ThrowsAsync<StockTransferCreationException>(() =>
+                creationRepository.CreateAsync(
+                    new CreateStockTransferCommand(
+                        seed.DestinationShopId,
+                        [new StockTransferLineSelection(seed.ProductId, 2)],
+                        new EmployeeCredentialChallenge("employee", "secret"),
+                        Guid.NewGuid(),
+                        discrepancy.Id),
+                    seed.CompanyId, seed.SourceShopId, actor));
+            Assert.Equal("stock_transfer_persistence_conflict", duplicateCorrective.Code);
 
             var dispatchRepository = new StockTransferDispatchRepository(context, TimeProvider.System);
             await dispatchRepository.DispatchAsync(

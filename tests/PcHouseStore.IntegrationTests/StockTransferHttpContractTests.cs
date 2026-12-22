@@ -16,7 +16,7 @@ public sealed class StockTransferHttpContractTests
     {
         var resource = new StockTransferCreatedDto(
             1001, 10, 20, "DRAFT", DateTime.UtcNow, 30, "Employee Name",
-            [new StockTransferCreatedLineDto(2001, 3001, 4)]);
+            [new StockTransferCreatedLineDto(2001, 3001, 4)], 7001);
         var handler = new StubStockTransferCreationHandler(resource);
         var context = CreateContext(out var body, out var loggerFactory, out var services);
         using var serviceProvider = services;
@@ -24,7 +24,8 @@ public sealed class StockTransferHttpContractTests
             20,
             [new CreateStockTransferLineHttpRequest(3001, 4)],
             "EMP001",
-            "secret");
+            "secret",
+            7001);
         var key = Guid.NewGuid();
         var endpoint = typeof(StockTransferEndpoints).GetMethod("CreateAsync", BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(endpoint);
@@ -40,10 +41,12 @@ public sealed class StockTransferHttpContractTests
         Assert.Equal("EMP001", handler.Command.EmployeeCredentials!.EmployeeCode);
         Assert.Equal("secret", handler.Command.EmployeeCredentials.Password);
         Assert.Equal(key, handler.Command.IdempotencyKey);
+        Assert.Equal(7001, handler.Command.CorrectsDiscrepancyId);
         body.Position = 0;
         using var json = await JsonDocument.ParseAsync(body);
         Assert.Equal(1001, json.RootElement.GetProperty("id").GetInt64());
         Assert.Equal("DRAFT", json.RootElement.GetProperty("status").GetString());
+        Assert.Equal(7001, json.RootElement.GetProperty("correctsDiscrepancyId").GetInt64());
         Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
     }
 
