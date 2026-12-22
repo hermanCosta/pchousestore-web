@@ -480,7 +480,7 @@ public sealed class ServiceDepositReceiptPersistenceTests
                 .SingleAsync(entry => entry.EntryType == "PAYMENT_REFUND_VOIDED");
             Assert.Equal(long.Parse(voidedRefund.TransactionId), voidedHistory.PaymentTransactionId);
             Assert.Null(voidedHistory.ServiceOrderEventId);
-            Assert.Equal(5, await context.ServiceOrderHistory.CountAsync());
+            Assert.Equal(6, await context.ServiceOrderHistory.CountAsync());
         }
         finally
         {
