@@ -229,6 +229,33 @@ public sealed class StockTransferHttpContractTests
         Assert.Null(handler.Command);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task ReceiveEndpoint_RejectsMissingOrEmptyIdempotencyKeyBeforeCallingHandler(
+        string? idempotencyKey)
+    {
+        var handler = new StubStockTransferReceiptHandler(new StockTransferReceivedDto(
+            1001, "PARTIALLY_RECEIVED", DateTime.UtcNow, 30, "Employee Name", []));
+        var context = CreateContext(out var body, out var loggerFactory, out var services);
+        using var serviceProvider = services;
+        var request = new ReceiveStockTransferHttpRequest(
+            [new ReceiveStockTransferLineHttpRequest(2001, 1)], "EMP001", "secret");
+        var endpoint = typeof(StockTransferEndpoints).GetMethod(
+            "ReceiveAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint.Invoke(null,
+            [1001L, request, idempotencyKey, handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Command);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("invalid_request", json.RootElement.GetProperty("code").GetString());
+    }
+
     [Fact]
     public async Task ReceiveEndpoint_MapsApplicationErrorsWithoutExposingCredentials()
     {
