@@ -206,6 +206,43 @@ public sealed class StockTransferDiscrepancyPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task Persistence_RejectsDeletingDiscrepancyAuditRecord()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_discrepancy_delete_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 5);
+            var transferId = await CreateAndDispatchAsync(context, seed, 3);
+            var lineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", transferId));
+            var repository = new StockTransferDiscrepancyRepository(context, TimeProvider.System);
+            var registered = await repository.RegisterAsync(
+                Command(transferId, lineId), seed.CompanyId, seed.DestinationShopId,
+                new ValidatedEmployee(seed.EmployeeId, "Reporter", "EMPLOYEE"));
+
+            await context.Database.OpenConnectionAsync();
+            await using var command = context.Database.GetDbConnection().CreateCommand();
+            command.CommandText = "DELETE FROM stock_transfer_discrepancy WHERE id = @id";
+            command.Parameters.Add(new NpgsqlParameter("id", registered.Id));
+            var exception = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync());
+
+            Assert.Equal("55000", exception.SqlState);
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM stock_transfer_discrepancy WHERE id = @id", ("id", registered.Id)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
     private static RegisterStockTransferDiscrepancyCommand Command(long transferId, long lineId) =>
         new(transferId, lineId, "SHORT", 2, 1, "Short quantity", null, [],
             new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
