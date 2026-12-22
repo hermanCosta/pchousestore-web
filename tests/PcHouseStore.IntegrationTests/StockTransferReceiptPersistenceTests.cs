@@ -438,7 +438,8 @@ public sealed class StockTransferReceiptPersistenceTests
             command.CommandText = sql;
             foreach (var (name, value) in parameters)
                 command.Parameters.Add(new NpgsqlParameter(name, value));
-            return (string?)await command.ExecuteScalarAsync();
+            var result = await command.ExecuteScalarAsync();
+            return result is null or DBNull ? null : (string)result;
         }
         finally { if (close) await connection.CloseAsync(); }
     }
