@@ -40,6 +40,30 @@ export type StockReturnCreated = {
   lines: StockReturnCreatedLine[];
 };
 
+export type StockReturnDetailsLine = {
+  id: string;
+  sourceItemId: string;
+  productCatalogItemId: string;
+  quantityReceived: number;
+  inspectionStatus: string;
+  disposition: StockReturnDisposition | null;
+  inspectedByEmployeeId: number | null;
+  inspectedAtUtc: string | null;
+  notes: string | null;
+};
+
+export type StockReturnDetails = {
+  id: string;
+  saleId: string | null;
+  serviceOrderId: string | null;
+  refundPaymentTransactionId: string | null;
+  status: string;
+  returnedAtUtc: string;
+  returnedByEmployeeId: number;
+  notes: string | null;
+  lines: StockReturnDetailsLine[];
+};
+
 export type StockReturnLineInspection = {
   stockReturnId: string;
   stockReturnLineId: string;
@@ -60,6 +84,29 @@ export class StockReturnApiError extends Error {
     super(message);
     this.name = "StockReturnApiError";
   }
+}
+
+export async function listStockReturnsForSale(
+  saleId: string,
+): Promise<StockReturnDetails[]> {
+  const token = await requireToken();
+  const query = new URLSearchParams({ saleId });
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/stock-returns?${query.toString()}`,
+    {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+  );
+
+  if (!response.ok) {
+    throw await apiError(response);
+  }
+
+  return (await response.json()) as StockReturnDetails[];
 }
 
 export async function createStockReturn(

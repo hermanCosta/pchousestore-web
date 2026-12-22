@@ -3,6 +3,7 @@ import { getShopAccessToken } from "../auth/oidc";
 import {
   createStockReturn,
   inspectStockReturnLine,
+  listStockReturnsForSale,
   StockReturnApiError,
 } from "./stockReturnsApi";
 
@@ -33,6 +34,47 @@ describe("Stock returns API", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("loads physical returns for a Sale with inspection state", async () => {
+    const returns = [
+      {
+        id: "7001",
+        saleId: "1001",
+        serviceOrderId: null,
+        refundPaymentTransactionId: "9001",
+        status: "PARTIALLY_DISPOSED",
+        returnedAtUtc: "2026-12-21T10:00:00Z",
+        returnedByEmployeeId: 41,
+        notes: "Customer return",
+        lines: [
+          {
+            id: "7101",
+            sourceItemId: "1101",
+            productCatalogItemId: "2101",
+            quantityReceived: 2,
+            inspectionStatus: "INSPECTED",
+            disposition: "RESTOCK",
+            inspectedByEmployeeId: 42,
+            inspectedAtUtc: "2026-12-21T10:10:00Z",
+            notes: null,
+          },
+        ],
+      },
+    ];
+    fetchMock.mockResolvedValue(jsonResponse(returns));
+
+    await expect(listStockReturnsForSale("1001")).resolves.toEqual(returns);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(
+      "https://api.test/api/v1/stock-returns?saleId=1001",
+    );
+    expect(init?.method).toBe("GET");
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+    });
   });
 
   it("registers selected SaleItem quantities as pending physical inspection", async () => {
