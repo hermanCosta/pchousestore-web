@@ -54,8 +54,9 @@ public sealed class StockTransferReceiptRepository(
                     ?? throw new InvalidOperationException("The stored StockTransfer receipt response is invalid.");
             }
 
+            long? correctsDiscrepancyId;
             await using (var header = CreateCommand("""
-                SELECT status
+                SELECT status, corrects_discrepancy_id
                 FROM stock_transfer
                 WHERE id = @transfer_id AND company_id = @company_id AND destination_shop_id = @destination_shop_id
                 FOR UPDATE
@@ -64,11 +65,13 @@ public sealed class StockTransferReceiptRepository(
                 Add(header, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
                 Add(header, "company_id", NpgsqlDbType.Bigint, companyId);
                 Add(header, "destination_shop_id", NpgsqlDbType.Bigint, destinationShopId);
-                var statusValue = await header.ExecuteScalarAsync(cancellationToken);
-                if (statusValue is null)
+                await using var headerReader = await header.ExecuteReaderAsync(cancellationToken);
+                if (!await headerReader.ReadAsync(cancellationToken))
                     throw new StockTransferReceiptException(
                         "stock_transfer_not_found", "The StockTransfer was not found in the active destination Shop.", 404);
-                var status = Convert.ToString(statusValue);
+                var status = headerReader.GetString(0);
+                correctsDiscrepancyId = headerReader.IsDBNull(1) ? null : headerReader.GetInt64(1);
+                await headerReader.DisposeAsync();
                 if (status is not ("IN_TRANSIT" or "PARTIALLY_RECEIVED"))
                     throw new StockTransferReceiptException(
                         "stock_transfer_receipt_conflict", "Only an in-transit StockTransfer can be received.", 409);
@@ -242,9 +245,37 @@ public sealed class StockTransferReceiptRepository(
                         409);
             }
 
+            long? resolvedCorrectiveDiscrepancyId = null;
+            if (correctsDiscrepancyId is long correctiveDiscrepancyId && finalStatus == "RECEIVED")
+            {
+                await using var resolveCorrective = CreateCommand("""
+                    UPDATE stock_transfer_discrepancy
+                    SET status = 'RESOLVED_BY_CORRECTIVE_TRANSFER',
+                        resolved_at = @resolved_at,
+                        resolved_by_employee_id = @employee_id,
+                        resolution_reason = 'Resolved by full physical receipt of the linked corrective transfer',
+                        resolution_transfer_id = @corrective_transfer_id
+                    WHERE id = @discrepancy_id
+                      AND company_id = @company_id
+                      AND status = 'OPEN'
+                    """);
+                Add(resolveCorrective, "resolved_at", NpgsqlDbType.TimestampTz, occurredAt);
+                Add(resolveCorrective, "employee_id", NpgsqlDbType.Bigint, actor.EmployeeId);
+                Add(resolveCorrective, "corrective_transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+                Add(resolveCorrective, "discrepancy_id", NpgsqlDbType.Bigint, correctiveDiscrepancyId);
+                Add(resolveCorrective, "company_id", NpgsqlDbType.Bigint, companyId);
+                if (await resolveCorrective.ExecuteNonQueryAsync(cancellationToken) != 1)
+                    throw new StockTransferReceiptException(
+                        "stock_transfer_discrepancy_conflict",
+                        "The linked discrepancy is no longer OPEN; the corrective receipt was rolled back.",
+                        409);
+                resolvedCorrectiveDiscrepancyId = correctiveDiscrepancyId;
+            }
+
             var response = new StockTransferReceivedDto(
                 command.StockTransferId, finalStatus, occurredAt, actor.EmployeeId,
-                actor.EmployeeNameSnapshot, responseLines, discrepancyIdsToResolve.Order().ToArray());
+                actor.EmployeeNameSnapshot, responseLines, discrepancyIdsToResolve.Order().ToArray(),
+                resolvedCorrectiveDiscrepancyId);
             await CompleteIdempotencyAsync(
                 destinationShopId, command.StockTransferId, command.IdempotencyKey,
                 JsonSerializer.Serialize(response, JsonOptions), occurredAt, cancellationToken);

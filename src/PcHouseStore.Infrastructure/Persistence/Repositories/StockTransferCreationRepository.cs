@@ -30,7 +30,7 @@ public sealed class StockTransferCreationRepository(
     {
         var lines = command.Lines!;
         var orderedLines = lines.OrderBy(line => line.ProductCatalogItemId).ToArray();
-        var requestHash = CalculateRequestHash(command.DestinationShopId, orderedLines);
+        var requestHash = CalculateRequestHash(command.DestinationShopId, orderedLines, command.CorrectsDiscrepancyId);
 
         try
         {
@@ -105,9 +105,17 @@ public sealed class StockTransferCreationRepository(
                     "StockTransfers support quantity-tracked Products only.",
                     409);
 
+            if (command.CorrectsDiscrepancyId is long discrepancyId)
+            {
+                await ValidateCorrectiveDiscrepancyAsync(
+                    discrepancyId, companyId, sourceShopId, destinationShop.Id,
+                    orderedLines[0], cancellationToken);
+            }
+
             var now = timeProvider.GetUtcNow().UtcDateTime;
             var transferId = await InsertTransferAsync(
-                companyId, sourceShopId, destinationShop.Id, actor.EmployeeId, now, cancellationToken);
+                companyId, sourceShopId, destinationShop.Id, actor.EmployeeId,
+                command.CorrectsDiscrepancyId, now, cancellationToken);
 
             var createdLines = new List<StockTransferCreatedLineDto>(orderedLines.Length);
             foreach (var line in orderedLines)
@@ -174,14 +182,15 @@ public sealed class StockTransferCreationRepository(
         long sourceShopId,
         long destinationShopId,
         long employeeId,
+        long? correctsDiscrepancyId,
         DateTime createdAt,
         CancellationToken cancellationToken)
     {
         await using var command = CreateCommand("""
             INSERT INTO stock_transfer
-                (company_id, source_shop_id, destination_shop_id, status, created_by_employee_id, created_at)
+                (company_id, source_shop_id, destination_shop_id, status, created_by_employee_id, created_at, corrects_discrepancy_id)
             VALUES
-                (@company_id, @source_shop_id, @destination_shop_id, 'DRAFT', @employee_id, @created_at)
+                (@company_id, @source_shop_id, @destination_shop_id, 'DRAFT', @employee_id, @created_at, @corrects_discrepancy_id)
             RETURNING id
             """);
         Add(command, "company_id", NpgsqlDbType.Bigint, companyId);
@@ -189,7 +198,58 @@ public sealed class StockTransferCreationRepository(
         Add(command, "destination_shop_id", NpgsqlDbType.Bigint, destinationShopId);
         Add(command, "employee_id", NpgsqlDbType.Bigint, employeeId);
         Add(command, "created_at", NpgsqlDbType.TimestampTz, createdAt);
+        Add(command, "corrects_discrepancy_id", NpgsqlDbType.Bigint, (object?)correctsDiscrepancyId ?? DBNull.Value);
         return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
+    }
+
+    private async Task ValidateCorrectiveDiscrepancyAsync(
+        long discrepancyId, long companyId, long sourceShopId, long destinationShopId,
+        StockTransferLineSelection line, CancellationToken cancellationToken)
+    {
+        await using var command = CreateCommand("""
+            SELECT d.discrepancy_type, d.expected_quantity, d.observed_quantity,
+                   t.source_shop_id, t.destination_shop_id, d.status,
+                   l.product_catalog_item_id
+            FROM stock_transfer_discrepancy d
+            JOIN stock_transfer t ON t.id = d.transfer_id AND t.company_id = d.company_id
+            JOIN stock_transfer_line l ON l.id = d.stock_transfer_line_id
+                 AND l.transfer_id = d.transfer_id AND l.company_id = d.company_id
+            WHERE d.id = @discrepancy_id AND d.company_id = @company_id
+            FOR UPDATE OF d, t
+            """);
+        Add(command, "discrepancy_id", NpgsqlDbType.Bigint, discrepancyId);
+        Add(command, "company_id", NpgsqlDbType.Bigint, companyId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+            throw new StockTransferCreationException(
+                "stock_transfer_discrepancy_not_found",
+                "The corrective discrepancy was not found or does not reference a transfer line.",
+                404);
+        var type = reader.GetString(0);
+        var expected = reader.GetInt32(1);
+        var observed = reader.GetInt32(2);
+        var originalSourceShopId = reader.GetInt64(3);
+        var originalDestinationShopId = reader.GetInt64(4);
+        var status = reader.GetString(5);
+        var productId = reader.GetInt64(6);
+        await reader.DisposeAsync();
+        if (status != "OPEN")
+            throw new StockTransferCreationException(
+                "stock_transfer_discrepancy_conflict", "Only an OPEN discrepancy can have a corrective transfer.", 409);
+        if (type is not ("SHORT" or "DAMAGED"))
+            throw new StockTransferCreationException(
+                "stock_transfer_discrepancy_not_correctable",
+                "Only SHORT or DAMAGED discrepancies can be corrected by a replacement transfer.", 409);
+        var correctionQuantity = type == "SHORT" ? expected - observed : observed;
+        if (sourceShopId != originalSourceShopId || destinationShopId != originalDestinationShopId)
+            throw new StockTransferCreationException(
+                "stock_transfer_corrective_scope_mismatch",
+                "A corrective transfer must use the original transfer's source and destination Shops.", 409);
+        if (line.ProductCatalogItemId != productId || line.Quantity != correctionQuantity)
+            throw new StockTransferCreationException(
+                "stock_transfer_corrective_line_mismatch",
+                "A corrective transfer must contain the same Product and exact correction quantity recorded by the discrepancy.",
+                409);
     }
 
     private async Task<long> InsertTransferLineAsync(
@@ -337,11 +397,13 @@ public sealed class StockTransferCreationRepository(
 
     private static string CalculateRequestHash(
         long destinationShopId,
-        IReadOnlyList<StockTransferLineSelection> lines)
+        IReadOnlyList<StockTransferLineSelection> lines,
+        long? correctsDiscrepancyId)
     {
         var payload = JsonSerializer.Serialize(new
         {
             destinationShopId,
+            correctsDiscrepancyId,
             lines = lines.Select(line => new
             {
                 productCatalogItemId = line.ProductCatalogItemId,

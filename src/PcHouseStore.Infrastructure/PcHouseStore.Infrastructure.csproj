@@ -62,6 +62,7 @@
     <Compile Include="Persistence/Migrations/20261222150000_AddStockTransferDiscrepancyPersistence.cs" />
     <Compile Include="Persistence/Migrations/20261222160000_RequireStockTransferDiscrepancyResolutionReason.cs" />
     <Compile Include="Persistence/Migrations/20261222170000_AddAdministrativeStockTransferDiscrepancyResolution.cs" />
+    <Compile Include="Persistence/Migrations/20261222180000_AddCorrectiveStockTransferReconciliation.cs" />
     <Compile Include="Persistence/Migrations/20261217070000_AddStockReturnInventoryMovement.cs" />
     <Compile Include="Persistence/Migrations/20261217142115_AlignStockReturnInventoryMovementIndex.cs" />
     <Compile Include="Persistence/Migrations/20261217142115_AlignStockReturnInventoryMovementIndex.Designer.cs" />
