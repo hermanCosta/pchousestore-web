@@ -91,8 +91,6 @@ public sealed class StockReturnCreationPersistenceTests
     }
 
     [PostgreSqlFact]
-    [PostgreSqlFact]
-    [PostgreSqlFact]
     public async Task ServiceOrderReturn_HistoryFailureRollsBackReceiptAndInspectionAtomically()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
@@ -101,7 +99,7 @@ public sealed class StockReturnCreationPersistenceTests
         {
             await admin.OpenAsync();
             await using var create = admin.CreateCommand();
-            create.CommandText = $"CREATE SCHEMA \\"{schema}\\"";
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
             await create.ExecuteNonQueryAsync();
         }
 
@@ -144,7 +142,7 @@ public sealed class StockReturnCreationPersistenceTests
                 [new StockReturnLineSelection(seed.ServiceOrderItemId, 1)],
                 "Atomicity test", new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
 
-            await InstallHistoryFailureTriggerAsync(context, "STOCK_RETURN_RECEIVED");
+            await InstallHistoryFailureTriggerAsync(context);
             var receiptFailure = await Assert.ThrowsAsync<DbUpdateException>(() =>
                 creation.CreateAsync(createCommand, actor));
             Assert.IsType<PostgresException>(receiptFailure.InnerException);
@@ -163,7 +161,7 @@ public sealed class StockReturnCreationPersistenceTests
                 long.Parse(received.Id), long.Parse(receivedLine.Id), "RESTOCK",
                 new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
 
-            await InstallHistoryFailureTriggerAsync(context, "STOCK_RETURN_INSPECTED");
+            await InstallHistoryFailureTriggerAsync(context);
             var inspectionFailure = await Assert.ThrowsAsync<DbUpdateException>(() =>
                 inspection.InspectAsync(inspectCommand, actor));
             Assert.IsType<PostgresException>(inspectionFailure.InnerException);
@@ -194,11 +192,12 @@ public sealed class StockReturnCreationPersistenceTests
             await using var admin = new NpgsqlConnection(baseConnectionString);
             await admin.OpenAsync();
             await using var drop = admin.CreateCommand();
-            drop.CommandText = $"DROP SCHEMA IF EXISTS \\"{schema}\\" CASCADE";
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
             await drop.ExecuteNonQueryAsync();
         }
     }
 
+    [PostgreSqlFact]
     public async Task ServiceOrderReturn_RecordsReceiptAndInspectionInHistoryAndReplaysWithoutDuplicates()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
@@ -207,7 +206,7 @@ public sealed class StockReturnCreationPersistenceTests
         {
             await admin.OpenAsync();
             await using var create = admin.CreateCommand();
-            create.CommandText = $"CREATE SCHEMA \\"{schema}\\"";
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
             await create.ExecuteNonQueryAsync();
         }
 
@@ -303,7 +302,7 @@ public sealed class StockReturnCreationPersistenceTests
             await using var admin = new NpgsqlConnection(baseConnectionString);
             await admin.OpenAsync();
             await using var drop = admin.CreateCommand();
-            drop.CommandText = $"DROP SCHEMA IF EXISTS \\"{schema}\\" CASCADE";
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
             await drop.ExecuteNonQueryAsync();
         }
     }
@@ -673,17 +672,16 @@ public sealed class StockReturnCreationPersistenceTests
         }
     }
 
-    private static Task InstallHistoryFailureTriggerAsync(PcHouseStoreDbContext context, string entryType) =>
-        context.Database.ExecuteSqlInterpolatedAsync($"""
+    private static Task InstallHistoryFailureTriggerAsync(PcHouseStoreDbContext context) =>
+        context.Database.ExecuteSqlRawAsync("""
             CREATE FUNCTION fail_selected_service_order_history_insert() RETURNS trigger
-            LANGUAGE plpgsql AS $
+            LANGUAGE plpgsql AS '
             BEGIN
-                IF NEW.entry_type = {entryType} THEN
-                    RAISE EXCEPTION 'Injected ServiceOrderHistory failure' USING ERRCODE = 'P0001';
+                IF NEW.entry_type LIKE ''STOCK_RETURN_%'' THEN
+                    RAISE EXCEPTION ''Injected ServiceOrderHistory failure'' USING ERRCODE = ''P0001'';
                 END IF;
                 RETURN NEW;
-            END;
-            $;
+            END';
             CREATE TRIGGER fail_selected_service_order_history_insert
             BEFORE INSERT ON service_order_history
             FOR EACH ROW EXECUTE FUNCTION fail_selected_service_order_history_insert();
