@@ -47,7 +47,11 @@ public sealed class PostgreSqlPersistenceConstraintTests
                 ORDER BY c.relname, t.tgname
                 """);
 
-            Assert.Equal(59, appendOnlyTriggers.Length);
+            Assert.Equal(60, appendOnlyTriggers.Length);
+            Assert.Contains(appendOnlyTriggers, value =>
+                value.Contains(
+                    "trg_stock_transfer_discrepancy_guard|stock_transfer_discrepancy",
+                    StringComparison.Ordinal));
             Assert.Contains(appendOnlyTriggers, value =>
                 value.Contains(
                     "trg_inventory_movement_validate_stock_return_in|inventory_movement",
