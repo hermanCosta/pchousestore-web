@@ -337,6 +337,34 @@ public sealed class StockTransferHttpContractTests
         Assert.Null(handler.Command);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("00000000-0000-0000-0000-000000000000")]
+    public async Task RegisterDiscrepancyEndpoint_RejectsMissingOrEmptyIdempotencyKeyBeforeCallingHandler(
+        string? idempotencyKey)
+    {
+        var handler = new StubStockTransferDiscrepancyHandler(new StockTransferDiscrepancyRegisteredDto(
+            4001, 1001, 2001, "SHORT", 4, 3, "One unit missing", null,
+            [], 30, "Employee Name", DateTime.UtcNow, "OPEN"));
+        var context = CreateContext(out var body, out var loggerFactory, out var services);
+        using var serviceProvider = services;
+        var request = new RegisterStockTransferDiscrepancyHttpRequest(
+            2001, "SHORT", 4, 3, "One unit missing", null, [], "EMP001", "secret");
+        var endpoint = typeof(StockTransferEndpoints).GetMethod(
+            "RegisterDiscrepancyAsync", BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(endpoint.Invoke(null,
+            [1001L, request, idempotencyKey, handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Command);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("invalid_request", json.RootElement.GetProperty("code").GetString());
+    }
+
     [Fact]
     public async Task RegisterDiscrepancyEndpoint_MapsApplicationErrorsWithoutExposingCredentials()
     {
