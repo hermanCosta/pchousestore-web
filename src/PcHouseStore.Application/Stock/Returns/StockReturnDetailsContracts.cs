@@ -34,11 +34,13 @@ public sealed class StockReturnDetailsException(string code, string message, int
 public interface IStockReturnDetailsRepository
 {
     Task<StockReturnDetailsDto> GetAsync(long stockReturnId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<StockReturnDetailsDto>> ListForSourceAsync(long? saleId, long? serviceOrderId, CancellationToken cancellationToken = default);
 }
 
 public interface IStockReturnDetailsQueryHandler
 {
     Task<StockReturnDetailsDto> HandleAsync(long stockReturnId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<StockReturnDetailsDto>> ListForSourceAsync(long? saleId, long? serviceOrderId, CancellationToken cancellationToken = default);
 }
 
 public sealed class StockReturnDetailsQueryHandler(
@@ -60,5 +62,26 @@ public sealed class StockReturnDetailsQueryHandler(
         }
 
         return repository.GetAsync(stockReturnId, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<StockReturnDetailsDto>> ListForSourceAsync(
+        long? saleId, long? serviceOrderId, CancellationToken cancellationToken = default)
+    {
+        if ((saleId is null) == (serviceOrderId is null) || saleId is <= 0 || serviceOrderId is <= 0)
+            throw new StockReturnDetailsException(
+                "invalid_source_id",
+                "Exactly one positive SaleId or ServiceOrderId query parameter is required.",
+                400);
+        try
+        {
+            if (shopSession.CompanyId <= 0 || shopSession.ShopId <= 0)
+                throw new UnauthorizedAccessException();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            throw new StockReturnDetailsException("shop_session_required", "An active ShopSession is required.", 401);
+        }
+
+        return repository.ListForSourceAsync(saleId, serviceOrderId, cancellationToken);
     }
 }
