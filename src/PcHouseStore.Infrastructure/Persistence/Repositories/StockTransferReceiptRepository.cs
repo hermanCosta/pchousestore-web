@@ -102,6 +102,42 @@ public sealed class StockTransferReceiptRepository(
                 lines.Add(line);
             }
 
+            var selectedLineIds = lines.Select(line => line.Id).ToHashSet();
+            var discrepancyIdsToResolve = command.DiscrepancyIdsToResolve ?? [];
+            foreach (var discrepancyId in discrepancyIdsToResolve.Order())
+            {
+                await using var discrepancyQuery = CreateCommand("""
+                    SELECT stock_transfer_line_id, status
+                    FROM stock_transfer_discrepancy
+                    WHERE id = @discrepancy_id
+                      AND transfer_id = @transfer_id
+                      AND company_id = @company_id
+                    FOR UPDATE
+                    """);
+                Add(discrepancyQuery, "discrepancy_id", NpgsqlDbType.Bigint, discrepancyId);
+                Add(discrepancyQuery, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+                Add(discrepancyQuery, "company_id", NpgsqlDbType.Bigint, companyId);
+                await using var discrepancyReader = await discrepancyQuery.ExecuteReaderAsync(cancellationToken);
+                if (!await discrepancyReader.ReadAsync(cancellationToken))
+                    throw new StockTransferReceiptException(
+                        "stock_transfer_discrepancy_not_found",
+                        $"Discrepancy {discrepancyId} does not belong to this StockTransfer.",
+                        404);
+                var discrepancyLineId = discrepancyReader.IsDBNull(0) ? (long?)null : discrepancyReader.GetInt64(0);
+                var discrepancyStatus = discrepancyReader.GetString(1);
+                await discrepancyReader.DisposeAsync();
+                if (discrepancyStatus != "OPEN")
+                    throw new StockTransferReceiptException(
+                        "stock_transfer_discrepancy_conflict",
+                        $"Discrepancy {discrepancyId} is no longer open.",
+                        409);
+                if (discrepancyLineId is not long selectedLineId || !selectedLineIds.Contains(selectedLineId))
+                    throw new StockTransferReceiptException(
+                        "stock_transfer_discrepancy_line_mismatch",
+                        $"Discrepancy {discrepancyId} must reference a line included in this receipt.",
+                        409);
+            }
+
             var utcNow = timeProvider.GetUtcNow().UtcDateTime;
             var occurredAt = new DateTime(utcNow.Ticks - utcNow.Ticks % 10, DateTimeKind.Utc);
             foreach (var line in lines)
@@ -181,9 +217,34 @@ public sealed class StockTransferReceiptRepository(
                 finalStatus = Convert.ToString(await statusQuery.ExecuteScalarAsync(cancellationToken))!;
             }
 
+            foreach (var discrepancyId in discrepancyIdsToResolve.Order())
+            {
+                await using var resolve = CreateCommand("""
+                    UPDATE stock_transfer_discrepancy
+                    SET status = 'RESOLVED_BY_RECEIPT',
+                        resolved_at = @resolved_at,
+                        resolved_by_employee_id = @employee_id,
+                        resolution_reason = 'Resolved by subsequent physical receipt explicitly associated by the receiving employee'
+                    WHERE id = @discrepancy_id
+                      AND transfer_id = @transfer_id
+                      AND company_id = @company_id
+                      AND status = 'OPEN'
+                    """);
+                Add(resolve, "resolved_at", NpgsqlDbType.TimestampTz, occurredAt);
+                Add(resolve, "employee_id", NpgsqlDbType.Bigint, actor.EmployeeId);
+                Add(resolve, "discrepancy_id", NpgsqlDbType.Bigint, discrepancyId);
+                Add(resolve, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+                Add(resolve, "company_id", NpgsqlDbType.Bigint, companyId);
+                if (await resolve.ExecuteNonQueryAsync(cancellationToken) != 1)
+                    throw new StockTransferReceiptException(
+                        "stock_transfer_discrepancy_conflict",
+                        $"Discrepancy {discrepancyId} changed while the receipt was being processed.",
+                        409);
+            }
+
             var response = new StockTransferReceivedDto(
                 command.StockTransferId, finalStatus, occurredAt, actor.EmployeeId,
-                actor.EmployeeNameSnapshot, responseLines);
+                actor.EmployeeNameSnapshot, responseLines, discrepancyIdsToResolve.Order().ToArray());
             await CompleteIdempotencyAsync(
                 destinationShopId, command.StockTransferId, command.IdempotencyKey,
                 JsonSerializer.Serialize(response, JsonOptions), occurredAt, cancellationToken);
@@ -323,7 +384,13 @@ public sealed class StockTransferReceiptRepository(
     {
         var normalizedLines = command.Lines!.OrderBy(line => line.StockTransferLineId)
             .Select(line => new { stockTransferLineId = line.StockTransferLineId, quantityReceived = line.QuantityReceived });
-        var payload = JsonSerializer.Serialize(new { stockTransferId = command.StockTransferId, lines = normalizedLines }, JsonOptions);
+        var normalizedDiscrepancyIds = (command.DiscrepancyIdsToResolve ?? []).Order();
+        var payload = JsonSerializer.Serialize(new
+        {
+            stockTransferId = command.StockTransferId,
+            lines = normalizedLines,
+            discrepancyIdsToResolve = normalizedDiscrepancyIds
+        }, JsonOptions);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 

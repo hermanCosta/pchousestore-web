@@ -166,7 +166,8 @@ public static class StockTransferEndpoints
                 request.Lines?.Select(line =>
                     new StockTransferReceiptLineSelection(line.StockTransferLineId, line.QuantityReceived)).ToArray(),
                 Credentials(request.EmployeeCode, request.EmployeePassword),
-                key), cancellationToken);
+                key,
+                request.DiscrepancyIdsToResolve), cancellationToken);
             return Results.Ok(result);
         }
         catch (StockTransferReceiptException exception)

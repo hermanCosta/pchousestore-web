@@ -4,9 +4,9 @@ using PcHouseStore.Application.ServiceOrders.Creation;
 namespace PcHouseStore.Application.Stock.Transfers;
 
 public sealed record StockTransferReceiptLineSelection(long StockTransferLineId, int QuantityReceived);
-public sealed record ReceiveStockTransferCommand(long StockTransferId, IReadOnlyList<StockTransferReceiptLineSelection>? Lines, EmployeeCredentialChallenge? EmployeeCredentials, Guid IdempotencyKey);
+public sealed record ReceiveStockTransferCommand(long StockTransferId, IReadOnlyList<StockTransferReceiptLineSelection>? Lines, EmployeeCredentialChallenge? EmployeeCredentials, Guid IdempotencyKey, IReadOnlyList<long>? DiscrepancyIdsToResolve = null);
 public sealed record StockTransferReceivedLineDto(long StockTransferLineId, long ProductCatalogItemId, int QuantityReceived, int QuantityReceivedTotal, int QuantityOutstanding);
-public sealed record StockTransferReceivedDto(long Id, string Status, DateTime ReceivedAtUtc, long ReceivedByEmployeeId, string EmployeeNameSnapshot, IReadOnlyList<StockTransferReceivedLineDto> Lines);
+public sealed record StockTransferReceivedDto(long Id, string Status, DateTime ReceivedAtUtc, long ReceivedByEmployeeId, string EmployeeNameSnapshot, IReadOnlyList<StockTransferReceivedLineDto> Lines, IReadOnlyList<long>? ResolvedDiscrepancyIds = null);
 
 public sealed class StockTransferReceiptException(string code, string message, int statusCode, Exception? innerException = null) : Exception(message, innerException)
 {
@@ -37,6 +37,9 @@ public sealed class StockTransferReceiptValidator
             throw Invalid("StockTransfer line identifiers and received quantities must be positive whole numbers.");
         if (command.Lines.Select(line => line.StockTransferLineId).Distinct().Count() != command.Lines.Count)
             throw Invalid("A StockTransfer line may appear only once in a receipt.");
+        if (command.DiscrepancyIdsToResolve?.Any(id => id <= 0) == true ||
+            command.DiscrepancyIdsToResolve?.Distinct().Count() != command.DiscrepancyIdsToResolve?.Count)
+            throw Invalid("Discrepancy IDs to resolve must be positive and unique.");
         if (command.EmployeeCredentials is null || string.IsNullOrWhiteSpace(command.EmployeeCredentials.EmployeeCode) || string.IsNullOrWhiteSpace(command.EmployeeCredentials.Password))
             throw new StockTransferReceiptException("invalid_employee_credentials", "Fresh employee credentials are required to receive a StockTransfer.", 401);
         if (command.IdempotencyKey == Guid.Empty)

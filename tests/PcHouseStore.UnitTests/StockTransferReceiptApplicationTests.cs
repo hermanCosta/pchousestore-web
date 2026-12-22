@@ -76,6 +76,25 @@ public sealed class StockTransferReceiptApplicationTests
     }
 
     [Fact]
+    public async Task Handler_RejectsInvalidDiscrepancyResolutionIdsBeforeCredentialValidation()
+    {
+        var employee = new EmployeeValidator();
+        var repository = new ReceiptRepository();
+        var handler = new StockTransferReceiptCommandHandler(
+            new StockTransferReceiptValidator(), employee, repository, new ShopSession());
+
+        var nonPositive = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+            handler.HandleAsync(ValidCommand() with { DiscrepancyIdsToResolve = [0] }));
+        var duplicate = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+            handler.HandleAsync(ValidCommand() with { DiscrepancyIdsToResolve = [701, 701] }));
+
+        Assert.Equal("invalid_request", nonPositive.Code);
+        Assert.Equal("invalid_request", duplicate.Code);
+        Assert.False(employee.Called);
+        Assert.Null(repository.Command);
+    }
+
+    [Fact]
     public async Task Handler_TranslatesCredentialFailureAndRejectsMissingSession()
     {
         var employee = new EmployeeValidator { Failure = new EmployeeCredentialChallengeException("invalid_employee_credentials", "Invalid credentials.", 401) };
