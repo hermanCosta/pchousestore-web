@@ -9,9 +9,34 @@ public static class StockReturnEndpoints
     public static IEndpointRouteBuilder MapStockReturnEndpoints(this IEndpointRouteBuilder routes)
     {
         var returns = routes.MapGroup("/api/v1/stock-returns").RequireAuthorization("ShopApi");
+        returns.MapGet("/{stockReturnId:long}", GetDetailsAsync);
         returns.MapPost("", CreateAsync);
         returns.MapPost("/{stockReturnId:long}/lines/{lineId:long}/inspection", InspectLineAsync);
         return routes;
+    }
+
+    private static async Task<IResult> GetDetailsAsync(
+        long stockReturnId,
+        IStockReturnDetailsQueryHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Results.Ok(await handler.HandleAsync(stockReturnId, cancellationToken));
+        }
+        catch (StockReturnDetailsException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("StockReturnDetails").LogError(exception,
+                "StockReturn details query failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The StockReturn details could not be loaded.");
+        }
     }
 
     private static async Task<IResult> CreateAsync(

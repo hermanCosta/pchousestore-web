@@ -331,6 +331,65 @@ public sealed class StockReturnCreationPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task DetailsRepository_ReturnsShopScopedHeaderAndInspectionLines()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_return_details_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+
+            var seed = await SeedAsync(context);
+            var session = new TestShopSession(seed.CompanyId, seed.ShopId);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Return Actor", "EMPLOYEE");
+            var clock = new TestTimeProvider(new DateTimeOffset(2026, 12, 18, 12, 0, 0, TimeSpan.Zero));
+            var created = await new StockReturnCreationRepository(context, session, clock).CreateAsync(
+                new CreateStockReturnCommand(
+                    seed.SaleId,
+                    null,
+                    null,
+                    [new StockReturnLineSelection(seed.SaleItemId, 2)],
+                    "Customer returned two items",
+                    new EmployeeCredentialChallenge("employee", "secret"),
+                    Guid.NewGuid()), actor);
+
+            var details = await new StockReturnDetailsRepository(context, session)
+                .GetAsync(long.Parse(created.Id));
+
+            Assert.Equal(created.Id, details.Id);
+            Assert.Equal(seed.SaleId.ToString(), details.SaleId);
+            Assert.Equal("RECEIVED", details.Status);
+            Assert.Equal(seed.EmployeeId, details.ReturnedByEmployeeId);
+            Assert.Equal("Customer returned two items", details.Notes);
+            var line = Assert.Single(details.Lines);
+            Assert.Equal(seed.SaleItemId.ToString(), line.SourceItemId);
+            Assert.Equal(seed.ProductId.ToString(), line.ProductCatalogItemId);
+            Assert.Equal(2, line.QuantityReceived);
+            Assert.Equal("PENDING_INSPECTION", line.InspectionStatus);
+            Assert.Null(line.Disposition);
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
     {
         var now = DateTime.UtcNow;
