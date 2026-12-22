@@ -183,6 +183,78 @@ public sealed class StockTransferDiscrepancyApplicationTests
         Assert.Equal(expected, StockTransferDiscrepancyResolvePermission.IsAllowedProfile(profile));
     }
 
+    [Fact]
+    public async Task ResolutionHandler_UsesFreshCredentialsAndAllowsManager()
+    {
+        var employee = new EmployeeValidator { Profile = "MANAGER" };
+        var repository = new ResolutionRepository();
+        var handler = new StockTransferDiscrepancyResolutionCommandHandler(
+            employee, repository, new ShopSession());
+        var command = new ResolveStockTransferDiscrepancyCommand(
+            5001, 7001, "  Verified exceptional closure  ",
+            new EmployeeCredentialChallenge("manager", "secret"), Guid.NewGuid());
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.Equal(71, employee.CompanyId);
+        Assert.Equal(EmployeeProtectedOperation.StockTransferDiscrepancyResolve, employee.Operation);
+        Assert.Equal(83, repository.DestinationShopId);
+        Assert.Equal(91, repository.Actor!.EmployeeId);
+        Assert.Equal("Verified exceptional closure", repository.Command!.Reason);
+        Assert.Equal("RESOLVED_ADMINISTRATIVELY", result.Status);
+        Assert.Equal("Verified exceptional closure", result.ResolutionReason);
+    }
+
+    [Fact]
+    public async Task ResolutionHandler_RejectsEmployeeProfileAndInvalidRequest()
+    {
+        var employee = new EmployeeValidator();
+        var repository = new ResolutionRepository();
+        var handler = new StockTransferDiscrepancyResolutionCommandHandler(
+            employee, repository, new ShopSession());
+        var valid = new ResolveStockTransferDiscrepancyCommand(
+            5001, 7001, "Administrative reason",
+            new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+
+        var denied = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(
+            () => handler.HandleAsync(valid));
+        var blankReason = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(
+            () => handler.HandleAsync(valid with { Reason = " " }));
+        var emptyKey = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(
+            () => handler.HandleAsync(valid with { IdempotencyKey = Guid.Empty }));
+
+        Assert.Equal("employee_permission_denied", denied.Code);
+        Assert.Equal(403, denied.StatusCode);
+        Assert.Equal("invalid_request", blankReason.Code);
+        Assert.Equal("invalid_request", emptyKey.Code);
+        Assert.Null(repository.Command);
+    }
+
+    [Fact]
+    public async Task ResolutionHandler_RejectsMissingSessionAndTranslatesCredentialFailure()
+    {
+        var repository = new ResolutionRepository();
+        var valid = new ResolveStockTransferDiscrepancyCommand(
+            5001, 7001, "Administrative reason",
+            new EmployeeCredentialChallenge("manager", "secret"), Guid.NewGuid());
+        var missingSession = new StockTransferDiscrepancyResolutionCommandHandler(
+            new EmployeeValidator { Profile = "MANAGER" }, repository, new ShopSession(0, 0));
+        var sessionError = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(
+            () => missingSession.HandleAsync(valid));
+        var failedCredentials = new StockTransferDiscrepancyResolutionCommandHandler(
+            new EmployeeValidator
+            {
+                Profile = "MANAGER",
+                Failure = new EmployeeCredentialChallengeException("invalid_employee_credentials", "Invalid credentials.", 401)
+            }, repository, new ShopSession());
+        var credentialError = await Assert.ThrowsAsync<StockTransferDiscrepancyException>(
+            () => failedCredentials.HandleAsync(valid));
+
+        Assert.Equal("shop_session_required", sessionError.Code);
+        Assert.Equal("invalid_employee_credentials", credentialError.Code);
+        Assert.Null(repository.Command);
+    }
+
     private static RegisterStockTransferDiscrepancyCommand ValidCommand() => new(
         5001, 6001, "SHORT", 5, 3, "Missing units", null, [],
         new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
@@ -199,6 +271,7 @@ public sealed class StockTransferDiscrepancyApplicationTests
         public long CompanyId { get; private set; }
         public EmployeeProtectedOperation Operation { get; private set; }
         public EmployeeCredentialChallengeException? Failure { get; init; }
+        public string Profile { get; init; } = "EMPLOYEE";
 
         public Task<ValidatedEmployee> ValidateAsync(
             EmployeeCredentialChallenge challenge, long companyId,
@@ -209,7 +282,26 @@ public sealed class StockTransferDiscrepancyApplicationTests
             Operation = operation;
             if (Failure is not null)
                 throw Failure;
-            return Task.FromResult(new ValidatedEmployee(91, "Verified Employee", "EMPLOYEE"));
+            return Task.FromResult(new ValidatedEmployee(91, "Verified Employee", Profile));
+        }
+    }
+
+    private sealed class ResolutionRepository : IStockTransferDiscrepancyResolutionRepository
+    {
+        public ResolveStockTransferDiscrepancyCommand? Command { get; private set; }
+        public long DestinationShopId { get; private set; }
+        public ValidatedEmployee? Actor { get; private set; }
+
+        public Task<StockTransferDiscrepancyResolvedDto> ResolveAsync(
+            ResolveStockTransferDiscrepancyCommand command, long companyId,
+            long destinationShopId, ValidatedEmployee actor, CancellationToken cancellationToken = default)
+        {
+            Command = command;
+            DestinationShopId = destinationShopId;
+            Actor = actor;
+            return Task.FromResult(new StockTransferDiscrepancyResolvedDto(
+                command.DiscrepancyId, command.StockTransferId, "RESOLVED_ADMINISTRATIVELY",
+                command.Reason!, DateTime.UtcNow, actor.EmployeeId, actor.EmployeeNameSnapshot));
         }
     }
 
