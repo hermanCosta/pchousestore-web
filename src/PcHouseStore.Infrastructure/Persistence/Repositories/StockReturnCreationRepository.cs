@@ -148,7 +148,7 @@ public sealed class StockReturnCreationRepository(
                         returnedAtUtc = now,
                         lines = createdLines.Select(line => new
                         {
-                            stockReturnLineId = line.StockReturnLineId,
+                            stockReturnLineId = line.Id,
                             sourceItemId = line.SourceItemId,
                             productCatalogItemId = line.ProductCatalogItemId,
                             quantityReceived = line.QuantityReceived,
