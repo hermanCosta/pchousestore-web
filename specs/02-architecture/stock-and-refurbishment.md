@@ -117,14 +117,13 @@ Every discrepancy action requires fresh direct employee credential validation, i
 | Register a discrepancy | Yes | Yes | Yes |
 | Add reason, notes and evidence | Yes | Yes | Yes |
 | Record a later physical receipt against the outstanding quantity | Yes | Yes | Yes |
-| Authorize an administrative resolution | No | Yes | Yes |
-| Authorize an exceptional administrative closure | No | Yes | Yes |
+| Resolve a discrepancy administratively (including exceptional closure where justified) | No | Yes | Yes |
 
 Registration records the observed facts; it does not authorize a write-off, alter dispatched quantities or close the transfer. A later physical receipt is processed through the normal receipt command and can accept only verified, acceptable quantities within the dispatched outstanding quantity. A corrective transfer remains a separately documented transfer and follows its own dispatch/receipt authorization.
 
 A receipt that resolves previously registered discrepancies must explicitly include the IDs of the discrepancies being resolved. Each selected discrepancy must belong to the same transfer, remain `OPEN`, and reference a transfer line included in that receipt. The receiving employee's explicit selection is the association; do not resolve other open discrepancies on the same line automatically. If any selected ID fails these checks, reject the entire receipt transaction. Receipt inventory movements and the selected discrepancy resolutions are atomic. Each resolved discrepancy records the receiving employee, timestamp and the resolution reason `Resolved by subsequent physical receipt explicitly associated by the receiving employee`. The receiving employee is responsible for selecting only discrepancies fully reconciled by the accepted physical quantity.
 
-Only MANAGER or ADMIN may authorize an administrative resolution or exceptional closure. This permission does not create an automatic loss write-off or permit changing the original dispatch/receipt evidence. The resolution must retain its reason, employee attribution and link to the discrepancy; any stock adjustment requires a separately approved stock-adjustment workflow. Every protected action requires its own fresh employee code/password challenge.
+MANAGER or ADMIN may perform one administrative resolution operation, which also covers exceptional closure where justified; these are not separate commands or states. The operation transitions an OPEN discrepancy to `RESOLVED_ADMINISTRATIVELY` and must retain a non-empty reason, employee attribution and timestamp. It does not create an automatic loss write-off, alter original dispatch/receipt evidence, or adjust inventory. Any stock adjustment requires a separately approved stock-adjustment workflow. Every protected action requires its own fresh employee code/password challenge.
 
 Serialized refurbished devices transfer by unit ID with quantity exactly one. A serialized unit in transit is unavailable in both Shops.
 
