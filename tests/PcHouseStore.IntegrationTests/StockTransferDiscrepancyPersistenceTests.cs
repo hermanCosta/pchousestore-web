@@ -243,6 +243,29 @@ public sealed class StockTransferDiscrepancyPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task Persistence_RejectsResolutionWithoutTimestamp()
+    {
+        var scenario = await CreateDiscrepancyScenarioAsync("missing_timestamp");
+        await using var context = scenario.Context;
+        try
+        {
+            var exception = await Assert.ThrowsAsync<PostgresException>(() =>
+                ExecuteAsync(context, """
+                    UPDATE stock_transfer_discrepancy
+                    SET status = 'RESOLVED_BY_RECEIPT',
+                        resolved_by_employee_id = @employee,
+                        resolution_reason = 'Physical receipt reconciled the discrepancy'
+                    WHERE id = @id
+                    """, ("employee", scenario.EmployeeId), ("id", scenario.DiscrepancyId)));
+
+            Assert.Equal("23514", exception.SqlState);
+            Assert.Equal("OPEN", await TextAsync(context,
+                "SELECT status FROM stock_transfer_discrepancy WHERE id = @id", ("id", scenario.DiscrepancyId)));
+        }
+        finally { await DropSchemaAsync(scenario.ConnectionString, scenario.Schema); }
+    }
+
     private static RegisterStockTransferDiscrepancyCommand Command(long transferId, long lineId) =>
         new(transferId, lineId, "SHORT", 2, 1, "Short quantity", null, [],
             new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
@@ -404,6 +427,53 @@ public sealed class StockTransferDiscrepancyPersistenceTests
         }
         finally { if (close) await connection.CloseAsync(); }
     }
+
+    private static async Task<DiscrepancyScenario> CreateDiscrepancyScenarioAsync(string suffix)
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_discrepancy_resolution_{suffix}_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 5);
+            var transferId = await CreateAndDispatchAsync(context, seed, 3);
+            var lineId = await ScalarAsync(context,
+                "SELECT id FROM stock_transfer_line WHERE transfer_id = @transfer", ("transfer", transferId));
+            var registered = await new StockTransferDiscrepancyRepository(context, TimeProvider.System).RegisterAsync(
+                Command(transferId, lineId), seed.CompanyId, seed.DestinationShopId,
+                new ValidatedEmployee(seed.EmployeeId, "Reporter", "EMPLOYEE"));
+            return new DiscrepancyScenario(baseConnectionString, schema, context, seed.EmployeeId, registered.Id);
+        }
+        catch
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+            throw;
+        }
+    }
+
+    private static async Task<int> ExecuteAsync(
+        PcHouseStoreDbContext context, string sql, params (string Name, object Value)[] parameters)
+    {
+        var connection = context.Database.GetDbConnection();
+        var close = connection.State != System.Data.ConnectionState.Open;
+        if (close) await connection.OpenAsync();
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            foreach (var (name, value) in parameters)
+                command.Parameters.Add(new NpgsqlParameter(name, value));
+            return await command.ExecuteNonQueryAsync();
+        }
+        finally { if (close) await connection.CloseAsync(); }
+    }
+
+    private sealed record DiscrepancyScenario(
+        string ConnectionString, string Schema, PcHouseStoreDbContext Context, long EmployeeId, long DiscrepancyId);
 
     private sealed record Seed(long CompanyId, long SourceShopId, long DestinationShopId, long EmployeeId, long ProductId);
 }
