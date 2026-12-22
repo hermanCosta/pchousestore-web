@@ -258,7 +258,8 @@ public sealed record DispatchStockTransferHttpRequest(string? EmployeeCode, stri
 public sealed record ReceiveStockTransferHttpRequest(
     IReadOnlyList<ReceiveStockTransferLineHttpRequest>? Lines,
     string? EmployeeCode,
-    string? EmployeePassword);
+    string? EmployeePassword,
+    IReadOnlyList<long>? DiscrepancyIdsToResolve);
 
 public sealed record ReceiveStockTransferLineHttpRequest(long StockTransferLineId, int QuantityReceived);
 
