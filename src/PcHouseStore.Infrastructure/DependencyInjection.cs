@@ -77,6 +77,7 @@ public static class DependencyInjection
         services.AddScoped<IStockTransferCreationRepository, StockTransferCreationRepository>();
         services.AddScoped<IStockTransferDispatchRepository, StockTransferDispatchRepository>();
         services.AddScoped<IStockTransferReceiptRepository, StockTransferReceiptRepository>();
+        services.AddScoped<IStockTransferDiscrepancyRepository, StockTransferDiscrepancyRepository>();
         services.AddScoped<ISaleCancellationStockConsumer, SaleCancellationStockConsumer>();
         services.AddScoped<IServiceOrderStartWorkRepository, ServiceOrderStartWorkRepository>();
         services.AddScoped<IServiceOrderDiagnosisRepository, ServiceOrderDiagnosisRepository>();
