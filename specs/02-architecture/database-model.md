@@ -311,7 +311,7 @@ Transfer ledger behavior:
 - Receipt records actual quantities, creates inbound movements at destination and updates status to PARTIALLY_RECEIVED or RECEIVED.
 - Dispatched but not yet received quantity is in transit and is not counted in either Shop's available/on-hand stock.
 - Accept only the counted, acceptable quantity, never more than dispatched. Short/damaged quantities stay outstanding and keep the transfer PARTIALLY_RECEIVED; overage is recorded but never added to stock under that transfer. An unresolvable loss stays open; no automatic write-off or transfer closure.
-- Cancellation before dispatch has no stock effect. After dispatch use a reverse/corrective transfer, not a status-only cancellation.
+- Draft cancellation has no stock effect. Quantity-tracked lines cannot be cancelled after dispatch and use a reverse/corrective transfer. A serialized unit line may be cancelled after dispatch but before destination receipt under REF-01, with origin-Shop employee/reason evidence and atomic return of the unit to AVAILABLE at origin; no cancellation is allowed after receipt.
 - The dispatching and receiving employees must authenticate in their respective source/destination Shop sessions and belong to the same Company.
 
 ### Returns from cancelled/refunded sales and service orders
