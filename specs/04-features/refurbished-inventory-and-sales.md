@@ -98,6 +98,12 @@ Each custom field consists of a user-defined label/name and a value. All six pai
 
 No fixed technical fields beyond those shown above are present in these legacy forms. Do not invent console, monitor or television specifications. The custom pairs are category-specific descriptive attributes and should remain distinguishable as name/value pairs in the new model.
 
+#### Reservation release
+
+Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may release a unit reservation using a fresh direct employee credential challenge. The command requires a reason and must verify that the exact unit is still RESERVED for the specified Sale/reservation. A successful release returns that unit to AVAILABLE and appends an audit/history record with the responsible employee, timestamp and reason.
+
+A reservation associated with a Sale with settled payments cannot be released through the ordinary cancellation/release path while those payments remain unresolved. The cancellation/refund workflow must first be supported by FIN-01; a financial refund and the physical reservation release remain distinct operations. An overdue LAYAWAY schedule alone does not automatically release the reservation.
+
 #### Disposal
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. Disposal is allowed only while the unit is QUARANTINED. A disposal command must require a reason and record the responsible employee and timestamp; supporting photos or documents may be attached as optional evidence. DISPOSED is a terminal status: a disposed unit cannot return to stock, be sold or be transferred. A SOLD unit cannot be disposed of directly; where it is physically returned, it must follow the separate StockReturn workflow before any subsequent disposition.
@@ -206,7 +212,6 @@ These rules are inherited and must not be reopened in REF-01:
 
 ### 7.2 Questions still requiring product-owner decision
 
-5. **Reservation release:** define the exact command/permission for releasing a unit when a Sale is cancelled or a LAYAWAY plan is abandoned. No automatic release on overdue status is assumed. Sale cancellation after settled payments remains blocked until the FIN-01 refund/cancellation flow is approved and implemented.
 6. **Instalment acceptance:** define the employee permission for creating/accepting a plan, required customer agreement evidence, minimum/maximum number of weekly instalments and down-payment constraints. Weekly cadence is decided; these limits are not.
 7. **Customer handover evidence:** confirm whether a customer acknowledgement/signature or document reference is mandatory in addition to employee/time confirmation. The employee profiles allowed to confirm delivery remain EMPLOYEE/MANAGER/ADMIN under SALES-01.
 8. **Search and operational UX:** confirm the required list filters, columns, pagination and category-specific inspection checklist presentation.
