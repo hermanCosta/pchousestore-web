@@ -251,6 +251,12 @@ Acquisition cost is inventory provenance/cost information and must not automatic
 
 ### 4.4 Refurbished Sale and weekly instalments
 
+#### Multiple refurbished units in one Sale
+
+A single Sale may contain multiple refurbished physical units. Each unit must be added as a separate SaleItem with quantity exactly one and an exact RefurbishedUnit reference. Each SaleItem independently snapshots its unit identity, sale price, cosmetic grade, known defects, included and missing accessories, and other required sale-time disclosures.
+
+The Sale and its financial balance remain consolidated under the existing SALES and FIN-01 aggregates; do not create separate payment ledgers or require one payment per unit. Handover follows the existing SALES delivery model and may be confirmed for the whole eligible Sale or for individual units where the shared SALES workflow supports partial delivery. In either case, each unit's handover and guarantee start must be recorded against that exact unit and SaleItem. A unit must not be marked SOLD or handed over merely because another unit in the same Sale has been delivered.
+
 - Create a Sale using the existing Sale/SaleItem aggregate and customer association. A SaleItem for a refurbished device references exactly one RefurbishedUnit and snapshots the sale-time description, grade, disclosed defects, accessories and price.
 - A refurbished Sale can include multiple physical units, but each unit is a distinct SaleItem with quantity one and an exact unit reference.
 - A weekly InstallmentPlan is associated with the Sale and must identify the selected LAYAWAY handover model. It snapshots the commercial terms accepted by the customer.
