@@ -66,6 +66,7 @@ Required columns:
 - manufacturer_name_normalized VARCHAR(160) NULL
 - serial_number_normalized VARCHAR(160) NULL
 - brand VARCHAR(160) NOT NULL, model VARCHAR(160) NOT NULL
+- acquisition_source VARCHAR(200) NULL, acquisition_reference TEXT NULL, acquisition_notes TEXT NULL
 - condition_grade_id BIGINT NOT NULL
 - functional_test_status VARCHAR(24) NOT NULL
 - status VARCHAR(24) NOT NULL
