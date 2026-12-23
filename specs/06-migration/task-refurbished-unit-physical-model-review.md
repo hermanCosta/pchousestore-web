@@ -36,7 +36,7 @@ The physical design must explicitly provide and validate:
 - Company-wide unique `asset_code`, including DISPOSED units; allocation must be concurrency-safe and codes must never be reused.
 - Company-wide uniqueness of normalized manufacturer + serial only when both components are populated. Rows with absent serial identity must not conflict through nullable unique-key behavior.
 - At most one active reservation/transfer for a physical unit, enforced under concurrency at the database boundary.
-- A unit can be linked to at most one qualifying SaleItem for its sale lifecycle; cancelled pre-handover SaleItems remain historical and must not permit a second active sale of the same unit without a valid release path.
+- A unit can have at most one ACTIVE/COMPLETED sale-ownership claim at a time. Cancelled pre-handover and physically returned SaleItems remain historical; a new sale lifecycle is allowed only after valid release or physical return followed by explicit RESTOCK.
 
 DATA-05 must choose concrete candidate keys, partial unique indexes and constraint/trigger behavior compatible with PostgreSQL and EF Core.
 
@@ -101,7 +101,7 @@ The physical design must guarantee:
 
 - A refurbished SaleItem has exactly one `refurbished_unit_id`, quantity exactly one, and a Product identity matching that unit.
 - A non-refurbished SaleItem cannot carry a refurbished unit reference.
-- One unit cannot be linked to multiple active or completed sales.
+- One unit cannot be linked to multiple ACTIVE/COMPLETED sale lifecycles concurrently; after a physical return and explicit RESTOCK, a later SaleItem may create a new ownership claim and guarantee.
 - SaleItem snapshots preserve asset identity, brand/model, grade, defects, accessories, sale price and other customer disclosures independently of later unit edits.
 - A guarantee is unique per SaleItem/handover lifecycle. Do not make `refurbished_unit_id` globally unique because a physically returned and restocked unit may be resold and receive a new guarantee.
 - Guarantee starts only from the actual documented handover, with an immutable terms snapshot and dates.
