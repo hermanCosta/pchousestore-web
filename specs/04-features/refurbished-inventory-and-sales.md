@@ -98,6 +98,14 @@ Each custom field consists of a user-defined label/name and a value. All six pai
 
 No fixed technical fields beyond those shown above are present in these legacy forms. Do not invent console, monitor or television specifications. The custom pairs are category-specific descriptive attributes and should remain distinguishable as name/value pairs in the new model.
 
+#### Search and operational inventory UX
+
+The refurbished-unit inventory list must expose these primary columns: Asset Code, Category, Brand / Model, Manufacturer Serial Number, Grade (A/B/C), Status, Current Shop, Acquisition Cost and Sale Price.
+
+The list must support filters for Asset Code or manufacturer serial, category, brand, model, grade, status, current Shop and acquisition-date range. Text search must cover asset code, manufacturer serial, brand and model. Search, filtering, sorting and pagination must execute server-side; do not load the full Company inventory into the browser. Supported sort keys are registration date, asset code and price, with deterministic tie-breakers for stable pagination.
+
+SOLD and DISPOSED units remain searchable and accessible for historical consultation. Unit details must provide access to the relevant append-only lifecycle history, including inspections, transfers, reservations/releases, Sale/SaleItem and handover, physical returns and disposition evidence where applicable. Shop-scoped operational results must respect the authenticated ShopSession; Company-wide historical visibility must follow the applicable authorization and feature rules.
+
 #### Customer handover evidence
 
 A handover command must be confirmed by an active employee (EMPLOYEE, MANAGER or ADMIN) using a fresh direct employee credential challenge. The system must record the actual handover date and time, the responsible employee and the name of the person receiving the device. The employee must explicitly confirm in the system that physical delivery took place.
@@ -226,7 +234,6 @@ These rules are inherited and must not be reopened in REF-01:
 
 ### 7.2 Questions still requiring product-owner decision
 
-8. **Search and operational UX:** confirm the required list filters, columns, pagination and category-specific inspection checklist presentation.
 9. **Guarantee wording:** final customer-facing coverage/exclusions and acknowledgement wording require owner/legal review before publication. Do not implement unapproved marketing or legal wording.
 
 ### 7.3 Implementation dependencies
