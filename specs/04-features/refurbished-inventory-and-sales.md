@@ -126,6 +126,12 @@ At acceptance, persist an immutable snapshot of the agreed commercial terms, inc
 
 An accepted plan cannot be edited in place. Any change to accepted terms requires a separately designed and approved renegotiation workflow; until then, the accepted schedule and terms remain immutable. Payment receipts and settlements continue to be recorded through FIN-01.
 
+#### Transfer cancellation
+
+Any active employee profile (EMPLOYEE, MANAGER or ADMIN) authenticated in the origin Shop may cancel an open serialized-unit transfer before the destination Shop confirms receipt. Cancellation requires a reason and a fresh direct employee credential challenge. On successful cancellation, the unit returns to AVAILABLE at the origin Shop, subject to the normal availability validations.
+
+The cancellation record must retain the original transfer identity and record the cancelling employee, timestamp and reason as append-only evidence. A transfer cannot be cancelled after receipt has been confirmed. If a received unit must return to the origin Shop, a new transfer must be initiated from its current Shop; the completed transfer history must not be reversed or deleted.
+
 #### Serialized-unit Shop transfer permissions and receipt
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may initiate a transfer from the current Shop and confirm receipt at the destination Shop. Both dispatch and receipt require a fresh direct employee credential challenge. The command must derive the acting employee and Shop from the authenticated ShopSession; the receiving employee must be authenticated in the destination Shop context.
