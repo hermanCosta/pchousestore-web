@@ -158,7 +158,6 @@ Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. 
 Show only the current acquisition cost and current sale price as separate monetary values in the unit registration and consultation experience. Do not calculate or display estimated margin, margin percentage, projected profit or a separate margin history. Keep the independently defined acquisition-cost and sale-price audit histories; this simplification removes only derived margin calculations and presentation.
 
 #### Acquisition cost visibility
-
 The acquisition cost is internal Company inventory information and is visible to all active employee profiles (EMPLOYEE, MANAGER and ADMIN) within their authorized Company/Shop scope. The value may be shown in authorized inventory lists and unit details. It must not be exposed in customer-facing documents, receipts, quotes, SaleItem descriptions or guarantee documents. Access remains subject to authenticated employee authorization and ShopSession/Company scope; this visibility rule does not authorize public access or disclosure outside the Company.
 
 #### Acquisition cost correction and history
@@ -317,7 +316,6 @@ Each returned unit follows the physical-return workflow independently: exact-uni
 Any financial refund associated with a partial return must be calculated and recorded only for the returned SaleItem/eligible amount through FIN-01. Do not automatically refund the whole Sale, prorate unrelated items or infer a refund from physical receipt. FIN-01 remains authoritative for tender allocation, refund limits and settlement history.
 
 #### Physical return of a refurbished unit
-
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may register the physical receipt of a returned refurbished unit, using a fresh direct employee credential challenge. The return must identify the exact original Sale and SaleItem and the exact RefurbishedUnit; a return cannot be recorded against an aggregate quantity or a different unit.
 
 At physical receipt, the unit immediately enters QUARANTINED and is unavailable for sale or reservation. The return record must require the receiving employee, timestamp, customer-stated return reason and observed physical condition. Photos and supporting documents are optional evidence. The return and its links to the original SaleItem/unit are append-only.
@@ -410,7 +408,7 @@ Authorized employees may import refurbished-unit registrations from CSV and Exce
 
 The import workflow must provide a validation/preview stage before persistence. Validate required fields, category-specific registration rules, acquisition date and acquisition cost, sale price, grade, Shop context, attribute formats and uniqueness of populated manufacturer/serial pairs. Report row-specific validation errors and duplicate conflicts clearly so the employee can correct the file before committing the import.
 
-Do not silently skip invalid rows or partially create units without clearly reporting the outcome. The employee must explicitly confirm the validated import. Each created unit must follow the same authorization, audit, initial AVAILABLE status and registration rules as an individually registered unit. Company and Shop must be derived from the authenticated ShopSession, not trusted from file-supplied identifiers. The import must use concurrency-safe uniqueness enforcement and be retry-safe so a repeated submission cannot create duplicate units.
+The preview must classify every row as valid or invalid and report totals for both groups, with row-specific validation errors and duplicate conflicts. After reviewing the preview, the employee may explicitly confirm a partial import: valid rows are created and invalid rows are excluded from persistence for correction and a later retry. If no rows are valid, no units are created. Each row is an independent atomic registration: a row either creates one complete RefurbishedUnit or creates nothing; a failure on one row must not leave a partially persisted unit and must not roll back other successfully created rows. The confirmation result must report created, rejected and failed row counts and identify the corresponding rows. Invalid or failed rows must never be silently skipped. Each created unit must follow the same authorization, audit, initial AVAILABLE status and registration rules as an individually registered unit. Company and Shop must be derived from the authenticated ShopSession, not trusted from file-supplied identifiers. The import must use concurrency-safe uniqueness enforcement and be retry-safe so a repeated submission cannot create duplicate units.
 
 The import must not support importing historical sales, payments, reservations, transfers, inspections or lifecycle events. It creates new unit registrations only; migration of historical inventory requires a separately approved process.
 
@@ -423,6 +421,10 @@ Export must be generated server-side from the filtered query; do not require loa
 #### Reporting boundary
 
 REF-01 covers operational inventory and refurbished-unit sales workflows. Financial profitability reports, margin analysis, projected profit, and financial KPI dashboards are outside this feature's scope and must not be introduced as part of REF-01. Any future financial or management reporting must be separately specified and must reuse authoritative SALES and FIN-01 data rather than create parallel calculations or ledgers.
+
+#### Partial success for bulk import
+
+The employee may confirm import of the valid rows even when the preview contains invalid rows. Persistence is atomic per row, not for the entire file: each valid row creates exactly one complete RefurbishedUnit, while invalid rows are excluded and remain available in the immediate import result with row-specific errors for correction and retry. A row-level persistence failure creates no partial unit and does not prevent other independent valid rows from being committed. The result must distinguish created, validation-rejected and persistence-failed rows. No dedicated import-batch history is persisted; the outcome is returned to the employee for the current operation. Retrying must remain idempotent and must not duplicate units already created.
 
 ## 8. Explicit non-goals
 
