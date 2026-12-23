@@ -278,7 +278,7 @@ A `ProductCategory` defines the schema for technical details. For example, a PC 
 | `stock_return_unit_line` | `id`, return header, Company/Shop, exact original Sale/SaleItem/unit, receipt reason/condition, inspection and disposition evidence | One physical return per sold SaleItem; receipt immediately sets QUARANTINED and changes the ownership claim to RETURNED; only later passing inspection plus explicit RESTOCK returns unit to AVAILABLE; refund remains FIN-01. |
 | `refurbished_unit_acquisition_cost_history` / `refurbished_unit_sale_price_history` | Unit/Company, previous/new EUR amount, employee, UTC timestamp, reason | Append-only history; initial value has no previous value; every correction is reasoned and attributed. |
 | `refurbished_unit_accessory` | Unit/Company, accessory identity/label, INCLUDED/MISSING, audit attribution | Individually recorded current accessory state; SaleItem keeps immutable sale-time accessory/disclosure snapshot. |
-| `refurbished_unit_event` | Unit/Company, event type, optional aggregate reference, actor, timestamp, reason and immutable payload | REF-owned timeline only; does not duplicate authoritative STOCK/SALES/FIN events. |
+| `refurbished_unit_event` | Unit/Company, REF-owned event type, actor, Shop, timestamp, reason and immutable before/after payload | Stores registration, REF-owned correction and disposal evidence only; does not use polymorphic aggregate IDs or duplicate authoritative STOCK/SALES/FIN events. The unit timeline is composed from the owning aggregate records. |
 
 ### Shop inventory, reservations and movements
 
