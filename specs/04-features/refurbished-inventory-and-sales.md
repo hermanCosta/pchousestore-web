@@ -157,8 +157,7 @@ Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. 
 
 Show only the current acquisition cost and current sale price as separate monetary values in the unit registration and consultation experience. Do not calculate or display estimated margin, margin percentage, projected profit or a separate margin history. Keep the independently defined acquisition-cost and sale-price audit histories; this simplification removes only derived margin calculations and presentation.
 
-#### Acquisition cost visibilityThe acquisition cost is internal Company inventory information and is visible to all active employee profiles (EMPLOYEE, MANAGER and ADMIN) within their authorized Company/Shop scope. The value may be shown in authorized inventory lists and unit details. It must not be exposed in customer-facing documents, receipts, quotes, SaleItem descriptions or guarantee documents. Access remains subject to authenticated employee authorization and ShopSession/Company scope; this visibility rule does not authorize public access or disclosure outside the Company.#### Acquisition cost correction and history
-The acquisition cost is required at unit registration and is distinct from the unit's sale price. Authorized active employee profiles may correct the acquisition cost after registration, including when the unit is no longer AVAILABLE, provided every correction requires a reason and is recorded as immutable audit evidence. Each entry must preserve the previous value, new value, responsible employee and server timestamp. The initial acquisition cost must also be retained as the first recorded value with the registering employee and registration timestamp.
+#### Acquisition cost visibilityThe acquisition cost is internal Company inventory information and is visible to all active employee profiles (EMPLOYEE, MANAGER and ADMIN) within their authorized Company/Shop scope. The value may be shown in authorized inventory lists and unit details. It must not be exposed in customer-facing documents, receipts, quotes, SaleItem descriptions or guarantee documents. Access remains subject to authenticated employee authorization and ShopSession/Company scope; this visibility rule does not authorize public access or disclosure outside the Company.#### Acquisition cost correction and historyThe acquisition cost is required at unit registration and is distinct from the unit's sale price. Authorized active employee profiles may correct the acquisition cost after registration, including when the unit is no longer AVAILABLE, provided every correction requires a reason and is recorded as immutable audit evidence. Each entry must preserve the previous value, new value, responsible employee and server timestamp. The initial acquisition cost must also be retained as the first recorded value with the registering employee and registration timestamp.
 
 Maintain an append-only acquisition-cost history for each RefurbishedUnit. Ordinary application operations must not edit or delete historical entries. Exceptional administrative corrections must be recorded as additional audited entries and preserve the original evidence. The complete history remains available for authorized historical consultation after the unit becomes SOLD or DISPOSED.
 
@@ -317,7 +316,6 @@ At physical receipt, the unit immediately enters QUARANTINED and is unavailable 
 A returned unit may become AVAILABLE only after a subsequent passing inspection and an explicit RESTOCK disposition/command. Inspection approval alone does not automatically restock it. If the unit fails inspection or remains unsuitable for sale, it stays QUARANTINED and may follow repair, further inspection or the approved disposal workflow. A financial refund is separate and must be recorded through FIN-01; physical receipt or RESTOCK must not automatically create or imply a refund, and a refund must not automatically restock the unit.
 ### 4.5 Customer complaint and remedy boundary
 The complaint-case lifecycle is defined in refurbished-condition-and-complaints.md. This feature must preserve the exact SaleItem/RefurbishedUnit link and sale-time guarantee snapshot so a later complaint can be assessed. A dedicated complaint-management UI/API implementation is not included in this REF-01 scope unless separately scheduled in the backlog.
-
 ### 4.6 Feature permission matrix
 
 The following operations are available to all three active employee profiles: EMPLOYEE, MANAGER and ADMIN.
@@ -376,12 +374,14 @@ These rules are inherited and must not be reopened in REF-01:
 
 ### 7.2 Questions still requiring product-owner decision
 
+No additional product-owner decisions are currently required to close the bulk-import rules or the other operational rules recorded in this draft. The remaining items below are implementation, architecture or legal approval gates, not assumptions that may be resolved by implementation.
 
-### 7.3 Implementation dependencies
+### 7.3 Implementation dependencies and approval gates
 
-- REF-01 database work must wait for the physical model review under DATA-05; this draft is not authorization to generate migrations.
-- Serialized-unit transfer lifecycle is a remaining STOCK-05 dependency and must be implemented in coordination with REF-01, not as a separate inventory ledger.
-- Sale cancellation after settled payment, refunds and physical return remain coordinated SALES-01/FIN-01/STOCK work. REF-01 must not bypass those workflows.
+- REF-01 database work must wait for DATA-05 physical-model review and approval. This draft is not authorization to generate migrations or implement persistence against an unapproved model.
+- Serialized-unit transfer lifecycle remains a STOCK-05 dependency and must be implemented in coordination with REF-01, using the shared stock movement/lifecycle model rather than a separate inventory ledger.
+- FIN-01 must provide the required refund and payment-backed cancellation capabilities before REF-01 can support cancellation of Sales with settled payments or complete related refund workflows. REF-01 must not bypass FIN-01 permissions, allocation limits or refund controls.
+- Customer-facing commercial guarantee wording, coverage and exclusions require Product Owner and qualified Irish legal counsel approval before publication. The agreed 12-month duration and statutory-rights safeguard remain in force; this gate does not authorize automated legal eligibility decisions.
 - Complaint-case management is separately specified and is not part of the initial REF-01 implementation scope.
 
 #### Bulk-import image handling
