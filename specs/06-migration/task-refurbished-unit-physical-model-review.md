@@ -12,7 +12,7 @@ Review the physical persistence requirements for REF-01 before implementation. P
 
 The current relational model already describes the core tables:
 
-- `refurbished_unit`: one physical unit, Product reference, current Shop, Company-unique asset code, optional normalized manufacturer/serial identity, grade, functional status, lifecycle status, acquisition date/cost and asking price.
+- `refurbished_unit`: one physical unit, Product reference, current Shop, Company-unique asset code, optional normalized manufacturer/serial identity, grade, functional status, lifecycle status, acquisition date/cost and sale price.
 - `refurbished_unit_attribute_value`: typed category-specific attributes.
 - `refurbished_unit_inspection`: append-only inspection snapshot.
 - `refurbished_unit_image` and `stored_image`: private PostgreSQL-backed image evidence.
@@ -194,7 +194,7 @@ The following is the recommended logical decomposition to close the identified g
 |---|---|---|
 | `refurbished_unit_event` | Append-only unit registration, audited correction and lifecycle evidence not already owned by another aggregate | Unit + Company scope; actor employee; UTC timestamp; event type; reason; immutable before/after payload. Do not duplicate authoritative STOCK/SALES/FIN events. |
 | `refurbished_unit_acquisition_cost_history` | Initial acquisition cost and later corrections | Unit + Company scope; previous/new EUR amount; actor; timestamp; mandatory reason for corrections; append-only. |
-| `refurbished_unit_sale_price_history` | Initial asking price and each permitted price change | Unit + Company scope; previous/new EUR amount; actor; timestamp; mandatory reason for changes; append-only. |
+| `refurbished_unit_sale_price_history` | Initial sale price and each permitted price change | Unit + Company scope; previous/new EUR amount; actor; timestamp; mandatory reason for changes; append-only. |
 | `refurbished_unit_accessory` | Current accessory inventory for one physical unit | Unit + Company scope; predefined/custom label; INCLUDED/MISSING state; auditable edits. SaleItem stores immutable sale-time accessory snapshot. |
 | `refurbished_unit_inspection` | Existing append-only inspection evidence | Preserve checklist version/configuration and typed item results; no update/delete of historical inspections. |
 | `refurbished_unit_attribute_value` | Current typed technical attributes | One value per unit/definition; type and Company/category integrity; historical SaleItem/inspection snapshots remain independent. |
@@ -370,9 +370,9 @@ This section defines the minimum relational contract needed before DDL authoring
 **`refurbished_unit`**
 - Identity/scope: `id`, `company_id`, `product_catalog_item_id`, nullable `current_shop_id`.
 - Physical identity: `asset_code`, nullable `manufacturer_name_normalized`, nullable `serial_number_normalized`.
-- Product details: nullable brand/model override fields; category/typed values remain in attribute-value rows.
+- Product details: required brand/model fields; category/typed values remain in attribute-value rows.
 - Condition: `condition_grade_id`, `functional_test_status`, `status`, description and known cosmetic defects.
-- Provenance/price: `acquisition_date`, `acquisition_cost`, `asking_price`.
+- Provenance/price: `acquisition_date`, `acquisition_cost`, `sale_price`.
 - Candidate keys: `(id, company_id)` and `(id, company_id, product_catalog_item_id)`.
 - Store `is_serialized_unit_product BOOLEAN NOT NULL DEFAULT TRUE CHECK (is_serialized_unit_product = TRUE)` as a database-controlled eligibility marker. FKs: Product to `catalog_item(id, company_id, is_serialized_unit_product)`; current Shop to `shop(id, company_id)`; grade to a Company-scoped grade key.
 - Unique index: `(company_id, asset_code)`; partial unique `(company_id, manufacturer_name_normalized, serial_number_normalized)` where both normalized fields are non-null/non-empty.
