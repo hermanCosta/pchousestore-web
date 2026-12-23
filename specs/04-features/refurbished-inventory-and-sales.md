@@ -251,6 +251,16 @@ Acquisition cost is inventory provenance/cost information and must not automatic
 
 ### 4.4 Refurbished Sale and weekly instalments
 
+#### Sale cancellation before handover
+
+A Sale containing refurbished units may be cancelled before customer handover by any active employee profile (EMPLOYEE, MANAGER or ADMIN), using a fresh direct employee credential challenge. Cancellation requires a reason and must be performed through the existing SALES cancellation command; it must not create a separate REF-01 cancellation ledger.
+
+Cancellation is allowed through this path only when the Sale has no settled payments. If any payment has been settled, cancellation remains blocked until the FIN-01 refund/cancellation workflow is available and its required refund operations have been completed. Pending or failed payment attempts do not count as settled receipts; the canonical FIN-01 state must be checked by the server.
+
+The cancellation command must atomically cancel the Sale and release all active reservations associated with its refurbished SaleItems. Each affected unit returns to AVAILABLE only if it remains at the expected Shop and passes the normal saleability/availability validations. If a unit is no longer fit for ordinary sale, it must instead remain or transition to QUARANTINED; cancellation must not force it into AVAILABLE. Any failure must roll back the Sale cancellation and reservation/unit changes together.
+
+The system must append cancellation evidence including the Sale, affected units and reservations, reason, cancelling employee and timestamp. A cancelled Sale and its SaleItems remain available for historical consultation and must never be physically deleted. This rule does not permit cancellation of a Sale after handover; any post-handover remedy follows the separate complaint, refund and physical-return workflows.
+
 #### Multiple refurbished units in one Sale
 
 A single Sale may contain multiple refurbished physical units. Each unit must be added as a separate SaleItem with quantity exactly one and an exact RefurbishedUnit reference. Each SaleItem independently snapshots its unit identity, sale price, cosmetic grade, known defects, included and missing accessories, and other required sale-time disclosures.
