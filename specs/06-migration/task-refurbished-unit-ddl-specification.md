@@ -65,14 +65,14 @@ Required columns:
 - asset_code VARCHAR(32) NOT NULL
 - manufacturer_name_normalized VARCHAR(160) NULL
 - serial_number_normalized VARCHAR(160) NULL
-- brand_override VARCHAR(160) NULL, model_override VARCHAR(160) NULL
+- brand VARCHAR(160) NOT NULL, model VARCHAR(160) NOT NULL
 - condition_grade_id BIGINT NOT NULL
 - functional_test_status VARCHAR(24) NOT NULL
 - status VARCHAR(24) NOT NULL
 - description TEXT NULL, known_cosmetic_defects TEXT NULL
 - acquisition_date DATE NOT NULL
 - acquisition_cost NUMERIC(19,2) NOT NULL CHECK (acquisition_cost >= 0)
-- asking_price NUMERIC(19,2) NOT NULL CHECK (asking_price >= 0)
+- sale_price NUMERIC(19,2) NOT NULL CHECK (sale_price >= 0)
 - created_at TIMESTAMPTZ NOT NULL, updated_at TIMESTAMPTZ NOT NULL, optional optimistic version BIGINT NOT NULL DEFAULT 1
 
 Candidate keys:
