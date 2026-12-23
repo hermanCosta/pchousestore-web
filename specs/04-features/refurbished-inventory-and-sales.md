@@ -138,6 +138,19 @@ Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. 
 
 ### 4.2 Physical unit registration and inspection
 
+#### Deletion and record retention
+
+Physical deletion of a registered RefurbishedUnit is not permitted. A unit record must remain in the system throughout and after its lifecycle so that asset identity, inspections, reservations, transfers, SaleItems, guarantees, returns and disposition evidence remain referentially intact.
+
+- AVAILABLE units cannot be deleted; when no longer fit for sale they must follow the quarantine and disposal lifecycle.
+- RESERVED units cannot be deleted; the reservation must be released through the approved reservation-release workflow where eligible.
+- IN_TRANSIT units cannot be deleted; the transfer must be completed or cancelled through the STOCK transfer workflow.
+- SOLD units cannot be deleted; preserve the SaleItem, handover, guarantee and related financial/return history.
+- QUARANTINED units cannot be deleted; they may be repaired/re-inspected or disposed of through the approved workflow.
+- DISPOSED units remain as historical records and cannot be reactivated or deleted.
+
+This rule prohibits application-level hard deletion of the unit and its lifecycle evidence. Any future data-retention or privacy-driven anonymization/purge requirement must be handled under an explicitly approved Company-wide retention policy and must preserve required accounting, consumer, audit and referential obligations; it is not part of REF-01.
+
 #### Editing and correction policy
 
 Editing permissions depend on the unit's lifecycle status:
