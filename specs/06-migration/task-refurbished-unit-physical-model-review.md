@@ -279,7 +279,7 @@ The reservation header remains the single owner for the operation. Its status-ma
 
 `stock_transfer_unit_line` stores one exact unit per row and references the existing transfer header with Company, source Shop and destination Shop. It has dispatch/receipt actor and timestamp evidence at the line level only if the existing header-level actor/time cannot adequately identify each unit; default to header actor/time to avoid duplicate facts. The unit is locked before dispatch/receipt/cancellation. Dispatch requires AVAILABLE at the source Shop, no active reservation, and no other open transfer; it atomically sets IN_TRANSIT and clears current_shop_id. Receipt requires the matching destination and sets current_shop_id to that Shop, then applies the existing accepted-condition outcome (AVAILABLE or QUARANTINED). A unit transfer is indivisible: no partial receipt, no split quantities and no quantity discrepancy arithmetic.
 
-Use a partial unique index for one open unit transfer per unit, backed by a line-level state (e.g. OPEN/DISPATCHED/RECEIVED/CANCELLED) maintained in the same transaction as the header and unit. Do not predicate an index on parent header state. Transfer header status is derived/validated across both quantity and unit lines. Existing quantity discrepancy records remain quantity-only; exact-unit discrepancy evidence must identify the unit line and observed condition, not manufacture a quantity delta.
+Use a partial unique index for one open unit transfer per unit, backed by a line-level state (e.g. OPEN/DISPATCHED/RECEIVED/CANCELLED) maintained in the same transaction as the header and unit. Do not predicate an index on parent header state. Transfer header status is derived/validated across both quantity and unit lines. Add a terminal `CLOSED_WITH_CANCELLATIONS` header status for a transfer whose lines are all resolved but at least one serialized line was cancelled after dispatch; retain `CANCELLED` for cancellation of a draft before dispatch and `RECEIVED` when all dispatched lines were received. If any line remains dispatched, the header remains IN_TRANSIT or PARTIALLY_RECEIVED according to already received lines. Existing quantity discrepancy records remain quantity-only; exact-unit discrepancy evidence must identify the unit line and observed condition, not manufacture a quantity delta.
 
 ### Decision E — SaleItem and active-sale ownership
 
@@ -411,7 +411,7 @@ This section defines the minimum relational contract needed before DDL authoring
 
 **`stock_transfer_unit_line`**
 - Columns: `id`, `transfer_id`, `company_id`, `source_shop_id`, `destination_shop_id`, `refurbished_unit_id`, `status` (DRAFT/DISPATCHED/RECEIVED/CANCELLED), `received_condition`, nullable discrepancy reason/evidence, and actor/time evidence only where header-level actor/time is insufficient.
-- Composite FK to transfer header `(id, source_shop_id, destination_shop_id, company_id)`; composite FKs to unit and both Shops.
+- Composite FK to transfer header `(id, source_shop_id, destination_shop_id, company_id)`; composite FKs to unit and both Shops. Add `CLOSED_WITH_CANCELLATIONS` to the parent `stock_transfer.status` check for a fully resolved transfer containing at least one post-dispatch cancelled unit line.
 - Partial unique index on `refurbished_unit_id` where status = 'DISPATCHED'. A trigger also prevents a second active transfer line during dispatch and verifies the parent header remains eligible.
 - One line is one physical unit. No quantity fields, partial receipt or split.
 - Dispatch locks unit, then header, then line; verifies AVAILABLE at origin, no active reservation/ownership conflict, transitions unit to IN_TRANSIT and clears current Shop. Receipt locks in the same order, verifies identity and destination, and transitions to AVAILABLE or QUARANTINED with destination Shop. Before destination receipt, an origin-Shop employee may cancel the dispatched transfer with a fresh credential challenge and reason; the unit returns to AVAILABLE at origin atomically and cancellation evidence is retained. Cancellation after receipt is prohibited; a received unit returns only through a new transfer.
@@ -437,3 +437,15 @@ This section defines the minimum relational contract needed before DDL authoring
 ### Documentation alignment required before migration authoring
 
 The logical outlines in `specs/02-architecture/database-model.md` currently describe nullable exact-unit columns inside quantity reservation, movement, transfer and return lines. The selected candidate design above intentionally uses separate exact-unit child tables to preserve the deployed quantity invariants. Before any migration is authored, update those logical outlines and their relationship diagrams to match this separation, and review whether the broader stock architecture document needs corresponding wording. This is a documentation reconciliation task, not a business-rule change.
+
+
+### Transfer header closure semantics
+
+A serialized transfer may be cancelled after dispatch but before destination receipt. The existing parent status set has no state that accurately represents a transfer with a mixture of received and cancelled lines after all lines are resolved. The candidate additive status `CLOSED_WITH_CANCELLATIONS` is therefore required for a mixed/ multi-line transfer that has no outstanding dispatched lines and at least one post-dispatch cancelled serialized line. Keep:
+- `CANCELLED`: draft cancelled before dispatch, with no inventory/custody effect;
+- `IN_TRANSIT`: dispatched lines remain outstanding and none have been received;
+- `PARTIALLY_RECEIVED`: at least one line received and at least one line remains outstanding;
+- `RECEIVED`: all dispatched lines were received, with no post-dispatch cancellation;
+- `CLOSED_WITH_CANCELLATIONS`: all lines resolved, at least one serialized line cancelled before destination receipt.
+
+The deferred header reconciliation must prove there are no outstanding lines for either terminal state. A cancelled serialized line must retain cancellation actor/time/reason and the unit's atomic return to AVAILABLE at origin. This is a persistence status refinement needed to represent the already-approved REF-01 cancellation rule, not a new cancellation permission.
