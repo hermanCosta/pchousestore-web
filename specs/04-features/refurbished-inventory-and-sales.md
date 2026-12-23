@@ -98,6 +98,12 @@ Each custom field consists of a user-defined label/name and a value. All six pai
 
 No fixed technical fields beyond those shown above are present in these legacy forms. Do not invent console, monitor or television specifications. The custom pairs are category-specific descriptive attributes and should remain distinguishable as name/value pairs in the new model.
 
+#### Commercial guarantee terms and customer-facing wording
+
+Every sold refurbished unit has a 12-month commercial guarantee starting on the actual documented customer handover date. The guarantee record must identify the exact RefurbishedUnit and SaleItem and preserve the start date, calculated end date, cosmetic grade and condition disclosures applicable at sale, and the version or snapshot of the terms presented to the customer at handover.
+
+The commercial guarantee is additional to, and does not limit or replace, any mandatory statutory consumer rights applicable in Ireland. The application must not publish or present definitive coverage promises, exclusions, claim procedures or limitations until the customer-facing wording has been reviewed and approved by the Product Owner and qualified Irish legal counsel. The final approved wording must be versioned and snapshotted against the guarantee issued at handover; later wording changes must not rewrite an existing customer's guarantee terms.
+
 #### Search and operational inventory UX
 
 The refurbished-unit inventory list must expose these primary columns: Asset Code, Category, Brand / Model, Manufacturer Serial Number, Grade (A/B/C), Status, Current Shop, Acquisition Cost and Sale Price.
@@ -234,7 +240,6 @@ These rules are inherited and must not be reopened in REF-01:
 
 ### 7.2 Questions still requiring product-owner decision
 
-9. **Guarantee wording:** final customer-facing coverage/exclusions and acknowledgement wording require owner/legal review before publication. Do not implement unapproved marketing or legal wording.
 
 ### 7.3 Implementation dependencies
 
