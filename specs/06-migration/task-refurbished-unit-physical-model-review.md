@@ -512,3 +512,49 @@ The current quantity-return creation repository requires a settled FIN-01 refund
 - Any later refund remains a separate FIN-01 command, with allocation limited to the eligible returned SaleItem amount. A refund may exist before or after physical receipt; it never changes unit status.
 - To preserve the current quantity-return behavior, enforce that a StockReturn header contains either quantity return lines or serialized unit return lines, not both. Quantity-only headers retain the current settled-refund prerequisite; serialized-only headers use the REF-01 independent physical-return rule. A deferred header constraint validates non-empty lines and the exclusive line family.
 - The optional refund FK remains a reference to the authoritative FIN-01 PaymentTransaction. No refund amount, refund tender, allocation or parallel financial state is added to StockReturnUnitLine.
+
+
+### Asset-code allocation and lifecycle transition enforcement
+
+**Company-wide asset-code counter**
+
+- Add `refurbished_unit_asset_code_counter(company_id PRIMARY KEY, next_number BIGINT NOT NULL CHECK(next_number > 0))`, with Company FK.
+- Registration allocates a number using one atomic PostgreSQL `UPDATE ... SET next_number = next_number + 1 ... RETURNING next_number - 1` (or an equivalent row-locked function) in the same transaction as unit creation. Format the returned number as `refurb-` plus six-digit zero padding; values above six digits remain valid without truncation.
+- The client cannot provide or update asset_code. A database trigger/function allocates it or validates the trusted allocation marker, and the unique Company/asset_code index remains the final safeguard.
+- Never decrement/recycle the counter on rollback after committed registration, disposal or correction. A rolled-back transaction naturally rolls back its counter update; a committed allocation is never reused. Any exceptional asset-code correction requires the existing audited correction rule and uniqueness validation.
+
+**Database-enforced lifecycle transitions**
+
+Use a BEFORE trigger on `refurbished_unit` to validate allowed state transitions and a deferred constraint trigger to reconcile related exact-unit children at commit. Candidate allowed transitions:
+
+| From | To | Required operation/evidence |
+|---|---|---|
+| New | AVAILABLE | Initial registration assertion; required grade and provenance/pricing; no inspection row required |
+| AVAILABLE | RESERVED | Exactly one ACTIVE reservation unit line and ACTIVE ownership claim |
+| RESERVED | AVAILABLE | Valid explicit release or pre-handover Sale cancellation; no settled payment conflict |
+| RESERVED | SOLD | Exact SaleItem handover; consume reservation, complete ownership claim, insert handover and guarantee atomically |
+| AVAILABLE | IN_TRANSIT | Valid transfer dispatch; no reservation/active Sale ownership |
+| IN_TRANSIT | AVAILABLE | Valid destination receipt with acceptable condition, or approved origin-side cancellation before destination receipt |
+| IN_TRANSIT | QUARANTINED | Valid destination receipt with recorded condition discrepancy/failure |
+| AVAILABLE/RESERVED | QUARANTINED | Failed subsequent inspection/complaint disposition; any active reservation must be released or otherwise resolved atomically |
+| SOLD | QUARANTINED | Exact original SaleItem/unit physical return; ownership claim becomes RETURNED |
+| QUARANTINED | AVAILABLE | Passing subsequent inspection plus explicit RESTOCK |
+| QUARANTINED | DISPOSED | Explicit disposal with reason and employee evidence |
+| DISPOSED | — | Terminal; no outgoing transition |
+
+The trigger must reject direct application updates that bypass the owning STOCK/SALES/REF command path. Status, current_shop_id, reservation/transfer/ownership rows and evidence must reconcile at transaction end. The initial registration exception is the only path to AVAILABLE without a prior passing inspection; later failed/incomplete inspections cannot leave the unit AVAILABLE.
+
+### PostgreSQL test matrix additions
+
+In addition to the concurrency scenarios above, cover:
+- asset-code allocation is sequential and unique under concurrent registration; disposed codes are never reused;
+- SaleItem may exist unreserved with no ownership claim; two concurrent reservations for the same unit yield one success;
+- whole-Sale delivery validates quantity Product movements separately from exact-unit reservations, and atomically creates handover/guarantee rows for every refurbished SaleItem;
+- payment settlement alone leaves the unit RESERVED and creates no handover or guarantee;
+- Sale cancellation releases exact-unit reservations and ownership claims only when no settled payments exist;
+- a returned unit's old ownership claim becomes RETURNED, remains historical, and does not block a later Sale after passing inspection and explicit RESTOCK;
+- one unit can have multiple historical guarantees across distinct SaleItems after legitimate resale, but never two guarantees for one SaleItem/handover;
+- dispatched serialized transfer cancellation before destination receipt returns the unit to AVAILABLE at origin; cancellation after receipt is rejected;
+- identity-mismatch transfer discrepancy blocks receipt; condition discrepancy is recorded and a non-saleable unit is received into QUARANTINED;
+- serialized-only physical return succeeds without a FIN refund; quantity-only return continues to require the existing refund prerequisite; mixed quantity/unit return headers are rejected;
+- header deferred reconciliation sees both quantity and exact-unit child families and rejects empty or unresolved terminal aggregates.
