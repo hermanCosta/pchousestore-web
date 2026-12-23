@@ -152,6 +152,14 @@ A reservation associated with a Sale with settled payments cannot be released th
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. Disposal is allowed only while the unit is QUARANTINED. A disposal command must require a reason and record the responsible employee and timestamp; supporting photos or documents may be attached as optional evidence. DISPOSED is a terminal status: a disposed unit cannot return to stock, be sold or be transferred. A SOLD unit cannot be disposed of directly; where it is physically returned, it must follow the separate StockReturn workflow before any subsequent disposition.
 
+#### Acquisition cost correction and history
+
+The acquisition cost is required at unit registration and is distinct from the unit's sale price. Authorized active employee profiles may correct the acquisition cost after registration, including when the unit is no longer AVAILABLE, provided every correction requires a reason and is recorded as immutable audit evidence. Each entry must preserve the previous value, new value, responsible employee and server timestamp. The initial acquisition cost must also be retained as the first recorded value with the registering employee and registration timestamp.
+
+Maintain an append-only acquisition-cost history for each RefurbishedUnit. Ordinary application operations must not edit or delete historical entries. Exceptional administrative corrections must be recorded as additional audited entries and preserve the original evidence. The complete history remains available for authorized historical consultation after the unit becomes SOLD or DISPOSED.
+
+Acquisition-cost corrections are internal inventory/provenance information only. They must not rewrite SaleItem snapshots, alter the sale price or transaction discount, or create/update financial transactions, supplier payments or other FIN-01 records.
+
 #### Sale price management
 
 The sale price and acquisition cost are mandatory for each physical refurbished unit at registration and are stored as separate values. Acquisition cost is provenance/cost information and does not automatically create a financial transaction or payment record. While the unit is AVAILABLE, any active employee profile (EMPLOYEE, MANAGER or ADMIN) may update its sale price; each change must record the previous value, new value, responsible employee, timestamp and reason in the audit history.
