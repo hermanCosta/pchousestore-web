@@ -352,3 +352,88 @@ The first draft of §4.3 Decision E suggested storing `active_sale_item_id` on `
 3. Reconcile transfer header transition functions and reservation status functions with both quantity and serialized child sets.
 4. Verify that all trigger-maintained state can be reconstructed and checked by deferred constraint triggers at transaction commit.
 5. Test migrations from the current database state, not only from an empty database, and retain the current quantity-stock invariants unchanged.
+
+
+## 4.6 Table-level contract for the selected candidate design
+
+This section defines the minimum relational contract needed before DDL authoring. Names/types are logical unless explicitly stated; numeric money values use EUR `numeric(19,2)`, operational timestamps use `timestamp with time zone`, and IDs follow the existing bigint identity convention.
+
+### Core unit and catalogue eligibility
+
+**`catalog_item` additive fields/keys**
+- `is_serialized_unit_product boolean NOT NULL`, maintained by a database trigger or generated expression supported by PostgreSQL, with a check equivalent to `kind = 'PRODUCT' AND inventory_tracking_mode = 'SERIALIZED_UNIT'`.
+- Candidate key `(id, company_id, is_serialized_unit_product)`.
+- Keep `is_quantity_tracked_product` and its existing candidate key unchanged. Enforce the two flags as mutually exclusive and consistent with the tracking mode.
+
+**`refurbished_unit`**
+- Identity/scope: `id`, `company_id`, `product_catalog_item_id`, nullable `current_shop_id`.
+- Physical identity: `asset_code`, nullable `manufacturer_name_normalized`, nullable `serial_number_normalized`.
+- Product details: nullable brand/model override fields; category/typed values remain in attribute-value rows.
+- Condition: `condition_grade_id`, `functional_test_status`, `status`, description and known cosmetic defects.
+- Provenance/price: `acquisition_date`, `acquisition_cost`, `asking_price`.
+- Candidate keys: `(id, company_id)` and `(id, company_id, product_catalog_item_id)`.
+- FKs: Product to `catalog_item(id, company_id, is_serialized_unit_product)` with discriminator TRUE; current Shop to `shop(id, company_id)`; grade to a Company-scoped grade key.
+- Unique index: `(company_id, asset_code)`; partial unique `(company_id, manufacturer_name_normalized, serial_number_normalized)` where both normalized fields are non-null/non-empty.
+- Check: `current_shop_id IS NOT NULL` for AVAILABLE/RESERVED/QUARANTINED and NULL for IN_TRANSIT/SOLD/DISPOSED. Additional deferred trigger validation proves the corresponding active reservation, transfer, sale ownership or disposal evidence.
+
+### SaleItem ownership and guarantee
+
+**`sale_item`**
+- Add nullable `refurbished_unit_id`.
+- Add candidate key `(id, sale_id, company_id, catalog_item_id, refurbished_unit_id)` for exact composite references.
+- Add a composite FK from `(refurbished_unit_id, company_id, catalog_item_id)` to `refurbished_unit(id, company_id, product_catalog_item_id)`.
+- Check when unit ID is non-null: `item_kind_snapshot = 'PRODUCT'` and `quantity = 1`. Existing non-refurbished SaleItem rows remain unchanged.
+- Do not globally unique-index `refurbished_unit_id` on SaleItem.
+
+**`refurbished_unit_sale_ownership`**
+- Columns: `id`, `company_id`, `refurbished_unit_id`, `sale_item_id`, `status` (ACTIVE/COMPLETED/RELEASED), `claimed_at`, nullable `released_at`, `released_by_employee_id`, `release_reason`, nullable `completed_at`.
+- Candidate key `(id, company_id)`; unique `(sale_item_id, company_id)`.
+- Composite FK to unit `(id, company_id)`; composite FK to SaleItem `(id, company_id, refurbished_unit_id)`.
+- Partial unique index on `refurbished_unit_id` where status IN ('ACTIVE','COMPLETED') ensures only one non-released sale lifecycle per unit. RELEASED rows remain historical and permit later sale.
+- Trigger requires ACTIVE claim only for eligible OPEN Sale/SaleItem reservation, COMPLETED only for a valid handover, and RELEASED only for an allowed pre-handover cancellation with no settled payment and completed reservation release.
+
+**`refurbished_unit_warranty`**
+- Add/confirm unique constraints on both `refurbished_unit_id` and `sale_item_id`.
+- Add Company-safe composite FKs proving the SaleItem refers to that exact unit and the recorded Shop belongs to the same Company.
+- Create atomically with handover; immutable terms and start/expiry snapshots. The start timestamp is the actual handover timestamp.
+
+### Reservation extension
+
+**`inventory_reservation_unit_line`**
+- Columns: `id`, `reservation_id`, `company_id`, `shop_id`, `sale_id`, `sale_item_id`, `refurbished_unit_id`, `status` (ACTIVE/CONSUMED/RELEASED), `created_at`, optional consume/release actor/time/reason evidence.
+- This REF path is Sale-only. Do not add ServiceOrderItem ownership without an approved business requirement.
+- Composite FKs: reservation header `(id, shop_id, company_id)`; Sale `(id, shop_id, company_id)`; SaleItem `(id, sale_id, company_id, refurbished_unit_id)`; unit `(id, company_id)`; Shop and Employee as applicable.
+- Partial unique index on `refurbished_unit_id` where status = 'ACTIVE'.
+- Unit Product, current Shop, SaleItem Product, Sale Shop and reservation header owner must agree. Enforce with a trigger that locks the unit first and re-reads the canonical records.
+- Header status reconciliation must include both existing quantity lines and unit lines. Unit reservation consumption occurs on the approved financial/stock event; release follows the existing SALES cancellation rules. No ShopInventory counter or InventoryMovement is written.
+
+### Transfer extension
+
+**`stock_transfer_unit_line`**
+- Columns: `id`, `transfer_id`, `company_id`, `source_shop_id`, `destination_shop_id`, `refurbished_unit_id`, `status` (DRAFT/DISPATCHED/RECEIVED/CANCELLED), `received_condition`, nullable discrepancy reason/evidence, and actor/time evidence only where header-level actor/time is insufficient.
+- Composite FK to transfer header `(id, source_shop_id, destination_shop_id, company_id)`; composite FKs to unit and both Shops.
+- Partial unique index on `refurbished_unit_id` where status = 'DISPATCHED'. A trigger also prevents a second active transfer line during dispatch and verifies the parent header remains eligible.
+- One line is one physical unit. No quantity fields, partial receipt or split.
+- Dispatch locks unit, then header, then line; verifies AVAILABLE at origin, no active reservation/ownership conflict, transitions unit to IN_TRANSIT and clears current Shop. Receipt locks in the same order, verifies identity and destination, and transitions to AVAILABLE or QUARANTINED with destination Shop. Cancellation after dispatch is prohibited; any recovery after dispatch uses receipt/corrective transfer, not a silent origin rollback.
+
+### Return extension
+
+**`stock_return_unit_line`**
+- Columns: `id`, `stock_return_id`, `company_id`, `shop_id`, `sale_id`, `sale_item_id`, `refurbished_unit_id`, `returned_at`, `received_by_employee_id`, `reason`, `observed_condition`, `inspection_status`, `disposition`, nullable inspector/time/reason evidence.
+- Composite FKs to return header, Sale, exact SaleItem/unit pair, Shop and employees.
+- Unique `sale_item_id` for one physical return per original sold unit. A separate unique/partial invariant prevents duplicate active intake for the same unit.
+- Receipt locks the unit and atomically writes return evidence and transitions SOLD to QUARANTINED at the receiving Shop. Passing inspection alone does not restock. Explicit RESTOCK is a separate controlled transition to AVAILABLE.
+- Refund/payment allocation is not stored here; it remains in FIN-01.
+
+### Remaining REF-owned children
+
+- `refurbished_unit_attribute_value`: unique `(refurbished_unit_id, product_attribute_definition_id)`; composite Company/category FK; exactly one typed value matching definition data_type; OPTION membership validated against allowed values.
+- `refurbished_unit_inspection`: append-only snapshot with unit, Shop, employee, grade, functional result, checklist version/configuration JSON, mandatory-item snapshot, results and notes. No universal inspection-existence requirement for initial AVAILABLE registration.
+- `refurbished_unit_accessory`: one current row per unit/accessory identity, INCLUDED/MISSING state, custom label where applicable, audited edits; SaleItem stores immutable accessory/disclosure snapshot.
+- `refurbished_unit_acquisition_cost_history` and `refurbished_unit_sale_price_history`: append-only EUR previous/new values, actor, UTC timestamp and mandatory reason for corrections. Initial records have null previous value.
+- `refurbished_unit_event`: append-only REF-owned timeline only; no duplicate authoritative STOCK/SALES/FIN event payloads.
+- `refurbished_unit_image`: explicit ownership FK to shared private `stored_image`; unique image attachment ownership and application-enforced per-unit max 10 / per-file 5 MB validation.
+
+### Documentation alignment required before migration authoring
+
+The logical outlines in `specs/02-architecture/database-model.md` currently describe nullable exact-unit columns inside quantity reservation, movement, transfer and return lines. The selected candidate design above intentionally uses separate exact-unit child tables to preserve the deployed quantity invariants. Before any migration is authored, update those logical outlines and their relationship diagrams to match this separation, and review whether the broader stock architecture document needs corresponding wording. This is a documentation reconciliation task, not a business-rule change.
