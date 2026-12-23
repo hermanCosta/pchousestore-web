@@ -197,6 +197,21 @@ Acquisition cost is inventory provenance/cost information and must not automatic
 
 The complaint-case lifecycle is defined in refurbished-condition-and-complaints.md. This feature must preserve the exact SaleItem/RefurbishedUnit link and sale-time guarantee snapshot so a later complaint can be assessed. A dedicated complaint-management UI/API implementation is not included in this REF-01 scope unless separately scheduled in the backlog.
 
+### 4.6 Feature permission matrix
+
+The following operations are available to all three active employee profiles: EMPLOYEE, MANAGER and ADMIN.
+
+| Operation | EMPLOYEE | MANAGER | ADMIN |
+|---|:---:|:---:|:---:|
+| Register a physical refurbished unit | Yes | Yes | Yes |
+| Edit permitted unit data and submit audited corrections | Yes | Yes | Yes |
+| Perform and record inspections / re-inspections | Yes | Yes | Yes |
+| Set or update cosmetic grade A/B/C where lifecycle rules permit | Yes | Yes | Yes |
+| Place a unit in QUARANTINED status when required by inspection or complaint findings | Yes | Yes | Yes |
+| Dispose of an eligible QUARANTINED unit | Yes | Yes | Yes |
+
+All operations remain subject to the lifecycle, immutability, validation and audit requirements in this SPEC. Permission for these operations does not grant authority to bypass separate FIN-01 refund permissions, Sale cancellation restrictions, ShopSession scope or other feature-specific authorization rules. Every protected mutation requires a fresh direct employee credential challenge.
+
 ## 5. Security and audit
 
 - Derive Company and Shop from the authenticated ShopSession; never accept CompanyId or ShopId as authoritative client input.
@@ -229,7 +244,7 @@ The complaint-case lifecycle is defined in refurbished-condition-and-complaints.
 These rules are inherited and must not be reopened in REF-01:
 
 1. Company and Shop are server-derived from ShopSession; employees are Company-wide and every protected command uses a fresh direct employee credential challenge.
-2. All three profiles may create Sales and confirm customer delivery. FIN-01 refund permissions remain MANAGER/ADMIN. The exact permissions for refurbished-unit registration, inspection, reservation/release and disposal must be explicitly added to this feature's matrix.
+2. All three profiles may create Sales, confirm customer delivery, register refurbished units, edit permitted unit data, perform inspections/re-inspections, update cosmetic grade where lifecycle rules permit, quarantine units and dispose of eligible QUARANTINED units. FIN-01 refund permissions remain MANAGER/ADMIN. Reservation/release permissions are defined separately in the relevant lifecycle rules.
 3. Reservation is explicit and does not expire automatically. No automatic reservation is created by unit registration, Sale creation, payment receipt or plan creation.
 4. Failed functional inspection blocks AVAILABLE status and ordinary sale. Re-inspection appends a new immutable inspection record.
 5. The initial stock model has one pool per Shop; multiple internal stockrooms and reservation-expiry automation are out of scope.
