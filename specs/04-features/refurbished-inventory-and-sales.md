@@ -60,7 +60,7 @@ The legacy `qty` field and RefurbSale quantity allow one catalogue record to rep
 
 #### PC-specific registration fields (preserve legacy form)
 
-For the PC category (`COMPUTER`), preserve every field present in the legacy `RefurbComputerView`, including its required/optional behavior:
+For the PC category (`COMPUTER`), the Product Owner confirmed on 2026-12-22 that the new registration must preserve every field present in the legacy `RefurbComputerView`, including the exact required/optional behavior and the legacy quantity default:
 
 | Legacy field | Required | Default / behavior |
 |---|---|---|
@@ -79,7 +79,7 @@ For the PC category (`COMPUTER`), preserve every field present in the legacy `Re
 
 The category is implicitly `COMPUTER` in this form and is not an additional user-entered field. Preserve the legacy distinction exactly: only Brand, Model and Price are mandatory; all other listed fields are optional. Do not make optional technical fields mandatory through generic ProductAttributeDefinition validation.
 
-**Serialized-unit compatibility note:** the new domain still represents one physical device per `RefurbishedUnit`; the legacy `Qty` field must not cause one record to represent multiple physical devices. Its presence, optionality and default are retained in the PC registration requirements, but the mapping/validation of values greater than one must be resolved before implementation so that no unidentifiable units are created.
+**Serialized-unit compatibility note:** the `Qty` field remains part of the PC registration form, optional and defaulting to `1`, as confirmed by the Product Owner. The new domain still represents one physical device per `RefurbishedUnit`; therefore, a value greater than one must not silently create a single record representing multiple devices or generate units without individual identities. Before implementation, define whether values greater than one are rejected with a clear validation message or handled through an explicit multi-unit registration flow that captures each unit's identity.
 
 ### 4.2 Physical unit registration and inspection
 
