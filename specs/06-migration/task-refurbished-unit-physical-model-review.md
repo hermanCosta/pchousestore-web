@@ -285,9 +285,9 @@ Use a partial unique index for one open unit transfer per unit, backed by a line
 
 Add nullable `refurbished_unit_id` to `sale_item` and a composite FK to `refurbished_unit(id, company_id, product_catalog_item_id)` (the unit must expose that candidate key). Add checks: when populated, item_kind_snapshot is PRODUCT, quantity is exactly one, and catalog_item_id equals the unit's Product; when null, existing quantity SaleItem behavior is unchanged.
 
-Keep historical cancelled pre-handover SaleItems. Do not make `sale_item.refurbished_unit_id` globally unique. The unit row is the serialization lock for reservation, cancellation/release and handover. Add a current-owner reference on `refurbished_unit` to the active SaleItem (nullable composite FK), or an equivalent trigger-maintained owner projection. Select the current-owner projection as the preferred design: one nullable `active_sale_item_id` plus Company/SaleItem candidate key, updated atomically by the sale lifecycle trigger. It is cleared only by valid pre-handover cancellation with no settled payment and completed reservation release; it is retained after handover to preserve the completed sale owner. The database rejects a second owner while this reference is populated. A cancelled historical SaleItem remains in history without retaining ownership.
+Keep historical cancelled pre-handover SaleItems. Do not make `sale_item.refurbished_unit_id` globally unique. The unit row is the serialization lock for reservation, cancellation/release and handover. Use a separate `refurbished_unit_sale_ownership` table as the current-owner projection rather than an owner FK on `refurbished_unit`. Each claim records unit_id, sale_item_id, company_id, status (ACTIVE, COMPLETED, RELEASED), claimed_at and the release/completion evidence. Enforce one active/completed claim per unit with a partial unique index on unit_id for status IN (ACTIVE, COMPLETED), and one claim per SaleItem. RELEASED claims remain as historical evidence and do not block a later sale. A trigger validates that the SaleItem's unit and Product match the claim and that Company scope is consistent. This avoids a circular immediate FK between RefurbishedUnit and SaleItem while retaining a database-enforced single owner.
 
-Handover requires the unit to be RESERVED by that SaleItem, the Sale to be eligible for delivery under SALES/FIN rules, and a fresh employee challenge at the application boundary. In one transaction, write immutable handover evidence, transition the unit to SOLD, clear current_shop_id, retain active_sale_item_id, and create the guarantee. Payment settlement alone never starts the guarantee.
+The claim is created in the same transaction as SaleItem reservation and is changed to RELEASED only by valid pre-handover cancellation with no settled payment and completed reservation release. It is changed to COMPLETED at handover. Handover requires the unit to be RESERVED by that SaleItem, the Sale to be eligible for delivery under SALES/FIN rules, and a fresh employee challenge at the application boundary. In one transaction, write immutable handover evidence, transition the unit to SOLD, clear current_shop_id, complete the ownership claim, and create the guarantee. Payment settlement alone never starts the guarantee.
 
 ### Decision F — exact-unit returns
 
@@ -328,3 +328,27 @@ This order is provisional: actual dependency ordering must be reconciled with th
 ## 4.4 Review status
 
 The decisions in §4.3 are the selected candidate design for continued technical review. They have not yet been proven by DDL execution, EF Core model validation, migration replay or PostgreSQL concurrency tests. The next review step is to verify FK insertion order, deferred constraints, trigger lock order and header-status aggregation against the actual STOCK/SALES trigger functions. Production DDL remains unauthorized until DATA-05 approval.
+
+
+## 4.5 Trigger and transaction integration findings
+
+Review of the current PostgreSQL trigger bodies adds the following implementation constraints to §4.3:
+
+- The current `refresh_inventory_reservation_status()` and deferred `assert_inventory_reservation_status()` aggregate only `inventory_reservation_line`. Once `inventory_reservation_unit_line` exists, both functions must aggregate both child tables, include unit-line counts in the non-empty-header assertion, and derive the header status from combined active/consumed/released state. Updating only the EF configuration or adding a child FK would leave the header status incorrect.
+- Existing reservation line triggers update `shop_inventory.quantity_reserved` and validate quantity consumption against `inventory_movement`. The exact-unit child table must have separate trigger functions and must not update ShopInventory or require an InventoryMovement. Header-level deferred reconciliation must nevertheless cover both child types.
+- The current transfer header guard protects status changes through the `app.stock_transfer_transition` transaction setting. Existing quantity transfer movement logic locks the transfer line, then the transfer header, then ShopInventory. Serialized commands must use a consistent order of RefurbishedUnit row, transfer header, then exact-unit line, and must not call the quantity movement path. Reservation and Sale ownership commands must use RefurbishedUnit row before reservation header/ownership claim. This shared unit-first rule serializes conflicting operations on one physical unit.
+- Existing quantity transfer status and receipt calculations operate on `stock_transfer_line.quantity_dispatched/quantity_received`. Header reconciliation must be extended to include unit lines, but a serialized unit contributes a single indivisible state (not a quantity that can be partially received). Mixed headers must not become RECEIVED while any unit line remains dispatched, and must not become PARTIALLY_RECEIVED merely because a unit is in transit.
+- Existing reservation headers are immutable in identity and creation fields; child lines are append-only in identity/source and move only through controlled counters. Exact-unit children should follow the same immutable-evidence discipline, with state transitions only through controlled transaction functions/triggers.
+- The current transfer discrepancy table references quantity transfer lines and models quantity comparisons. It should remain unchanged for quantity discrepancies. A serialized-unit condition discrepancy needs exact unit-line linkage and condition evidence, not expected/observed quantity semantics.
+
+### Corrected ownership design
+
+The first draft of §4.3 Decision E suggested storing `active_sale_item_id` on `refurbished_unit`. That would introduce a circular FK if SaleItem also carries its required unit FK. The corrected proposal is `refurbished_unit_sale_ownership`, with historical RELEASED claims and a partial unique index allowing only one ACTIVE/COMPLETED claim per unit. The SaleItem-to-unit FK remains direct; the ownership table's trigger validates the matching pair. This correction supersedes the earlier active-owner-column wording.
+
+### Technical validation still required
+
+1. Prove insert order and deferred integrity for SaleItem, unit reservation line and ownership claim.
+2. Prove trigger order and unit-first lock ordering under concurrent reservation, transfer dispatch, cancellation, return and handover.
+3. Reconcile transfer header transition functions and reservation status functions with both quantity and serialized child sets.
+4. Verify that all trigger-maintained state can be reconstructed and checked by deferred constraint triggers at transaction commit.
+5. Test migrations from the current database state, not only from an empty database, and retain the current quantity-stock invariants unchanged.
