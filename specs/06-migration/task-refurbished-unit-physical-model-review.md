@@ -199,7 +199,7 @@ The following is the recommended logical decomposition to close the identified g
 | `refurbished_unit_inspection` | Existing append-only inspection evidence | Preserve checklist version/configuration and typed item results; no update/delete of historical inspections. |
 | `refurbished_unit_attribute_value` | Current typed technical attributes | One value per unit/definition; type and Company/category integrity; historical SaleItem/inspection snapshots remain independent. |
 
-Avoid a generic JSON-only audit table as the sole source for acquisition cost and sale price history: those are first-class operational values with explicit query and history requirements. A general unit event may additionally provide a unified timeline, but must not replace typed history records where queryability and integrity are required.
+Avoid a generic JSON-only audit table as the sole source for acquisition cost and sale price history: those are first-class operational values with explicit query and history requirements. `refurbished_unit_event` stores REF-owned registration/correction/disposal facts only. The unit timeline is a read projection across REF, STOCK and SALES records; do not add generic polymorphic aggregate IDs or duplicate authoritative aggregate events.
 
 The exact names may be aligned with repository naming conventions during DATA-05. These are candidate logical records, not migration-ready table definitions.
 
@@ -303,7 +303,7 @@ Keep refund amount and payment allocation in FIN-01. The return line may link th
 - Return intake and disposition remain with STOCK return headers; exact-unit return child lines are a serialized extension.
 - Sale identity, settlement and handover eligibility remain with SALES/FIN; SaleItem holds the exact unit link and the immutable sale-time customer snapshot.
 - Payment/refund amounts and allocations remain exclusively in FIN-01.
-- A single immutable `refurbished_unit_event` timeline may reference aggregate IDs and describe REF-owned events, but it must not duplicate the authoritative event/audit records already owned by STOCK, SALES or FIN.
+- `refurbished_unit_event` stores REF-owned registration/correction/disposal evidence only. Compose the unit timeline from the owning REF/STOCK/SALES records; do not use polymorphic aggregate IDs or duplicate authoritative events.
 
 ### Migration ordering proposal
 
