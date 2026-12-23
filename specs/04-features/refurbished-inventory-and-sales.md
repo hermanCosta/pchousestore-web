@@ -47,6 +47,7 @@ The legacy `qty` field and RefurbSale quantity allow one catalogue record to rep
 | REF-BR-13 | Every sold refurbished unit receives a 12-month commercial guarantee from actual documented customer handover. The guarantee is additional to statutory consumer rights and snapshots the unit, SaleItem, dates and terms presented. | DURATION DECIDED; customer-facing coverage/exclusions require owner/legal review |
 | REF-BR-14 | A financial refund does not automatically return a physical unit to stock. The exact original unit must be physically received through the separate StockReturn flow, quarantined, inspected and explicitly restocked after a passing inspection. | DECIDED — stock-and-refurbishment.md |
 | REF-BR-15 | Serialized units transferred between Shops move by exact unit ID and quantity one. The unit is unavailable at both Shops while IN_TRANSIT. | DECIDED — stock-and-refurbishment.md |
+| REF-BR-16 | Each refurbished-unit registration creates exactly one physical `RefurbishedUnit`. The new registration UI does not expose a quantity field; registering multiple devices requires separate individual registrations, each with its own asset code and unit-specific data. | DECIDED — Product Owner confirmation 2026-12-22 |
 
 ## 4. Functional scope
 
@@ -60,14 +61,13 @@ The legacy `qty` field and RefurbSale quantity allow one catalogue record to rep
 
 #### PC-specific registration fields (preserve legacy form)
 
-For the PC category (`COMPUTER`), the Product Owner confirmed on 2026-12-22 that the new registration must preserve every field present in the legacy `RefurbComputerView`, including the exact required/optional behavior and the legacy quantity default:
+For the PC category (`COMPUTER`), the Product Owner confirmed on 2026-12-22 that the new registration must preserve the legacy business fields and their required/optional behavior, except for `Qty`: the new model registers exactly one physical unit at a time and therefore has no quantity input:
 
 | Legacy field | Required | Default / behavior |
 |---|---|---|
 | Brand | Yes | Required text |
 | Model | Yes | Required text |
 | Price (€) | Yes | Required sale price |
-| Qty | No | Defaults to `1` when blank |
 | S/N | No | Optional manufacturer serial |
 | Notes | No | Optional free text |
 | Screen | No | Optional technical specification |
@@ -77,13 +77,11 @@ For the PC category (`COMPUTER`), the Product Owner confirmed on 2026-12-22 that
 | GPU | No | Optional technical specification |
 | Battery Health | No | Optional technical specification |
 
-The category is implicitly `COMPUTER` in this form and is not an additional user-entered field. Preserve the legacy distinction exactly: only Brand, Model and Price are mandatory; all other listed fields are optional. Do not make optional technical fields mandatory through generic ProductAttributeDefinition validation.
-
-**Serialized-unit compatibility note:** the `Qty` field remains part of the PC registration form, optional and defaulting to `1`, as confirmed by the Product Owner. The new domain still represents one physical device per `RefurbishedUnit`; therefore, a value greater than one must not silently create a single record representing multiple devices or generate units without individual identities. Before implementation, define whether values greater than one are rejected with a clear validation message or handled through an explicit multi-unit registration flow that captures each unit's identity.
+The category is implicitly `COMPUTER` in this form and is not an additional user-entered field. Preserve the legacy distinction exactly: only Brand, Model and Price are mandatory; all other listed fields are optional. `Qty` is intentionally omitted because one registration represents one physical device. To register multiple devices, repeat the registration separately for each unit. Do not make optional technical fields mandatory through generic ProductAttributeDefinition validation.
 
 #### Other legacy refurbished categories
 
-The Product Owner confirmed on 2026-12-22 that the new registration must preserve the legacy forms for Console, Monitor, Television and Custom, including their required/optional behavior and default quantity.
+The Product Owner confirmed on 2026-12-22 that the new registration must preserve the legacy forms for Console, Monitor, Television and Custom, including their required/optional behavior, except that the legacy quantity input is not carried into the new serialized-unit workflow.
 
 | Field | Console | Monitor | Television | Custom |
 |---|---|---|---|---|
@@ -91,7 +89,6 @@ The Product Owner confirmed on 2026-12-22 that the new registration must preserv
 | Brand | Required | Required | Required | Required |
 | Model | Required | Required | Required | Required |
 | Price (€) | Required | Required | Required | Required |
-| Qty | Optional; defaults to 1 | Optional; defaults to 1 | Optional; defaults to 1 | Optional; defaults to 1 |
 | S/N | Optional | Optional | Optional | Optional |
 | Notes | Optional | Optional | Optional | Optional |
 | Screen | Not present | Optional | Optional | Not present |
@@ -101,11 +98,9 @@ Each custom field consists of a user-defined label/name and a value. All six pai
 
 No fixed technical fields beyond those shown above are present in these legacy forms. Do not invent console, monitor or television specifications. The custom pairs are category-specific descriptive attributes and should remain distinguishable as name/value pairs in the new model.
 
-**Serialized-unit compatibility note:** as with PC registration, Qty remains visible, optional and defaults to 1 for compatibility with the legacy form. The new domain still represents one physical device per `RefurbishedUnit`; values greater than one must not silently create a single record representing multiple devices or generate units without individual identities. Before implementation, define whether values greater than one are rejected with a clear validation message or handled through an explicit multi-unit registration flow that captures each unit's identity.
-
 ### 4.2 Physical unit registration and inspection
 
-- Register one physical device at a time with its asset code, optional manufacturer serial, brand/model reference, current Shop, required A/B/C cosmetic grade, notes and applicable technical attributes. Registration asserts that the unit is already fit for ordinary sale and creates it in AVAILABLE; no separate initial quarantine/inspection gate is required.
+- Register exactly one physical device per operation with its asset code, optional manufacturer serial, brand/model reference, current Shop, required A/B/C cosmetic grade, notes and applicable technical attributes. There is no quantity field; multiple devices require separate registrations. Registration asserts that the unit is already fit for ordinary sale and creates it in AVAILABLE; no separate initial quarantine/inspection gate is required.
 - Record acquisition/source details only where the approved data model and workflow define them; do not assume supplier procurement is in scope.
 - Record immutable inspection history with Shop, employee, timestamp, grade A/B/C, functional-test status, category checklist, cosmetic defects, missing accessories and notes.
 - Attach private images using the approved PostgreSQL BYTEA image-storage policy and upload limits.
@@ -146,7 +141,7 @@ The complaint-case lifecycle is defined in refurbished-condition-and-complaints.
 
 ## 6. Initial acceptance scenarios
 
-1. Register a refurbished Product model and two physical units; each unit receives a distinct Company-unique asset code and independent condition/inspection record.
+1. Register two physical refurbished units through separate individual registrations; each unit receives a distinct Company-unique asset code and independent condition/inspection record. The registration UI does not accept a quantity greater than one.
 2. Reject duplicate asset codes and duplicate populated manufacturer/serial pairs across Shops.
 3. A unit with FAILED or NOT_TESTED functional status cannot become AVAILABLE or be added to an ordinary sale.
 4. A passing Grade B unit can be listed for sale with its grade, disclosed defects and accessories visible.
@@ -196,7 +191,7 @@ These rules are inherited and must not be reopened in REF-01:
 
 ## 8. Explicit non-goals
 
-- Importing legacy Refurb.qty as serialized physical units without validated identities.
+- Preserving the legacy aggregate quantity field in the new serialized-unit registration UI.
 - Negative quantity or aggregate ShopInventory for serialized units.
 - Supplier procurement, purchase orders, supplier receipts or supplier tracking.
 - Enabling CREDIT_SALE or implementing credit/affordability assessment before legal approval.
