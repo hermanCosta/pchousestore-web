@@ -276,6 +276,14 @@ The Sale and its financial balance remain consolidated under the existing SALES 
 - Handover is blocked until the plan's full amount is settled. The command revalidates the canonical financial balance and plan settlement under locks; UI state is not authoritative.
 - For a Sale without an instalment plan, use the existing full-settlement and explicit delivery model; do not create a second payment workflow.
 
+#### Partial physical returns within a Sale
+
+A Sale containing multiple refurbished units supports partial physical returns. Each return must reference one exact original SaleItem and its linked RefurbishedUnit; returning one unit does not return, cancel or change the sold/handed-over state of other SaleItems in the same Sale.
+
+Each returned unit follows the physical-return workflow independently: exact-unit receipt, immediate QUARANTINED status, recorded reason and observed condition, subsequent passing inspection and explicit RESTOCK before it can become AVAILABLE. The Sale and its remaining SaleItems retain their own historical and lifecycle state.
+
+Any financial refund associated with a partial return must be calculated and recorded only for the returned SaleItem/eligible amount through FIN-01. Do not automatically refund the whole Sale, prorate unrelated items or infer a refund from physical receipt. FIN-01 remains authoritative for tender allocation, refund limits and settlement history.
+
 #### Physical return of a refurbished unit
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may register the physical receipt of a returned refurbished unit, using a fresh direct employee credential challenge. The return must identify the exact original Sale and SaleItem and the exact RefurbishedUnit; a return cannot be recorded against an aggregate quantity or a different unit.
@@ -324,7 +332,7 @@ All operations remain subject to the lifecycle, immutability, validation and aud
 8. Settle weekly instalments using multiple receipts and settle one schedule row across multiple receipts without over-allocation.
 9. After full settlement, authorize handover; atomically mark the exact unit SOLD and start the 12-month commercial guarantee on the actual handover date.
 10. Reject CREDIT_SALE handover while the legal gate remains closed.
-11. Any active employee may receive a physical return against the exact original SaleItem/unit, recording the reason and observed condition; receipt immediately quarantines the unit. A refund alone does not restock the unit; physical return requires exact-unit receipt, quarantine, passing inspection and explicit RESTOCK.
+11. Any active employee may receive a physical return against the exact original SaleItem/unit, recording the reason and observed condition; receipt immediately quarantines the unit. A Sale with multiple refurbished units supports returning one or more individual units without changing the other SaleItems. A refund alone does not restock the unit; physical return requires exact-unit receipt, quarantine, passing inspection and explicit RESTOCK.
 12. Transfer a serialized unit by exact ID and quantity one; any active employee profile may dispatch and receive with fresh credentials in the relevant Shop context. The receiving employee verifies asset code and condition; identity mismatches block receipt, while damage or blocking condition discrepancies are recorded and result in QUARANTINED status at the destination. The unit is unavailable in both Shops while in transit.
 13. A retry with the same idempotency key returns the canonical result without duplicate reservation, settlement, handover, movement or guarantee.
 
