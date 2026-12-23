@@ -161,12 +161,12 @@ A guarantee requires both `UNIQUE(refurbished_unit_id)` and `UNIQUE(sale_item_id
 
 | Status | current_shop_id | Active reservation | Open dispatched transfer | Sale/handover relationship |
 |---|---|---|---|---|
-| AVAILABLE | Required | No | No | No active sale ownership |
+| AVAILABLE | Required | No | No | No reserved or handed-over SaleItem; any unreserved SaleItem association must follow the approved SALES creation flow |
 | RESERVED | Required | Exactly one | No | One eligible SaleItem reservation |
 | IN_TRANSIT | Null | No | Exactly one | No handover |
 | QUARANTINED | Required | No | No | May have return provenance; not saleable |
 | SOLD | Null | No | No | One completed SaleItem/handover |
-| DISPOSED | Null | No | No | Terminal; no saleable ownership |
+| DISPOSED | Null after physical removal/disposal; preserve disposal Shop in immutable evidence | No | No | Terminal; no saleable ownership |
 
 The table is the intended invariant. A transfer discrepancy or return must not create an ambiguous intermediate state. If an implementation needs additional internal transition states, document them and preserve the same externally observable guarantees.
 
