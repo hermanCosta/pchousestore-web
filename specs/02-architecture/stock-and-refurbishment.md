@@ -92,7 +92,7 @@ This decision determines stock availability and audit mechanics only. It does no
 
 A transfer has source Shop, destination Shop, one or more product lines and a lifecycle:
 
-`DRAFT -> IN_TRANSIT -> PARTIALLY_RECEIVED -> RECEIVED`
+`DRAFT -> IN_TRANSIT -> PARTIALLY_RECEIVED -> RECEIVED` (quantity flow); serialized-unit transfers may terminate as `CLOSED_WITH_CANCELLATIONS` when all dispatched unit lines are received or cancelled before destination receipt
 
 - `DRAFT`: no stock effect. It can be cancelled.
 - `IN_TRANSIT`: source has dispatched stock; source on-hand decreases; destination has not yet received it. In-transit stock is not available.
