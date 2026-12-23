@@ -152,6 +152,12 @@ A reservation associated with a Sale with settled payments cannot be released th
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. Disposal is allowed only while the unit is QUARANTINED. A disposal command must require a reason and record the responsible employee and timestamp; supporting photos or documents may be attached as optional evidence. DISPOSED is a terminal status: a disposed unit cannot return to stock, be sold or be transferred. A SOLD unit cannot be disposed of directly; where it is physically returned, it must follow the separate StockReturn workflow before any subsequent disposition.
 
+#### Sale price management
+
+The sale price is mandatory for each physical refurbished unit at registration and is stored separately from its acquisition cost. While the unit is AVAILABLE, any active employee profile (EMPLOYEE, MANAGER or ADMIN) may update its sale price; each change must record the previous value, new value, responsible employee, timestamp and reason in the audit history.
+
+Once the unit is RESERVED, its sale price cannot be edited directly. When the unit is added to a Sale, the applicable price and commercial disclosures are snapshotted on the SaleItem. Subsequent changes to the unit's catalogue/current price must not rewrite that SaleItem snapshot. Any discount applied to the transaction must use the existing SALES discount mechanism and must not silently mutate the unit's registered sale price. Existing SALES authorization and validation rules continue to apply.
+
 #### Included and missing accessories
 
 Each physical unit must support an individually recorded accessory list. The list may include common predefined items (for example, charger, cable, controller, stand, keyboard and mouse) and employee-entered custom items. Each item is explicitly marked as INCLUDED or MISSING; do not infer inclusion from the product category or model.
