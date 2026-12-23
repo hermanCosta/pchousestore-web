@@ -158,6 +158,14 @@ The sale price is mandatory for each physical refurbished unit at registration a
 
 Once the unit is RESERVED, its sale price cannot be edited directly. When the unit is added to a Sale, the applicable price and commercial disclosures are snapshotted on the SaleItem. Subsequent changes to the unit's catalogue/current price must not rewrite that SaleItem snapshot. Any discount applied to the transaction must use the existing SALES discount mechanism and must not silently mutate the unit's registered sale price. Existing SALES authorization and validation rules continue to apply.
 
+#### Sale price history and audit
+
+Maintain an immutable, append-only price history for each RefurbishedUnit. The history must include the initial sale price recorded at registration and every subsequent change to the unit's current sale price. Each price-change entry records the previous price, new price, responsible employee, server timestamp and mandatory reason. The initial registration price is recorded as the first price-history entry and must identify the registering employee and registration timestamp.
+
+Price-history entries cannot be edited or deleted through ordinary application operations. Administrative corrections, where exceptionally required, must be represented by a separate audited correction that preserves the original entry and records the employee, timestamp, reason and corrected values. The complete history remains available for authorized historical consultation after the unit becomes SOLD or DISPOSED.
+
+Keep the unit's current sale-price history distinct from transaction pricing. At Sale creation, preserve the effective unit price on the exact SaleItem snapshot. Any discount or other transaction-level price adjustment is recorded through the existing SALES discount/adjustment mechanism and remains associated with the relevant Sale/SaleItem; it must not rewrite the unit's registered price history. The SaleItem and its transaction discount evidence remain immutable historical records, even if the unit's current sale price changes later.
+
 #### Included and missing accessories
 
 Each physical unit must support an individually recorded accessory list. The list may include common predefined items (for example, charger, cable, controller, stand, keyboard and mouse) and employee-entered custom items. Each item is explicitly marked as INCLUDED or MISSING; do not infer inclusion from the product category or model.
