@@ -121,7 +121,7 @@ Columns: id, company_id, refurbished_unit_id, sale_item_id, status, claimed_at, 
 ### 5.3 refurbished_unit_handover
 
 One immutable row per refurbished SaleItem delivered:
-- id, company_id, sale_id, sale_item_id, refurbished_unit_id, shop_id, employee_id, receiver_name, handed_over_at TIMESTAMPTZ, optional notes.
+- id, company_id, sale_id, sale_item_id, refurbished_unit_id, shop_id, employee_id, receiver_name VARCHAR(160) NOT NULL, handed_over_at TIMESTAMPTZ, optional notes.
 - Unique sale_item_id.
 - Composite FKs prove exact Sale/SaleItem/unit/Shop/Employee Company scope.
 - Insert atomically with existing whole-Sale delivery. Current SALES does not support per-SaleItem partial delivery; do not implement partial handover in this scope.
@@ -250,4 +250,4 @@ This matches the source-level compatibility findings in task-refurbished-unit-ph
 
 ### Required Sale delivery API extension
 
-The current SaleDeliveryCommand accepts SaleId, employee credentials and Idempotency-Key only. REF-01 requires the employee to record the name of the person physically receiving the device. Extend the existing whole-Sale delivery request with a required trimmed receiver_name (3–160 characters, exact limits to align with the shared validation conventions) and persist it on each refurbished_unit_handover row created by that delivery. One whole-Sale handover uses one receiver name for all refurbished units on that Sale. Do not infer the receiver name from the customer record; the person collecting may differ. The existing fresh employee challenge, full-settlement validation and idempotency behavior remain unchanged.
+The current SaleDeliveryCommand accepts SaleId, employee credentials and Idempotency-Key only. REF-01 requires the employee to record the name of the person physically receiving the device. Extend the existing whole-Sale delivery request with a required trimmed receiver_name (required, trimmed, 1–160 characters) and persist it on each refurbished_unit_handover row created by that delivery. One whole-Sale handover uses one receiver name for all refurbished units on that Sale. Do not infer the receiver name from the customer record; the person collecting may differ. The existing fresh employee challenge, full-settlement validation and idempotency behavior remain unchanged.
