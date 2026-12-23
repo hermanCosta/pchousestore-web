@@ -461,3 +461,17 @@ REF-01 explicitly permits a returned unit to pass inspection and be explicitly r
 - A unit cannot be reserved again while QUARANTINED. The new claim can only be created after explicit RESTOCK makes the unit AVAILABLE.
 
 This supersedes the earlier candidate wording that required a single lifetime guarantee per physical unit.
+
+
+### Handover evidence and current SALES delivery boundary
+
+The current Sale persistence exposes delivery state and actor/time at the Sale header; it does not expose per-SaleItem partial-delivery state. REF-01 permits individual-unit handover only where the shared SALES workflow supports it. The current implementation does not, so the candidate v1 physical model uses the existing whole-Sale delivery command: all refurbished units on that Sale are handed over in the same transaction. Do not invent a partial-delivery command in REF-01.
+
+Add append-only `refurbished_unit_handover` evidence rows, one for each refurbished SaleItem included in the whole-Sale delivery:
+- Columns: `id`, `company_id`, `sale_id`, `sale_item_id`, `refurbished_unit_id`, `shop_id`, `employee_id`, `receiver_name`, `handed_over_at`, optional handover notes.
+- Unique `sale_item_id`; composite FK to SaleItem proves the exact Sale, Company and unit; composite FKs to unit, Shop and Employee prove tenant scope.
+- Insert only in the same transaction as successful Sale delivery. Each unit must be RESERVED for that SaleItem and its ownership claim ACTIVE. The transaction writes handover evidence, consumes the unit reservation, changes ownership to COMPLETED, changes the unit to SOLD/current_shop_id NULL, and creates the guarantee.
+- Handover evidence is immutable and non-deletable. No row exists for an unreserved SaleItem or a payment-only settlement.
+- Guarantee references the exact handover row and SaleItem; unique handover_id and unique sale_item_id. Its unit_id is not globally unique because later legitimate resale after physical return/restock creates another handover and guarantee.
+
+If SALES later adds partial delivery, it must add a first-class SaleItem delivery state/command and revise this contract; it must not infer per-unit delivery from the Sale header timestamp.
