@@ -36,7 +36,7 @@ The legacy `qty` field and RefurbSale quantity allow one catalogue record to rep
 | REF-BR-02 | Each physical device has exactly one RefurbishedUnit. It has a required Company-unique internal asset code; manufacturer serial is captured when present and is optional only when no manufacturer serial exists. A populated normalized manufacturer + serial pair is Company-unique. | DECIDED — Product Owner decisions v15 |
 | REF-BR-03 | Serialized units are not represented by ShopInventory quantity counters. Their stock is the exact set of RefurbishedUnit records and their current Shop/status. They cannot have negative quantity or be fabricated to satisfy a sale. | DECIDED — stock-and-refurbishment.md |
 | REF-BR-04 | Initial unit statuses are AVAILABLE, RESERVED, IN_TRANSIT, SOLD, QUARANTINED and DISPOSED. A unit has one active status and one current Shop, except that an in-transit unit is unavailable at both Shops while its transfer is open. | DECIDED — stock-and-refurbishment.md |
-| REF-BR-05 | Only a unit with a valid A/B/C cosmetic grade and passed required functional tests can be AVAILABLE for ordinary refurbished sale. Cosmetic grade is independent from functional test status. A failed unit remains QUARANTINED or in a separately authorized repair path. | DECIDED — refurbished-condition-and-complaints.md |
+| REF-BR-05 | A newly registered unit enters AVAILABLE with its A/B/C cosmetic grade selected during registration. Registration represents a device already assessed as fit for ordinary sale; it is not an intake/quarantine workflow. Cosmetic grade is independent from functional-test status. If a later inspection or complaint identifies a functional failure, the unit transitions to QUARANTINED or an authorized repair path and cannot be sold until it passes a subsequent inspection. | DECIDED — Product Owner confirmation 2026-12-22; refurbished-condition-and-complaints.md |
 | REF-BR-06 | Category-specific technical specifications use ProductAttributeDefinition and typed RefurbishedUnitAttributeValue records; do not add a new SQL column for each category attribute. | DECIDED — domain-model.md |
 | REF-BR-07 | A serialized SaleItem has quantity exactly one and references the exact RefurbishedUnit. A unit cannot be reserved or sold twice. Sale description, grade, known defects, included accessories and price are snapshotted at sale time. | DECIDED — domain-model.md / stock-and-refurbishment.md |
 | REF-BR-08 | Refurbished-unit reservation is explicit, employee-authorized and uses the shared InventoryReservation aggregate. It sets the exact unit to RESERVED; release returns it to AVAILABLE; neither action changes quantity-tracked ShopInventory. | DECIDED — stock-and-refurbishment.md |
@@ -60,11 +60,11 @@ The legacy `qty` field and RefurbSale quantity allow one catalogue record to rep
 
 ### 4.2 Physical unit registration and inspection
 
-- Register one physical device at a time with its asset code, optional manufacturer serial, brand/model reference, current Shop, notes and applicable technical attributes.
+- Register one physical device at a time with its asset code, optional manufacturer serial, brand/model reference, current Shop, required A/B/C cosmetic grade, notes and applicable technical attributes. Registration asserts that the unit is already fit for ordinary sale and creates it in AVAILABLE; no separate initial quarantine/inspection gate is required.
 - Record acquisition/source details only where the approved data model and workflow define them; do not assume supplier procurement is in scope.
 - Record immutable inspection history with Shop, employee, timestamp, grade A/B/C, functional-test status, category checklist, cosmetic defects, missing accessories and notes.
 - Attach private images using the approved PostgreSQL BYTEA image-storage policy and upload limits.
-- A failed or incomplete inspection cannot make a unit AVAILABLE. A later passing re-inspection appends a new inspection; it does not overwrite prior evidence.
+- A failed or incomplete subsequent inspection cannot leave a unit AVAILABLE. A later passing re-inspection appends a new inspection; it does not overwrite prior evidence. Initial registration is not treated as a failed/incomplete inspection.
 - A unit cannot be edited or deleted in a way that changes historical SaleItem, transfer, return or warranty identity. Corrections must preserve audit history.
 
 ### 4.3 Serialized-unit stock lifecycle
@@ -134,7 +134,6 @@ These rules are inherited and must not be reopened in REF-01:
 ### 7.2 Questions still requiring product-owner decision
 
 1. **Acquisition evidence:** confirm the minimum v1 fields for acquisition date, acquisition cost, source/seller and supporting evidence. The architecture allows acquisition date/cost if the workflow needs them, but does not define the mandatory set.
-2. **Initial registration state:** confirm whether a newly registered physical unit must always enter QUARANTINED until its first inspection passes, or whether an authorized operator may register it directly as AVAILABLE when the inspection is completed in the same command.
 3. **Editing and correction:** define which identity/model fields can be corrected after registration, inspection, reservation, transfer or sale. Inspection results must never be overwritten; corrections to historical identity must be audited and must not rewrite SaleItem snapshots.
 4. **Disposal:** define which profile may dispose of a QUARANTINED unit, mandatory reason/evidence, and whether DISPOSED is terminal. The unit must never be silently deleted or returned to available stock.
 5. **Reservation release:** define the exact command/permission for releasing a unit when a Sale is cancelled or a LAYAWAY plan is abandoned. No automatic release on overdue status is assumed. Sale cancellation after settled payments remains blocked until the FIN-01 refund/cancellation flow is approved and implemented.
