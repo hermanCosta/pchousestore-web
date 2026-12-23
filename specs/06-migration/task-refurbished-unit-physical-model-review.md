@@ -249,3 +249,82 @@ This is a source-level compatibility review. It does not claim that a fresh Post
 ### Compatibility conclusion
 
 The proposed REF-01 decomposition is compatible with the repository's architectural direction only as an **additive, parallel serialized-unit path**. The quantity-stock schema is not a reusable physical-unit ledger: shop_inventory, inventory_movement, current reservation lines, transfer lines and return lines all encode quantity semantics. The next DATA-05 task is to design exact-unit extensions across reservation, transfer, SaleItem and return, with explicit mode-specific constraints and migration ordering. No code or migration should be generated until that design is reviewed and DATA-05 is approved.
+
+## 4.3 Proposed additive exact-unit schema decisions
+
+The following design decisions are selected as the default technical direction for the next review pass. They deliberately isolate indivisible serialized-unit custody from the existing quantity-line schemas while reusing the existing aggregate headers and SaleItem/FIN relationships. They are design decisions for review, not authorization for DDL.
+
+### Decision A — dedicated exact-unit child tables
+
+Do not overload the current quantity-oriented line tables with nullable mode-dependent columns. Introduce dedicated exact-unit child tables:
+
+- `inventory_reservation_unit_line`: one row for one RefurbishedUnit reservation, linked to the existing `inventory_reservation` header.
+- `stock_transfer_unit_line`: one row for one RefurbishedUnit transfer, linked to the existing `stock_transfer` header.
+- `stock_return_unit_line`: one row for one returned RefurbishedUnit, linked to the existing `stock_return` header and original SaleItem.
+- `sale_item.refurbished_unit_id`: direct optional exact-unit link on the existing SaleItem, with a mode check ensuring only refurbished PRODUCT SaleItems can carry it.
+
+This avoids changing the meaning of existing quantity counters, ShopInventory references, partial quantity receipt, or existing quantity source constraints. It also allows a transfer or return header to contain both quantity lines and exact-unit lines without representing an individual unit as an artificial quantity movement. Existing aggregate status calculations must be updated deliberately to include both line families; they must never silently ignore exact-unit children.
+
+### Decision B — serialized eligibility on catalogue
+
+Add a persisted non-null `is_serialized_unit_product` discriminator to `catalog_item`, generated/maintained by PostgreSQL and constrained to exactly `kind = 'PRODUCT' AND inventory_tracking_mode = 'SERIALIZED_UNIT'`. Add candidate key `(id, company_id, is_serialized_unit_product)`. Preserve the existing quantity discriminator and key. A database trigger must prevent changing the tracking mode or eligibility flags once a RefurbishedUnit or exact-unit stock child references the catalogue item. This yields mutually exclusive quantity and serialized eligibility and allows composite FKs to prove eligibility without relying on application checks.
+
+### Decision C — exact-unit reservation identity and locking
+
+`inventory_reservation_unit_line` stores: id, reservation_id, company_id, shop_id, refurbished_unit_id, optional service_order_id/service_order_item_id, optional sale_id/sale_item_id, created_at, and a lifecycle status sufficient to distinguish ACTIVE, CONSUMED and RELEASED. Enforce a source XOR matching the existing reservation source model, quantity implicitly one (no quantity column), and composite FKs to the reservation header, unit, Shop and source item. The unit Product must match the source SaleItem/ServiceOrderItem Product through a trigger or a dedicated composite candidate key; the reservation header owner and Shop must match the source record.
+
+The reservation header remains the single owner for the operation. Its status-maintenance logic must include both quantity reservation lines and unit reservation lines. For a unit, the command transaction locks the `refurbished_unit` row first, then the reservation header/source rows in one documented order. A trigger repeats canonical checks after obtaining the unit lock. A partial unique index on `refurbished_unit_id` for ACTIVE unit lines prevents two active reservations. Status and reservation line transition must commit atomically: RESERVED iff one active unit reservation line exists; no other status may have one.
+
+### Decision D — indivisible serialized transfers
+
+`stock_transfer_unit_line` stores one exact unit per row and references the existing transfer header with Company, source Shop and destination Shop. It has dispatch/receipt actor and timestamp evidence at the line level only if the existing header-level actor/time cannot adequately identify each unit; default to header actor/time to avoid duplicate facts. The unit is locked before dispatch/receipt/cancellation. Dispatch requires AVAILABLE at the source Shop, no active reservation, and no other open transfer; it atomically sets IN_TRANSIT and clears current_shop_id. Receipt requires the matching destination and sets current_shop_id to that Shop, then applies the existing accepted-condition outcome (AVAILABLE or QUARANTINED). A unit transfer is indivisible: no partial receipt, no split quantities and no quantity discrepancy arithmetic.
+
+Use a partial unique index for one open unit transfer per unit, backed by a line-level state (e.g. OPEN/DISPATCHED/RECEIVED/CANCELLED) maintained in the same transaction as the header and unit. Do not predicate an index on parent header state. Transfer header status is derived/validated across both quantity and unit lines. Existing quantity discrepancy records remain quantity-only; exact-unit discrepancy evidence must identify the unit line and observed condition, not manufacture a quantity delta.
+
+### Decision E — SaleItem and active-sale ownership
+
+Add nullable `refurbished_unit_id` to `sale_item` and a composite FK to `refurbished_unit(id, company_id, product_catalog_item_id)` (the unit must expose that candidate key). Add checks: when populated, item_kind_snapshot is PRODUCT, quantity is exactly one, and catalog_item_id equals the unit's Product; when null, existing quantity SaleItem behavior is unchanged.
+
+Keep historical cancelled pre-handover SaleItems. Do not make `sale_item.refurbished_unit_id` globally unique. The unit row is the serialization lock for reservation, cancellation/release and handover. Add a current-owner reference on `refurbished_unit` to the active SaleItem (nullable composite FK), or an equivalent trigger-maintained owner projection. Select the current-owner projection as the preferred design: one nullable `active_sale_item_id` plus Company/SaleItem candidate key, updated atomically by the sale lifecycle trigger. It is cleared only by valid pre-handover cancellation with no settled payment and completed reservation release; it is retained after handover to preserve the completed sale owner. The database rejects a second owner while this reference is populated. A cancelled historical SaleItem remains in history without retaining ownership.
+
+Handover requires the unit to be RESERVED by that SaleItem, the Sale to be eligible for delivery under SALES/FIN rules, and a fresh employee challenge at the application boundary. In one transaction, write immutable handover evidence, transition the unit to SOLD, clear current_shop_id, retain active_sale_item_id, and create the guarantee. Payment settlement alone never starts the guarantee.
+
+### Decision F — exact-unit returns
+
+`stock_return_unit_line` links one return header, one exact unit and the original SaleItem. It enforces one unit per row, same Company, and exact unit/SaleItem match. A partial unique index prevents more than one accepted return for the same sold lifecycle. Return receipt locks the unit and, in one transaction, writes immutable return evidence and transitions SOLD to QUARANTINED. It does not restock automatically. A passing inspection and explicit RESTOCK command are required to transition QUARANTINED to AVAILABLE at the receiving Shop.
+
+Keep refund amount and payment allocation in FIN-01. The return line may link the refund transaction only through the established FIN relationship and only after FIN-01 refund allocation rules are approved. Do not add refund amount columns or refund ledger rows to the unit-return table.
+
+### Decision G — aggregate and audit ownership
+
+- Unit identity, grade, current Shop, operational status, acquisition/sale price histories, accessories and unit-specific inspection evidence belong to REF-01.
+- Reservation ownership remains with STOCK reservation headers; exact-unit reservation child lines are a serialized extension.
+- Transfer ownership remains with STOCK transfer headers; exact-unit transfer child lines are a serialized extension.
+- Return intake and disposition remain with STOCK return headers; exact-unit return child lines are a serialized extension.
+- Sale identity, settlement and handover eligibility remain with SALES/FIN; SaleItem holds the exact unit link and the immutable sale-time customer snapshot.
+- Payment/refund amounts and allocations remain exclusively in FIN-01.
+- A single immutable `refurbished_unit_event` timeline may reference aggregate IDs and describe REF-owned events, but it must not duplicate the authoritative event/audit records already owned by STOCK, SALES or FIN.
+
+### Migration ordering proposal
+
+1. Add and backfill the serialized catalogue discriminator and candidate key; validate no invalid classification and add immutability protection.
+2. Add the RefurbishedUnit core table and tenant-safe candidate keys/FKs, without enabling operational writes.
+3. Add REF attributes, inspection, image ownership, accessory and typed history tables.
+4. Add nullable SaleItem unit link, active-owner projection and exact-unit reservation child table; update aggregate triggers and validate historical data.
+5. Add exact-unit transfer child table and integrate transfer header status/discrepancy rules.
+6. Add exact-unit return child table and integrate quarantine/restock flow.
+7. Add concurrency/tenant/lifecycle integration tests and only then enable application workflows.
+
+This order is provisional: actual dependency ordering must be reconciled with the current migration IDs and existing triggers before producing migration files.
+
+### Design risks to resolve during validation (not business questions)
+
+- Ensure the composite FK from SaleItem to unit can prove the SaleItem Product matches the unit Product without introducing a circular FK that cannot be inserted transactionally. Prefer a unit candidate key `(id, company_id, product_catalog_item_id)` and SaleItem composite FK.
+- A current-owner reference from unit to SaleItem and SaleItem to unit is cyclic. Implement one direction as a real FK and the other as a trigger-validated invariant or deferred constraint trigger; do not create an immediate non-deferrable cycle that blocks inserts.
+- Reservation and transfer line state must be canonical even if a header is cancelled or corrected. Parent/child transitions must be performed by controlled DB functions or triggers and covered by independent-connection PostgreSQL tests.
+- Define whether a transfer header can mix quantity and serialized lines. This proposal allows it, but requires status aggregation to account for both and UI/API to present both line types without conflating quantities.
+- Keep all operational timestamps UTC (`timestamp with time zone`) and preserve employee/Shop evidence in the owning aggregate.
+
+## 4.4 Review status
+
+The decisions in §4.3 are the selected candidate design for continued technical review. They have not yet been proven by DDL execution, EF Core model validation, migration replay or PostgreSQL concurrency tests. The next review step is to verify FK insertion order, deferred constraints, trigger lock order and header-status aggregation against the actual STOCK/SALES trigger functions. Production DDL remains unauthorized until DATA-05 approval.
