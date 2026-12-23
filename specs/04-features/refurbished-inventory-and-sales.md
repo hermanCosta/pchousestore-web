@@ -100,6 +100,20 @@ No fixed technical fields beyond those shown above are present in these legacy f
 
 ### 4.2 Physical unit registration and inspection
 
+#### Acquisition details
+
+Each physical-unit registration must capture the following acquisition details:
+
+| Field | Required | Meaning |
+|---|---|---|
+| Acquisition date | Yes | Date the Shop acquired the physical device |
+| Acquisition cost (€) | Yes | Cost paid to acquire this device, stored separately from its sale price |
+| Source / Seller | No | Supplier, person or other source from which the device was acquired |
+| Evidence / Reference | No | Invoice, receipt, document number or other supporting reference |
+| Notes | No | Additional acquisition context |
+
+Acquisition cost is inventory provenance/cost information and must not automatically create a financial transaction or payment record. Any supplier-payment or procurement workflow belongs to a separately approved purchasing/financial scope. Acquisition details must remain associated with the individual RefurbishedUnit and be auditable when corrected.
+
 - Register exactly one physical device per operation with its asset code, optional manufacturer serial, brand/model reference, current Shop, required A/B/C cosmetic grade, notes and applicable technical attributes. There is no quantity field; multiple devices require separate registrations. Registration asserts that the unit is already fit for ordinary sale and creates it in AVAILABLE; no separate initial quarantine/inspection gate is required.
 - Record acquisition/source details only where the approved data model and workflow define them; do not assume supplier procurement is in scope.
 - Record immutable inspection history with Shop, employee, timestamp, grade A/B/C, functional-test status, category checklist, cosmetic defects, missing accessories and notes.
@@ -173,7 +187,6 @@ These rules are inherited and must not be reopened in REF-01:
 
 ### 7.2 Questions still requiring product-owner decision
 
-1. **Acquisition evidence:** confirm the minimum v1 fields for acquisition date, acquisition cost, source/seller and supporting evidence. The architecture allows acquisition date/cost if the workflow needs them, but does not define the mandatory set.
 3. **Editing and correction:** define which identity/model fields can be corrected after registration, inspection, reservation, transfer or sale. Inspection results must never be overwritten; corrections to historical identity must be audited and must not rewrite SaleItem snapshots.
 4. **Disposal:** define which profile may dispose of a QUARANTINED unit, mandatory reason/evidence, and whether DISPOSED is terminal. The unit must never be silently deleted or returned to available stock.
 5. **Reservation release:** define the exact command/permission for releasing a unit when a Sale is cancelled or a LAYAWAY plan is abandoned. No automatic release on overdue status is assumed. Sale cancellation after settled payments remains blocked until the FIN-01 refund/cancellation flow is approved and implemented.
