@@ -138,7 +138,7 @@ Use a partial unique index over `(company_id, manufacturer_name_normalized, seri
 
 ### Active reservation uniqueness
 
-For a serialized reservation line, enforce quantity exactly one and exact source/target identity. A candidate partial unique index on `inventory_reservation_line(refurbished_unit_id)` for non-null units whose line still has unconsumed/unreleased reserved quantity can prevent two active holds, provided the line's remaining-active expression is represented in a PostgreSQL-indexable form. If the existing schema stores consumed/released quantities separately, DATA-05 must decide whether to add a persisted active discriminator/counter or use a trigger with a unit-row lock; do not assume a partial index can reference the parent reservation status through a join.
+For each `inventory_reservation_unit_line`, one row represents exactly one physical unit and has no quantity counter. A partial unique index on `refurbished_unit_id` where line status = ACTIVE prevents two active holds. The trigger locks the Sale first and the unit second, validates exact SaleItem/unit/Product/Shop ownership, and keeps unit status RESERVED iff exactly one active unit reservation exists. Do not add a nullable unit ID to the quantity-oriented `inventory_reservation_line`.
 
 Every reserve/release/consume command must lock the RefurbishedUnit row first, then relevant reservation/source rows in a single documented order. The database trigger must re-read and validate canonical state after obtaining the lock. A unit's status must agree with the active reservation: RESERVED iff exactly one active reservation line exists; all other statuses must have none.
 
