@@ -115,6 +115,77 @@ Reuse the shared `stored_image` BYTEA model and concrete `refurbished_unit_image
 
 Bulk import is an application workflow, not a persistent batch domain. Do not add an import-batch history table. Use the same unit registration command and invariants for each accepted row, with row-level atomicity, retry protection, a 500-data-row file limit, in-file duplicate detection and Company-wide uniqueness. The immediate operation result reports created, rejected and failed rows. Inventory export is a server-side filtered projection and does not require a separate persisted reporting ledger.
 
+## 3.10 Candidate key, FK and concurrency strategy
+
+This section narrows the relational approach for technical review. It is a candidate design, not approved DDL.
+
+### Company and Product identity
+
+- Use `refurbished_unit(id, company_id)` as a candidate key for every Company-scoped child reference.
+- The Product identity in the implemented catalogue is `catalog_item`; do not create a parallel Product table. A unit must reference a same-Company `catalog_item` whose kind is PRODUCT and whose inventory tracking mode is SERIALIZED_UNIT.
+- The existing quantity-stock discriminator only proves PRODUCT/QUANTITY eligibility. It does not prove SERIALIZED_UNIT eligibility. DATA-05 must add a separate persisted, non-null, database-enforced serialized eligibility discriminator (or an equivalent stable candidate key) on `catalog_item`. A composite FK from `refurbished_unit(product_catalog_item_id, company_id, is_serialized_unit_product)` must target that candidate key with the discriminator fixed TRUE. The trigger/check must reject SERVICE and QUANTITY products. Keep the classification immutable once a unit or stock reference exists.
+- Product category and unit Company must match through composite keys. ProductCategory must be Company-scoped in the physical model; avoid a simple FK that allows a cross-Company category.
+
+### Shop and employee attribution
+
+- `refurbished_unit(current_shop_id, company_id)` references the existing Shop candidate key `(id, company_id)` when current_shop_id is non-null.
+- Every child carrying Company/Shop/Employee identifiers must use composite FKs to prove that all referenced records belong to the same Company. Where the event's historical Shop can differ from the unit's current Shop (for example, transfer history), reference the recorded Shop independently and do not force it to equal current_shop_id.
+- Employee and grade references must expose Company-scoped candidate keys and use composite FKs. Do not rely on application-only tenant checks.
+
+### Manufacturer serial uniqueness
+
+Use a partial unique index over `(company_id, manufacturer_name_normalized, serial_number_normalized)` with predicate requiring both normalized values to be non-null and non-empty. Normalize consistently before persistence. This permits multiple units without a manufacturer serial while preventing duplicate populated manufacturer/serial pairs within the Company. Do not use a global serial-only unique index.
+
+### Active reservation uniqueness
+
+For a serialized reservation line, enforce quantity exactly one and exact source/target identity. A candidate partial unique index on `inventory_reservation_line(refurbished_unit_id)` for non-null units whose line still has unconsumed/unreleased reserved quantity can prevent two active holds, provided the line's remaining-active expression is represented in a PostgreSQL-indexable form. If the existing schema stores consumed/released quantities separately, DATA-05 must decide whether to add a persisted active discriminator/counter or use a trigger with a unit-row lock; do not assume a partial index can reference the parent reservation status through a join.
+
+Every reserve/release/consume command must lock the RefurbishedUnit row first, then relevant reservation/source rows in a single documented order. The database trigger must re-read and validate canonical state after obtaining the lock. A unit's status must agree with the active reservation: RESERVED iff exactly one active reservation line exists; all other statuses must have none.
+
+### Active transfer uniqueness and in-transit state
+
+A unique index on the transfer-line unit ID alone would incorrectly prohibit legitimate later transfers. The database must instead enforce at most one open transfer per unit. Because a partial index cannot predicate on the parent StockTransfer status through a join, options for DATA-05 are:
+
+1. a persisted line-level open/active discriminator maintained and validated transactionally with the parent transfer; or
+2. a trigger that locks the RefurbishedUnit and validates that no other open transfer line exists before dispatch.
+
+The unit must be set to IN_TRANSIT and current_shop_id cleared atomically with dispatch; receipt sets the destination Shop and a permitted resulting status; cancellation before dispatch leaves the unit at the origin. A dispatched transfer must not be considered closed while its exact unit has no accepted destination receipt or approved corrective resolution. The serialized-unit path must not inherit quantity partial-receipt semantics that allow a unit to be split.
+
+### SaleItem and historical resale
+
+Do not place a simple unique constraint on `sale_item.refurbished_unit_id`: a unit may have a cancelled pre-handover SaleItem in history and later be legitimately sold again. Instead, serialize SaleItem creation/reservation/handover by locking the RefurbishedUnit row and enforce that only one non-cancelled active/completed sale lifecycle can own it. A cancelled, pre-handover SaleItem remains immutable history but releases the unit for a later Sale. The exact active-sale ownership representation (e.g. current owner reference or trigger-validated state) must be selected during DATA-05; do not rely on a race-prone application pre-check.
+
+A guarantee requires both `UNIQUE(refurbished_unit_id)` and `UNIQUE(sale_item_id)`, with composite Company-safe FKs. Its SaleItem must reference the same unit and the guarantee's Shop/Company must match the handover event context. Guarantee creation is atomic with the documented handover event; no guarantee may be created at reservation or payment-only settlement.
+
+### Unit lifecycle and current Shop matrix
+
+| Status | current_shop_id | Active reservation | Open dispatched transfer | Sale/handover relationship |
+|---|---|---|---|---|
+| AVAILABLE | Required | No | No | No active sale ownership |
+| RESERVED | Required | Exactly one | No | One eligible SaleItem reservation |
+| IN_TRANSIT | Null | No | Exactly one | No handover |
+| QUARANTINED | Required | No | No | May have return provenance; not saleable |
+| SOLD | Null | No | No | One completed SaleItem/handover |
+| DISPOSED | Null | No | No | Terminal; no saleable ownership |
+
+The table is the intended invariant. A transfer discrepancy or return must not create an ambiguous intermediate state. If an implementation needs additional internal transition states, document them and preserve the same externally observable guarantees.
+
+### Concurrency and transaction proof
+
+At minimum, PostgreSQL integration tests must use independent connections and transactions to prove:
+
+- two concurrent reservation attempts for one unit: exactly one succeeds;
+- reservation and transfer dispatch racing: exactly one succeeds;
+- two transfer dispatches for one unit: exactly one succeeds;
+- sale creation/reservation racing against another Sale: no duplicate active ownership;
+- cancellation and a new sale racing: unit is not made available until cancellation and release commit;
+- return receipt racing against other unit commands: unit enters QUARANTINED once and cannot be reserved/sold;
+- concurrent asset-code allocation: no duplicate or reused code;
+- concurrent manufacturer/serial registration: one insert succeeds and the other receives a deterministic duplicate conflict;
+- handover retry: exactly one SOLD transition, handover evidence and guarantee.
+
+Use PostgreSQL 16 integration tests; EF InMemory/SQLite are not substitutes for partial-index, FK, lock, trigger and transaction behavior.
+
 ## 4.1 Candidate persistence decomposition
 
 The following is the recommended logical decomposition to close the identified gaps. Exact physical types, indexes, candidate keys and trigger implementation remain DATA-05 work.
