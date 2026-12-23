@@ -98,6 +98,14 @@ Each custom field consists of a user-defined label/name and a value. All six pai
 
 No fixed technical fields beyond those shown above are present in these legacy forms. Do not invent console, monitor or television specifications. The custom pairs are category-specific descriptive attributes and should remain distinguishable as name/value pairs in the new model.
 
+#### Installment plan acceptance
+
+Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may create and accept a weekly LAYAWAY plan using a fresh direct employee credential challenge. The customer must explicitly agree to the plan; the responsible employee records the customer's acceptance together with the acceptance timestamp and the employee identity.
+
+At acceptance, persist an immutable snapshot of the agreed commercial terms, including the cash price, down payment, financed balance, number of weekly instalments, each scheduled amount and due date, and the applicable handover terms. The down payment may be zero or greater, subject to the total and allocation validations defined by FIN-01. The plan must contain at least one weekly instalment; v1 has no fixed maximum number of instalments. The weekly cadence remains mandatory. No interest, fees or late penalties may be added.
+
+An accepted plan cannot be edited in place. Any change to accepted terms requires a separately designed and approved renegotiation workflow; until then, the accepted schedule and terms remain immutable. Payment receipts and settlements continue to be recorded through FIN-01.
+
 #### Reservation release
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may release a unit reservation using a fresh direct employee credential challenge. The command requires a reason and must verify that the exact unit is still RESERVED for the specified Sale/reservation. A successful release returns that unit to AVAILABLE and appends an audit/history record with the responsible employee, timestamp and reason.
@@ -212,7 +220,6 @@ These rules are inherited and must not be reopened in REF-01:
 
 ### 7.2 Questions still requiring product-owner decision
 
-6. **Instalment acceptance:** define the employee permission for creating/accepting a plan, required customer agreement evidence, minimum/maximum number of weekly instalments and down-payment constraints. Weekly cadence is decided; these limits are not.
 7. **Customer handover evidence:** confirm whether a customer acknowledgement/signature or document reference is mandatory in addition to employee/time confirmation. The employee profiles allowed to confirm delivery remain EMPLOYEE/MANAGER/ADMIN under SALES-01.
 8. **Search and operational UX:** confirm the required list filters, columns, pagination and category-specific inspection checklist presentation.
 9. **Guarantee wording:** final customer-facing coverage/exclusions and acknowledgement wording require owner/legal review before publication. Do not implement unapproved marketing or legal wording.
