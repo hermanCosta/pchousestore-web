@@ -123,7 +123,7 @@ This section narrows the relational approach for technical review. It is a candi
 
 - Use `refurbished_unit(id, company_id)` as a candidate key for every Company-scoped child reference.
 - The Product identity in the implemented catalogue is `catalog_item`; do not create a parallel Product table. A unit must reference a same-Company `catalog_item` whose kind is PRODUCT and whose inventory tracking mode is SERIALIZED_UNIT.
-- The existing quantity-stock discriminator only proves PRODUCT/QUANTITY eligibility. It does not prove SERIALIZED_UNIT eligibility. DATA-05 must add a separate persisted, non-null, database-enforced serialized eligibility discriminator (or an equivalent stable candidate key) on `catalog_item`. A composite FK from `refurbished_unit(product_catalog_item_id, company_id, is_serialized_unit_product)` must target that candidate key with the discriminator fixed TRUE. The trigger/check must reject SERVICE and QUANTITY products. Keep the classification immutable once a unit or stock reference exists.
+- The existing quantity-stock discriminator only proves PRODUCT/QUANTITY eligibility. It does not prove SERIALIZED_UNIT eligibility. DATA-05 must add a separate persisted, non-null, database-enforced serialized eligibility discriminator (or an equivalent stable candidate key) on `catalog_item`. A composite FK from `refurbished_unit(product_catalog_item_id, company_id, is_serialized_unit_product)` must target that candidate key. The unit row stores a database-controlled constant-TRUE marker with a CHECK requiring TRUE, allowing the FK to prove serialized eligibility without a literal constant in the FK column list. The trigger/check must reject SERVICE and QUANTITY products. Keep the classification immutable once a unit or stock reference exists.
 - Product category and unit Company must match through composite keys. ProductCategory must be Company-scoped in the physical model; avoid a simple FK that allows a cross-Company category.
 
 ### Shop and employee attribution
@@ -374,7 +374,7 @@ This section defines the minimum relational contract needed before DDL authoring
 - Condition: `condition_grade_id`, `functional_test_status`, `status`, description and known cosmetic defects.
 - Provenance/price: `acquisition_date`, `acquisition_cost`, `asking_price`.
 - Candidate keys: `(id, company_id)` and `(id, company_id, product_catalog_item_id)`.
-- FKs: Product to `catalog_item(id, company_id, is_serialized_unit_product)` with discriminator TRUE; current Shop to `shop(id, company_id)`; grade to a Company-scoped grade key.
+- Store `is_serialized_unit_product BOOLEAN NOT NULL DEFAULT TRUE CHECK (is_serialized_unit_product = TRUE)` as a database-controlled eligibility marker. FKs: Product to `catalog_item(id, company_id, is_serialized_unit_product)`; current Shop to `shop(id, company_id)`; grade to a Company-scoped grade key.
 - Unique index: `(company_id, asset_code)`; partial unique `(company_id, manufacturer_name_normalized, serial_number_normalized)` where both normalized fields are non-null/non-empty.
 - Check: `current_shop_id IS NOT NULL` for AVAILABLE/RESERVED/QUARANTINED and NULL for IN_TRANSIT/SOLD/DISPOSED. Additional deferred trigger validation proves the corresponding active reservation, transfer, sale ownership or disposal evidence.
 
