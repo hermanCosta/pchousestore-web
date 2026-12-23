@@ -155,7 +155,7 @@ The unit must be set to IN_TRANSIT and current_shop_id cleared atomically with d
 
 Do not place a simple unique constraint on `sale_item.refurbished_unit_id`: a unit may have a cancelled pre-handover SaleItem in history and later be legitimately sold again. Instead, serialize SaleItem creation/reservation/handover by locking the RefurbishedUnit row and enforce that only one non-cancelled active/completed sale lifecycle can own it. A cancelled, pre-handover SaleItem remains immutable history but releases the unit for a later Sale. The exact active-sale ownership representation (e.g. current owner reference or trigger-validated state) must be selected during DATA-05; do not rely on a race-prone application pre-check.
 
-A guarantee requires both `UNIQUE(refurbished_unit_id)` and `UNIQUE(sale_item_id)`, with composite Company-safe FKs. Its SaleItem must reference the same unit and the guarantee's Shop/Company must match the handover event context. Guarantee creation is atomic with the documented handover event; no guarantee may be created at reservation or payment-only settlement.
+A guarantee is unique per `sale_item_id`, and its composite Company-safe FK proves that the SaleItem references the same `refurbished_unit_id`. Do not make `refurbished_unit_id` globally unique on the warranty table: REF-01 permits a physically returned unit to pass inspection, be explicitly restocked and later be resold, creating a new SaleItem and a new 12-month guarantee for that later handover. Each guarantee is tied to one distinct SaleItem/handover lifecycle; no guarantee may be created at reservation or payment-only settlement.
 
 ### Unit lifecycle and current Shop matrix
 
@@ -389,11 +389,11 @@ This section defines the minimum relational contract needed before DDL authoring
 - Columns: `id`, `company_id`, `refurbished_unit_id`, `sale_item_id`, `status` (ACTIVE/COMPLETED/RELEASED), `claimed_at`, nullable `released_at`, `released_by_employee_id`, `release_reason`, nullable `completed_at`.
 - Candidate key `(id, company_id)`; unique `(sale_item_id, company_id)`.
 - Composite FK to unit `(id, company_id)`; composite FK to SaleItem `(id, company_id, refurbished_unit_id)`.
-- Partial unique index on `refurbished_unit_id` where status IN ('ACTIVE','COMPLETED') ensures only one non-released sale lifecycle per unit. RELEASED rows remain historical and permit later sale.
+- Partial unique index on `refurbished_unit_id` where status IN ('ACTIVE','COMPLETED') ensures only one current/completed sale lifecycle per unit. RELEASED rows preserve pre-handover cancellation; RETURNED rows preserve a completed physical return and allow later resale after explicit RESTOCK.
 - Trigger requires ACTIVE claim only for eligible OPEN Sale/SaleItem reservation, COMPLETED only for a valid handover, and RELEASED only for an allowed pre-handover cancellation with no settled payment and completed reservation release.
 
 **`refurbished_unit_warranty`**
-- Add/confirm unique constraints on both `refurbished_unit_id` and `sale_item_id`.
+- Add a unique constraint on `sale_item_id` and a composite FK proving the SaleItem's `refurbished_unit_id` matches the guarantee's unit. Do not make `refurbished_unit_id` globally unique because a returned/restocked unit may be resold and receive a new guarantee for a new SaleItem.
 - Add Company-safe composite FKs proving the SaleItem refers to that exact unit and the recorded Shop belongs to the same Company.
 - Create atomically with handover; immutable terms and start/expiry snapshots. The start timestamp is the actual handover timestamp.
 
@@ -449,3 +449,15 @@ A serialized transfer may be cancelled after dispatch but before destination rec
 - `CLOSED_WITH_CANCELLATIONS`: all lines resolved, at least one serialized line cancelled before destination receipt.
 
 The deferred header reconciliation must prove there are no outstanding lines for either terminal state. A cancelled serialized line must retain cancellation actor/time/reason and the unit's atomic return to AVAILABLE at origin. This is a persistence status refinement needed to represent the already-approved REF-01 cancellation rule, not a new cancellation permission.
+
+
+### Resale after physical return
+
+REF-01 explicitly permits a returned unit to pass inspection and be explicitly restocked to AVAILABLE. Therefore:
+- A completed ownership claim is changed to RETURNED in the same transaction that physically receives the exact unit and moves it to QUARANTINED.
+- The RETURNED claim is retained as historical SaleItem ownership evidence but is not part of the partial unique index for current ownership.
+- A new SaleItem may reference the same unit after it is AVAILABLE again, and a new ownership claim is created only when the unit is explicitly reserved for that SaleItem.
+- Each SaleItem/handover lifecycle gets its own unique guarantee. The warranty table must not impose global uniqueness on unit_id; the composite pair (unit_id, sale_item_id) and unique sale_item_id preserve exact identity while allowing legitimate resale.
+- A unit cannot be reserved again while QUARANTINED. The new claim can only be created after explicit RESTOCK makes the unit AVAILABLE.
+
+This supersedes the earlier candidate wording that required a single lifetime guarantee per physical unit.
