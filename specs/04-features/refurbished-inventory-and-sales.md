@@ -115,20 +115,40 @@ The complaint-case lifecycle is defined in refurbished-condition-and-complaints.
 12. Transfer a serialized unit by exact ID and quantity one; it is unavailable in both Shops while in transit.
 13. A retry with the same idempotency key returns the canonical result without duplicate reservation, settlement, handover, movement or guarantee.
 
-## 7. Open decisions required before implementation
+## 7. Decision register and remaining design questions
 
-These are not inferred from legacy behavior and must be resolved in the feature design review:
+### 7.1 Already decided by shared architecture / other feature SPECs
 
-1. **Unit acquisition workflow:** whether v1 needs acquisition date, acquisition cost, source/seller and evidence fields, and whether units may be registered directly into QUARANTINED pending inspection.
-2. **Unit and Product editing:** exact editable fields/statuses after inspection, reservation, sale, transfer or return; define correction vs new inspection behavior.
-3. **Unit disposal:** authorized transition from QUARANTINED to DISPOSED, role, reason, evidence and whether a disposal ledger event is required.
-4. **Reservation release policy:** which profiles may reserve/release, whether a Sale cancellation automatically releases an unsold serialized unit, and exact rules for releasing a unit when a plan becomes overdue or is abandoned. No automatic expiry is currently approved.
-5. **Handover authorization:** exact employee profiles allowed to confirm LAYAWAY handover and whether a customer acknowledgement/signature artifact is required.
-6. **Installment plan acceptance:** exact employee permission for plan creation/acceptance, required customer agreement evidence, minimum/maximum weekly instalment count and down-payment rules. Weekly cadence is decided; these detailed limits are not.
-7. **Sale lifecycle integration:** how cancelled or refunded refurbished Sales interact with the exact unit, pending/settled refunds, reservation release and physical return. Financial refund and physical return must remain separate.
-8. **Warranty term snapshot:** final customer-facing commercial guarantee coverage/exclusions and acknowledgement wording require owner/legal review before publication. The 12-month duration and statutory-rights guardrail remain decided.
-9. **Search and list UX:** final operational filters, columns, pagination and category-specific checklist presentation.
-10. **Print/report outputs:** refurbished labels, sale receipts and guarantee documents are owned by REP-01/REP-02, not implemented as a parallel REF-01 report engine.
+These rules are inherited and must not be reopened in REF-01:
+
+1. Company and Shop are server-derived from ShopSession; employees are Company-wide and every protected command uses a fresh direct employee credential challenge.
+2. All three profiles may create Sales and confirm customer delivery. FIN-01 refund permissions remain MANAGER/ADMIN. The exact permissions for refurbished-unit registration, inspection, reservation/release and disposal must be explicitly added to this feature's matrix.
+3. Reservation is explicit and does not expire automatically. No automatic reservation is created by unit registration, Sale creation, payment receipt or plan creation.
+4. Failed functional inspection blocks AVAILABLE status and ordinary sale. Re-inspection appends a new immutable inspection record.
+5. The initial stock model has one pool per Shop; multiple internal stockrooms and reservation-expiry automation are out of scope.
+6. Financial refund and physical return are separate. A physical return is received against exact consumed SaleItem/unit, quarantined and inspected; only an explicit passing RESTOCK disposition makes it available again.
+7. Weekly plans use LAYAWAY only. Overdue status does not add fees, trigger repossession or automatically release the unit. CREDIT_SALE remains disabled pending legal review.
+8. The 12-month commercial guarantee begins at actual documented handover and is additional to Irish statutory rights.
+9. Refurbished labels, receipts and guarantee documents belong to REP-01/REP-02.
+
+### 7.2 Questions still requiring product-owner decision
+
+1. **Acquisition evidence:** confirm the minimum v1 fields for acquisition date, acquisition cost, source/seller and supporting evidence. The architecture allows acquisition date/cost if the workflow needs them, but does not define the mandatory set.
+2. **Initial registration state:** confirm whether a newly registered physical unit must always enter QUARANTINED until its first inspection passes, or whether an authorized operator may register it directly as AVAILABLE when the inspection is completed in the same command.
+3. **Editing and correction:** define which identity/model fields can be corrected after registration, inspection, reservation, transfer or sale. Inspection results must never be overwritten; corrections to historical identity must be audited and must not rewrite SaleItem snapshots.
+4. **Disposal:** define which profile may dispose of a QUARANTINED unit, mandatory reason/evidence, and whether DISPOSED is terminal. The unit must never be silently deleted or returned to available stock.
+5. **Reservation release:** define the exact command/permission for releasing a unit when a Sale is cancelled or a LAYAWAY plan is abandoned. No automatic release on overdue status is assumed. Sale cancellation after settled payments remains blocked until the FIN-01 refund/cancellation flow is approved and implemented.
+6. **Instalment acceptance:** define the employee permission for creating/accepting a plan, required customer agreement evidence, minimum/maximum number of weekly instalments and down-payment constraints. Weekly cadence is decided; these limits are not.
+7. **Customer handover evidence:** confirm whether a customer acknowledgement/signature or document reference is mandatory in addition to employee/time confirmation. The employee profiles allowed to confirm delivery remain EMPLOYEE/MANAGER/ADMIN under SALES-01.
+8. **Search and operational UX:** confirm the required list filters, columns, pagination and category-specific inspection checklist presentation.
+9. **Guarantee wording:** final customer-facing coverage/exclusions and acknowledgement wording require owner/legal review before publication. Do not implement unapproved marketing or legal wording.
+
+### 7.3 Implementation dependencies
+
+- REF-01 database work must wait for the physical model review under DATA-05; this draft is not authorization to generate migrations.
+- Serialized-unit transfer lifecycle is a remaining STOCK-05 dependency and must be implemented in coordination with REF-01, not as a separate inventory ledger.
+- Sale cancellation after settled payment, refunds and physical return remain coordinated SALES-01/FIN-01/STOCK work. REF-01 must not bypass those workflows.
+- Complaint-case management is separately specified and is not part of the initial REF-01 implementation scope.
 
 ## 8. Explicit non-goals
 
