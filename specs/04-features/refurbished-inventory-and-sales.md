@@ -81,6 +81,28 @@ The category is implicitly `COMPUTER` in this form and is not an additional user
 
 **Serialized-unit compatibility note:** the `Qty` field remains part of the PC registration form, optional and defaulting to `1`, as confirmed by the Product Owner. The new domain still represents one physical device per `RefurbishedUnit`; therefore, a value greater than one must not silently create a single record representing multiple devices or generate units without individual identities. Before implementation, define whether values greater than one are rejected with a clear validation message or handled through an explicit multi-unit registration flow that captures each unit's identity.
 
+#### Other legacy refurbished categories
+
+The Product Owner confirmed on 2026-12-22 that the new registration must preserve the legacy forms for Console, Monitor, Television and Custom, including their required/optional behavior and default quantity.
+
+| Field | Console | Monitor | Television | Custom |
+|---|---|---|---|---|
+| Category | Implicit | Implicit | Implicit | Required, user-entered |
+| Brand | Required | Required | Required | Required |
+| Model | Required | Required | Required | Required |
+| Price (€) | Required | Required | Required | Required |
+| Qty | Optional; defaults to 1 | Optional; defaults to 1 | Optional; defaults to 1 | Optional; defaults to 1 |
+| S/N | Optional | Optional | Optional | Optional |
+| Notes | Optional | Optional | Optional | Optional |
+| Screen | Not present | Optional | Optional | Not present |
+| Custom fields | Up to 6 pairs | Up to 6 pairs | Up to 6 pairs | Up to 6 pairs |
+
+Each custom field consists of a user-defined label/name and a value. All six pairs are optional; however, if either side of a pair is supplied, both its name and value must be supplied. The legacy UI reveals the fields progressively and supports up to six pairs. Preserve this behavior without requiring any custom pair to be populated. For Console, Monitor and Television, the category is determined by the selected category-specific form; for Custom, the user must enter the category.
+
+No fixed technical fields beyond those shown above are present in these legacy forms. Do not invent console, monitor or television specifications. The custom pairs are category-specific descriptive attributes and should remain distinguishable as name/value pairs in the new model.
+
+**Serialized-unit compatibility note:** as with PC registration, Qty remains visible, optional and defaults to 1 for compatibility with the legacy form. The new domain still represents one physical device per `RefurbishedUnit`; values greater than one must not silently create a single record representing multiple devices or generate units without individual identities. Before implementation, define whether values greater than one are rejected with a clear validation message or handled through an explicit multi-unit registration flow that captures each unit's identity.
+
 ### 4.2 Physical unit registration and inspection
 
 - Register one physical device at a time with its asset code, optional manufacturer serial, brand/model reference, current Shop, required A/B/C cosmetic grade, notes and applicable technical attributes. Registration asserts that the unit is already fit for ordinary sale and creates it in AVAILABLE; no separate initial quarantine/inspection gate is required.
