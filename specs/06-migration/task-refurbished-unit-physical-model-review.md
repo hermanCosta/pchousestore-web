@@ -103,7 +103,7 @@ The physical design must guarantee:
 - A non-refurbished SaleItem cannot carry a refurbished unit reference.
 - One unit cannot be linked to multiple active or completed sales.
 - SaleItem snapshots preserve asset identity, brand/model, grade, defects, accessories, sale price and other customer disclosures independently of later unit edits.
-- A guarantee is unique per sold unit and unique per SaleItem. The current outline specifies `sale_item_id` unique but must also explicitly make `refurbished_unit_id` unique.
+- A guarantee is unique per SaleItem/handover lifecycle. Do not make `refurbished_unit_id` globally unique because a physically returned and restocked unit may be resold and receive a new guarantee.
 - Guarantee starts only from the actual documented handover, with an immutable terms snapshot and dates.
 - The guarantee and SaleItem references remain valid for historical consultation after unit status changes.
 
@@ -343,7 +343,7 @@ Review of the current PostgreSQL trigger bodies adds the following implementatio
 
 ### Corrected ownership design
 
-The first draft of §4.3 Decision E suggested storing `active_sale_item_id` on `refurbished_unit`. That would introduce a circular FK if SaleItem also carries its required unit FK. The corrected proposal is `refurbished_unit_sale_ownership`, with historical RELEASED claims and a partial unique index allowing only one ACTIVE/COMPLETED claim per unit. The SaleItem-to-unit FK remains direct; the ownership table's trigger validates the matching pair. This correction supersedes the earlier active-owner-column wording.
+The first draft of §4.3 Decision E suggested storing `active_sale_item_id` on `refurbished_unit`. That would introduce a circular FK if SaleItem also carries its required unit FK. The corrected proposal is `refurbished_unit_sale_ownership`, with historical RELEASED and RETURNED claims and a partial unique index allowing only one ACTIVE/COMPLETED claim per unit. The SaleItem-to-unit FK remains direct; the ownership table's trigger validates the matching pair. This correction supersedes the earlier active-owner-column wording.
 
 ### Technical validation still required
 
