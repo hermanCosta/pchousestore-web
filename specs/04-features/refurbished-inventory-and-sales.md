@@ -106,7 +106,7 @@ The commercial guarantee is additional to, and does not limit or replace, any ma
 
 #### Search and operational inventory UX
 
-The refurbished-unit inventory list must expose these primary columns: Asset Code, Category, Brand / Model, Manufacturer Serial Number, Grade (A/B/C), Status, Current Shop, Acquisition Cost and Sale Price.
+The refurbished-unit inventory list must expose these primary columns: Asset Code, Category, Brand / Model, Manufacturer Serial Number, Grade (A/B/C), Status, Current Shop and Sale Price. Do not display an acquisition-cost field.
 
 The list must support filters for Asset Code or manufacturer serial, category, brand, model, grade, status, current Shop and acquisition-date range. Text search must cover asset code, manufacturer serial, brand and model. Search, filtering, sorting and pagination must execute server-side; do not load the full Company inventory into the browser. Supported sort keys are registration date, asset code and price, with deterministic tie-breakers for stable pagination.
 
@@ -154,7 +154,7 @@ Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. 
 
 #### Sale price management
 
-The sale price is mandatory for each physical refurbished unit at registration and is stored separately from its acquisition cost. While the unit is AVAILABLE, any active employee profile (EMPLOYEE, MANAGER or ADMIN) may update its sale price; each change must record the previous value, new value, responsible employee, timestamp and reason in the audit history.
+The sale price is mandatory for each physical refurbished unit at registration. REF-01 does not capture, calculate or maintain an acquisition-cost value. While the unit is AVAILABLE, any active employee profile (EMPLOYEE, MANAGER or ADMIN) may update its sale price; each change must record the previous value, new value, responsible employee, timestamp and reason in the audit history.
 
 Once the unit is RESERVED, its sale price cannot be edited directly. When the unit is added to a Sale, the applicable price and commercial disclosures are snapshotted on the SaleItem. Subsequent changes to the unit's catalogue/current price must not rewrite that SaleItem snapshot. Any discount applied to the transaction must use the existing SALES discount mechanism and must not silently mutate the unit's registered sale price. Existing SALES authorization and validation rules continue to apply.
 
@@ -218,22 +218,13 @@ For every correction, persist the responsible employee, timestamp, reason, previ
 
 The system automatically generates each unit's `asset_code` using the lowercase prefix `refurb-` followed by a zero-padded sequential numeric identifier (for example, `refurb-000001`). The code is unique across the entire Company, not per Shop, and is never reused, including after a unit is DISPOSED. Employees do not enter the code during registration. The generated code is immutable during ordinary operations; any exceptional correction must be explicitly authorized, audited with the previous and new values and reason, and must preserve Company-wide uniqueness. Code allocation must be concurrency-safe.
 
-#### Acquisition details
+#### Acquisition information
 
-Each physical-unit registration must capture the following acquisition details:
+The registration may record the acquisition date, source/seller, supporting evidence/reference and notes as provenance information. No acquisition-cost or purchase-price field is collected, stored, displayed or used in REF-01. These provenance details do not create financial transactions or payment records; supplier-payment and procurement workflows remain outside this feature unless separately approved.
 
-| Field | Required | Meaning |
-|---|---|---|
-| Acquisition date | Yes | Date the Shop acquired the physical device |
-| Acquisition cost (€) | Yes | Cost paid to acquire this device, stored separately from its sale price |
-| Source / Seller | No | Supplier, person or other source from which the device was acquired |
-| Evidence / Reference | No | Invoice, receipt, document number or other supporting reference |
-| Notes | No | Additional acquisition context |
-
-Acquisition cost is inventory provenance/cost information and must not automatically create a financial transaction or payment record. Any supplier-payment or procurement workflow belongs to a separately approved purchasing/financial scope. Acquisition details must remain associated with the individual RefurbishedUnit and be auditable when corrected.
 
 - Register exactly one physical device per operation with its asset code, optional manufacturer serial, brand/model reference, current Shop, required A/B/C cosmetic grade, notes and applicable technical attributes. There is no quantity field; multiple devices require separate registrations. Registration asserts that the unit is already fit for ordinary sale and creates it in AVAILABLE; no separate initial quarantine/inspection gate is required.
-- Record acquisition/source details only where the approved data model and workflow define them; do not assume supplier procurement is in scope.
+- Record acquisition date, source/seller, supporting evidence/reference and notes where applicable. Do not collect or persist acquisition cost; do not assume supplier procurement is in scope.
 - Record immutable inspection history with Shop, employee, timestamp, grade A/B/C, functional-test status, category checklist, cosmetic defects, missing accessories and notes.
 - Use a configurable functional checklist appropriate to the unit category. Each checklist item records one of three results: `PASS`, `FAIL` or `NOT_TESTED`, with optional item-level notes. The checklist definition and required-item configuration used for an inspection must be snapshotted with that inspection so later checklist changes do not rewrite historical evidence.
 - Category checklists must not impose one universal set of tests on all equipment. For example, PC checklists may include startup, display, keyboard/touchpad, ports, Wi-Fi, audio, battery and storage; other categories use their own relevant tests. For Custom-category units, the employee may define the applicable test items for that inspection.
