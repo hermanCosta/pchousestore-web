@@ -198,7 +198,7 @@ Implement and test the following database-owned responsibilities:
 7. Exact transfer dispatch/receipt/cancel and header status reconciliation across quantity and serialized child lines.
 8. Exact transfer discrepancy append-only evidence and identity-mismatch receipt gate.
 9. Exact return source/unit match, return-header line-family XOR, refund independence and quarantine/restock transition.
-10. Append-only enforcement for inspection, handover, cost/price history, unit events, transfer/return evidence and guarantee terms.
+10. Append-only enforcement for inspection, handover, cost/price history, REF-owned unit events, transfer/return evidence and guarantee terms. REF-owned unit events must not contain polymorphic aggregate IDs or duplicate authoritative STOCK/SALES/FIN events.
 
 Do not use a partial-index predicate that depends on a parent-table status via join. Store the line lifecycle discriminator on the child and update it transactionally. Use deferred constraint triggers for cross-table invariants that cannot be expressed as ordinary CHECK/FK constraints.
 
