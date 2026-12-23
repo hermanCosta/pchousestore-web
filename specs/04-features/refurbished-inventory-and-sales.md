@@ -152,6 +152,18 @@ A reservation associated with a Sale with settled payments cannot be released th
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. Disposal is allowed only while the unit is QUARANTINED. A disposal command must require a reason and record the responsible employee and timestamp; supporting photos or documents may be attached as optional evidence. DISPOSED is a terminal status: a disposed unit cannot return to stock, be sold or be transferred. A SOLD unit cannot be disposed of directly; where it is physically returned, it must follow the separate StockReturn workflow before any subsequent disposition.
 
+#### Cosmetic condition grades
+
+Use the following customer-facing cosmetic grade definitions consistently across registration, inspection, inventory listing and SaleItem snapshots:
+
+| Grade | Definition |
+|---|---|
+| A | Excellent cosmetic condition, with only minimal signs of use. |
+| B | Good cosmetic condition, with visible signs of use that do not impair functionality. |
+| C | Fair cosmetic condition, with pronounced wear, scratches or visible marks, while remaining functional. |
+
+Cosmetic grade is independent of functional-test status. A/B/C must never be used to conceal, replace or override a functional defect. Known defects and missing accessories must be disclosed separately and preserved in the sale-time snapshot. A unit that is not functionally fit for ordinary sale cannot be made saleable by assigning a cosmetic grade.
+
 ### 4.2 Physical unit registration and inspection
 
 #### Deletion and record retention
