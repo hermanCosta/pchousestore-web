@@ -58,6 +58,29 @@ The legacy `qty` field and RefurbSale quantity allow one catalogue record to rep
 - Keep model-level catalogue information separate from physical-unit condition, inspection, serial, asset code and images.
 - Search and filter by category, brand, model and supported technical attributes.
 
+#### PC-specific registration fields (preserve legacy form)
+
+For the PC category (`COMPUTER`), preserve every field present in the legacy `RefurbComputerView`, including its required/optional behavior:
+
+| Legacy field | Required | Default / behavior |
+|---|---|---|
+| Brand | Yes | Required text |
+| Model | Yes | Required text |
+| Price (€) | Yes | Required sale price |
+| Qty | No | Defaults to `1` when blank |
+| S/N | No | Optional manufacturer serial |
+| Notes | No | Optional free text |
+| Screen | No | Optional technical specification |
+| Processor | No | Optional technical specification |
+| RAM | No | Optional technical specification |
+| Storage | No | Optional technical specification |
+| GPU | No | Optional technical specification |
+| Battery Health | No | Optional technical specification |
+
+The category is implicitly `COMPUTER` in this form and is not an additional user-entered field. Preserve the legacy distinction exactly: only Brand, Model and Price are mandatory; all other listed fields are optional. Do not make optional technical fields mandatory through generic ProductAttributeDefinition validation.
+
+**Serialized-unit compatibility note:** the new domain still represents one physical device per `RefurbishedUnit`; the legacy `Qty` field must not cause one record to represent multiple physical devices. Its presence, optionality and default are retained in the PC registration requirements, but the mapping/validation of values greater than one must be resolved before implementation so that no unidentifiable units are created.
+
 ### 4.2 Physical unit registration and inspection
 
 - Register one physical device at a time with its asset code, optional manufacturer serial, brand/model reference, current Shop, required A/B/C cosmetic grade, notes and applicable technical attributes. Registration asserts that the unit is already fit for ordinary sale and creates it in AVAILABLE; no separate initial quarantine/inspection gate is required.
