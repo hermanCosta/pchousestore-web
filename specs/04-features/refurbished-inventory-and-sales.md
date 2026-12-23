@@ -152,6 +152,10 @@ A reservation associated with a Sale with settled payments cannot be released th
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. Disposal is allowed only while the unit is QUARANTINED. A disposal command must require a reason and record the responsible employee and timestamp; supporting photos or documents may be attached as optional evidence. DISPOSED is a terminal status: a disposed unit cannot return to stock, be sold or be transferred. A SOLD unit cannot be disposed of directly; where it is physically returned, it must follow the separate StockReturn workflow before any subsequent disposition.
 
+#### Acquisition cost visibility
+
+The acquisition cost is internal Company inventory information and is visible to all active employee profiles (EMPLOYEE, MANAGER and ADMIN) within their authorized Company/Shop scope. The value may be shown in authorized inventory lists and unit details. It must not be exposed in customer-facing documents, receipts, quotes, SaleItem descriptions or guarantee documents. Access remains subject to authenticated employee authorization and ShopSession/Company scope; this visibility rule does not authorize public access or disclosure outside the Company.
+
 #### Acquisition cost correction and history
 
 The acquisition cost is required at unit registration and is distinct from the unit's sale price. Authorized active employee profiles may correct the acquisition cost after registration, including when the unit is no longer AVAILABLE, provided every correction requires a reason and is recorded as immutable audit evidence. Each entry must preserve the previous value, new value, responsible employee and server timestamp. The initial acquisition cost must also be retained as the first recorded value with the registering employee and registration timestamp.
