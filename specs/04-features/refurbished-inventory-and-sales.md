@@ -100,6 +100,21 @@ No fixed technical fields beyond those shown above are present in these legacy f
 
 ### 4.2 Physical unit registration and inspection
 
+#### Editing and correction policy
+
+Editing permissions depend on the unit's lifecycle status:
+
+| Unit status | Editing policy |
+|---|---|
+| AVAILABLE | Cadastral and technical data may be edited; every change is audited. |
+| RESERVED | Corrections are allowed only with a recorded reason. Existing SaleItem or other historical snapshots must not change. |
+| IN_TRANSIT | Operational edits are blocked until the transfer is completed or cancelled. |
+| SOLD | Commercial and identity fields are locked. Administrative corrections may be made only when audited and must not rewrite historical transaction snapshots. |
+| QUARANTINED | Technical and condition-related data may be updated, while inspection history remains append-only. |
+| DISPOSED | All ordinary edits are blocked. Only audited administrative corrections are permitted. |
+
+For every correction, persist the responsible employee, timestamp, reason, previous value and new value. Changes to `asset_code` or manufacturer serial must never occur silently and must preserve uniqueness constraints and audit evidence. SaleItem snapshots, guarantee records/terms, transfer records and inspection records are immutable historical evidence and must not be rewritten by later catalogue or unit edits.
+
 #### Acquisition details
 
 Each physical-unit registration must capture the following acquisition details:
@@ -187,7 +202,6 @@ These rules are inherited and must not be reopened in REF-01:
 
 ### 7.2 Questions still requiring product-owner decision
 
-3. **Editing and correction:** define which identity/model fields can be corrected after registration, inspection, reservation, transfer or sale. Inspection results must never be overwritten; corrections to historical identity must be audited and must not rewrite SaleItem snapshots.
 4. **Disposal:** define which profile may dispose of a QUARANTINED unit, mandatory reason/evidence, and whether DISPOSED is terminal. The unit must never be silently deleted or returned to available stock.
 5. **Reservation release:** define the exact command/permission for releasing a unit when a Sale is cancelled or a LAYAWAY plan is abandoned. No automatic release on overdue status is assumed. Sale cancellation after settled payments remains blocked until the FIN-01 refund/cancellation flow is approved and implemented.
 6. **Instalment acceptance:** define the employee permission for creating/accepting a plan, required customer agreement evidence, minimum/maximum number of weekly instalments and down-payment constraints. Weekly cadence is decided; these limits are not.
