@@ -394,6 +394,10 @@ These rules are inherited and must not be reopened in REF-01:
 - Sale cancellation after settled payment, refunds and physical return remain coordinated SALES-01/FIN-01/STOCK work. REF-01 must not bypass those workflows.
 - Complaint-case management is separately specified and is not part of the initial REF-01 implementation scope.
 
+#### Bulk-import image handling
+
+Bulk-import CSV/XLSX files do not embed or upload unit photos. The import creates the unit records and their non-image data only. Employees may add photos later through the individual unit details workflow, where each photo is explicitly associated with the exact RefurbishedUnit and follows the existing image validation, size, privacy, retention and audit requirements. Do not infer photo associations from filenames or row order.
+
 #### Official bulk-import templates
 
 Provide official downloadable CSV and XLSX templates for refurbished-unit bulk import. Both templates must use documented, stable column names and identify required versus optional fields. Include concise instructions and representative sample rows, plus the accepted values and formats for controlled fields such as category and cosmetic grade. Explain category-specific fields and the rule that each row represents exactly one physical unit.
