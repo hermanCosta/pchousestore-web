@@ -394,6 +394,10 @@ These rules are inherited and must not be reopened in REF-01:
 - Sale cancellation after settled payment, refunds and physical return remain coordinated SALES-01/FIN-01/STOCK work. REF-01 must not bypass those workflows.
 - Complaint-case management is separately specified and is not part of the initial REF-01 implementation scope.
 
+#### Reporting boundary
+
+REF-01 covers operational inventory and refurbished-unit sales workflows. Financial profitability reports, margin analysis, projected profit, and financial KPI dashboards are outside this feature's scope and must not be introduced as part of REF-01. Any future financial or management reporting must be separately specified and must reuse authoritative SALES and FIN-01 data rather than create parallel calculations or ledgers.
+
 ## 8. Explicit non-goals
 
 - Preserving the legacy aggregate quantity field in the new serialized-unit registration UI.
