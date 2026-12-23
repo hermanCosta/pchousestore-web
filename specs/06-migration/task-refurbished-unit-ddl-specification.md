@@ -230,3 +230,16 @@ Use independent PostgreSQL 16 connections and real transactions. EF InMemory/SQL
 ## 12. Explicit non-authorization
 
 This document is a migration-ready design specification only. It does not authorize production DDL, EF Core implementation, migration generation, data conversion, deployment, PR or merge. Those steps require explicit DATA-05 design approval and satisfaction of the independent FIN-01, STOCK-05 and legal gates.
+
+
+## 13. Compatibility confirmation against current EF Core model snapshot
+
+Reviewed PcHouseStoreDbContextModelSnapshot.cs on this branch. It confirms:
+
+- catalog_item currently persists is_quantity_tracked_product and its Company-scoped alternate key; no serialized discriminator or serialized candidate key exists yet.
+- inventory_reservation_line currently requires ShopInventoryId and the quantity counters; its model snapshot has only the SaleItem/ServiceOrderItem source FKs and quantity constraints.
+- sale_item currently has the existing stock-source alternate key and no refurbished_unit_id.
+- stock_return_line currently requires ProductCatalogItemId and QuantityReceived and has only quantity source FKs.
+- the snapshot has no RefurbishedUnit, exact-unit reservation, transfer, return, ownership, handover or guarantee entities yet.
+
+This matches the source-level compatibility findings in task-refurbished-unit-physical-model-review.md. The first EF migration must introduce these entities and keys without modifying the existing quantity-only meaning of those rows. Do not manually edit the snapshot; generate it only through approved EF migrations.
