@@ -386,16 +386,16 @@ This section defines the minimum relational contract needed before DDL authoring
 - Do not globally unique-index `refurbished_unit_id` on SaleItem.
 
 **`refurbished_unit_sale_ownership`**
-- Columns: `id`, `company_id`, `refurbished_unit_id`, `sale_item_id`, `status` (ACTIVE/COMPLETED/RELEASED), `claimed_at`, nullable `released_at`, `released_by_employee_id`, `release_reason`, nullable `completed_at`.
+- Columns: `id`, `company_id`, `refurbished_unit_id`, `sale_item_id`, `status` (ACTIVE/COMPLETED/RELEASED/RETURNED), `claimed_at`, nullable `released_at`, `released_by_employee_id`, `release_reason`, nullable `completed_at`, nullable `returned_at`, `returned_by_employee_id` and return reference/evidence.
 - Candidate key `(id, company_id)`; unique `(sale_item_id, company_id)`.
 - Composite FK to unit `(id, company_id)`; composite FK to SaleItem `(id, company_id, refurbished_unit_id)`.
 - Partial unique index on `refurbished_unit_id` where status IN ('ACTIVE','COMPLETED') ensures only one current/completed sale lifecycle per unit. RELEASED rows preserve pre-handover cancellation; RETURNED rows preserve a completed physical return and allow later resale after explicit RESTOCK.
-- Trigger requires ACTIVE claim only for eligible OPEN Sale/SaleItem reservation, COMPLETED only for a valid handover, and RELEASED only for an allowed pre-handover cancellation with no settled payment and completed reservation release.
+- Trigger requires ACTIVE claim only for an eligible OPEN Sale/SaleItem reservation, COMPLETED only for a valid handover, RELEASED only for an allowed pre-handover cancellation with no settled payment and completed reservation release, and RETURNED only for physical receipt of the exact unit through the approved StockReturn workflow. A RETURNED claim is historical and is excluded from the active/completed partial unique index; the unit remains QUARANTINED until explicit passing inspection and RESTOCK.
 
 **`refurbished_unit_warranty`**
-- Add a unique constraint on `sale_item_id` and a composite FK proving the SaleItem's `refurbished_unit_id` matches the guarantee's unit. Do not make `refurbished_unit_id` globally unique because a returned/restocked unit may be resold and receive a new guarantee for a new SaleItem.
-- Add Company-safe composite FKs proving the SaleItem refers to that exact unit and the recorded Shop belongs to the same Company.
-- Create atomically with handover; immutable terms and start/expiry snapshots. The start timestamp is the actual handover timestamp.
+- Columns include `id`, `company_id`, `refurbished_unit_id`, `sale_item_id`, `handover_id`, `shop_id`, `warranty_type`, `duration_months`, `starts_at`, `expires_at`, immutable `terms_snapshot` and status.
+- Add unique constraints on `sale_item_id` and `handover_id`, plus composite FKs proving the SaleItem and handover both reference the same unit and Company. Do not make `refurbished_unit_id` globally unique because a returned/restocked unit may be resold and receive a new guarantee for a new SaleItem.
+- Add Company-safe Shop FK. Create atomically with handover; immutable terms and start/expiry snapshots. The start timestamp is the actual handover timestamp.
 
 ### Reservation extension
 
