@@ -307,15 +307,17 @@ Keep refund amount and payment allocation in FIN-01. The return line may link th
 
 ### Migration ordering proposal
 
-1. Add and backfill the serialized catalogue discriminator and candidate key; validate no invalid classification and add immutability protection.
-2. Add the RefurbishedUnit core table and tenant-safe candidate keys/FKs, without enabling operational writes.
-3. Add REF attributes, inspection, image ownership, accessory and typed history tables.
-4. Add nullable SaleItem unit link, active-owner projection and exact-unit reservation child table; update aggregate triggers and validate historical data.
-5. Add exact-unit transfer child table and integrate transfer header status/discrepancy rules.
-6. Add exact-unit return child table and integrate quarantine/restock flow.
-7. Add concurrency/tenant/lifecycle integration tests and only then enable application workflows.
+1. Add/backfill the serialized catalogue discriminator and candidate key; validate classification and add immutable eligibility protection.
+2. Add the RefurbishedUnit core table, Company/Product/Shop/grade candidate keys and lifecycle constraints; keep operational writes disabled.
+3. Add REF attributes, inspection/checklist snapshots, private image ownership, accessories and append-only cost/price/event histories.
+4. Add the nullable SaleItem exact-unit link and Company-safe candidate keys; add the sale-ownership table and its partial unique index. SaleItem rows may remain unreserved without an ownership claim.
+5. Add immutable per-unit handover evidence and guarantee linkage. Extend the existing whole-Sale delivery transaction to validate exact-unit reservations and atomically hand over all serialized SaleItems; keep partial delivery out of scope.
+6. Add exact-unit reservation child lines and update reservation header deferred status reconciliation to aggregate both quantity and unit line families. Extend Sale cancellation to release exact-unit reservations and ownership claims.
+7. Add exact-unit transfer child lines, the CLOSED_WITH_CANCELLATIONS header state, exact-unit discrepancy evidence and parent-header reconciliation.
+8. Add exact-unit return child lines; physical receipt changes the ownership claim to RETURNED and unit to QUARANTINED. Add explicit inspection/RESTOCK transition.
+9. Add PostgreSQL 16 concurrency, tenant-scope, trigger, lifecycle and migration-replay tests. Enable application workflows only after the full suite passes.
 
-This order is provisional: actual dependency ordering must be reconciled with the current migration IDs and existing triggers before producing migration files.
+This order is provisional: actual migration dependencies must be reconciled with the current migration IDs and trigger definitions before producing migration files.
 
 ### Design risks to resolve during validation (not business questions)
 
