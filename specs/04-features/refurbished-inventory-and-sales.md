@@ -394,6 +394,12 @@ These rules are inherited and must not be reopened in REF-01:
 - Sale cancellation after settled payment, refunds and physical return remain coordinated SALES-01/FIN-01/STOCK work. REF-01 must not bypass those workflows.
 - Complaint-case management is separately specified and is not part of the initial REF-01 implementation scope.
 
+#### Inventory list export
+
+Authorized employees may export the refurbished-unit inventory list to CSV and Excel-compatible XLSX. Exported rows must respect the same Company/Shop authorization scope, search query, filters and sort order applied to the inventory list. The export must include the operational fields available to the requesting employee, including acquisition cost and sale price, and must not expose data outside the employee's authorized scope.
+
+Export must be generated server-side from the filtered query; do not require loading the full inventory into the browser. The export is an operational data extract, not a financial profitability report or dashboard. It must not calculate margin or projected profit. Apply the same access controls and data-protection rules as the inventory list.
+
 #### Reporting boundary
 
 REF-01 covers operational inventory and refurbished-unit sales workflows. Financial profitability reports, margin analysis, projected profit, and financial KPI dashboards are outside this feature's scope and must not be introduced as part of REF-01. Any future financial or management reporting must be separately specified and must reuse authoritative SALES and FIN-01 data rather than create parallel calculations or ledgers.
