@@ -98,6 +98,12 @@ Each custom field consists of a user-defined label/name and a value. All six pai
 
 No fixed technical fields beyond those shown above are present in these legacy forms. Do not invent console, monitor or television specifications. The custom pairs are category-specific descriptive attributes and should remain distinguishable as name/value pairs in the new model.
 
+#### Customer handover evidence
+
+A handover command must be confirmed by an active employee (EMPLOYEE, MANAGER or ADMIN) using a fresh direct employee credential challenge. The system must record the actual handover date and time, the responsible employee and the name of the person receiving the device. The employee must explicitly confirm in the system that physical delivery took place.
+
+A customer signature or signed-document attachment/reference is optional in v1 and must not be a prerequisite for completing handover. The 12-month commercial guarantee starts on the recorded actual handover date, not on the Sale creation, payment or plan-acceptance date. Handover evidence is append-only; corrections require an audited administrative correction and must not silently change the guarantee start date or historical SaleItem evidence.
+
 #### Installment plan acceptance
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may create and accept a weekly LAYAWAY plan using a fresh direct employee credential challenge. The customer must explicitly agree to the plan; the responsible employee records the customer's acceptance together with the acceptance timestamp and the employee identity.
@@ -220,7 +226,6 @@ These rules are inherited and must not be reopened in REF-01:
 
 ### 7.2 Questions still requiring product-owner decision
 
-7. **Customer handover evidence:** confirm whether a customer acknowledgement/signature or document reference is mandatory in addition to employee/time confirmation. The employee profiles allowed to confirm delivery remain EMPLOYEE/MANAGER/ADMIN under SALES-01.
 8. **Search and operational UX:** confirm the required list filters, columns, pagination and category-specific inspection checklist presentation.
 9. **Guarantee wording:** final customer-facing coverage/exclusions and acknowledgement wording require owner/legal review before publication. Do not implement unapproved marketing or legal wording.
 
