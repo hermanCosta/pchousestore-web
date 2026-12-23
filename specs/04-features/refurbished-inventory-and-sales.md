@@ -126,6 +126,16 @@ At acceptance, persist an immutable snapshot of the agreed commercial terms, inc
 
 An accepted plan cannot be edited in place. Any change to accepted terms requires a separately designed and approved renegotiation workflow; until then, the accepted schedule and terms remain immutable. Payment receipts and settlements continue to be recorded through FIN-01.
 
+#### Serialized-unit Shop transfer permissions and receipt
+
+Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may initiate a transfer from the current Shop and confirm receipt at the destination Shop. Both dispatch and receipt require a fresh direct employee credential challenge. The command must derive the acting employee and Shop from the authenticated ShopSession; the receiving employee must be authenticated in the destination Shop context.
+
+A transfer identifies exactly one RefurbishedUnit by its immutable `asset_code` / unit identity. On dispatch, the unit transitions to IN_TRANSIT and is unavailable to both the origin and destination Shops until receipt or an approved cancellation is completed. The transfer record must preserve origin Shop, destination Shop, dispatching employee and timestamp, and receiving employee and timestamp.
+
+At receipt, the destination employee must verify the physical unit against the transfer identity, including the `asset_code`, and record the received condition. A unit-identity mismatch blocks receipt completion and must be recorded as a transfer discrepancy for resolution. Any damage or condition discrepancy must be recorded before receipt is completed; if the unit is no longer fit for ordinary sale, receipt places it in QUARANTINED at the destination Shop rather than AVAILABLE. Only a correctly identified unit with no blocking condition discrepancy and all applicable availability validations may become AVAILABLE at the destination Shop.
+
+Transfer and receipt evidence is append-only. A completed transfer cannot be silently rewritten; any correction or discrepancy resolution must be an audited event. This workflow remains owned by STOCK-05 and must use the shared serialized-unit movement lifecycle, not a separate REF-01 transfer ledger.
+
 #### Reservation release
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may release a unit reservation using a fresh direct employee credential challenge. The command requires a reason and must verify that the exact unit is still RESERVED for the specified Sale/reservation. A successful release returns that unit to AVAILABLE and appends an audit/history record with the responsible employee, timestamp and reason.
@@ -261,7 +271,7 @@ All operations remain subject to the lifecycle, immutability, validation and aud
 9. After full settlement, authorize handover; atomically mark the exact unit SOLD and start the 12-month commercial guarantee on the actual handover date.
 10. Reject CREDIT_SALE handover while the legal gate remains closed.
 11. A refund alone does not restock the unit; physical return requires exact-unit receipt, quarantine, passing inspection and explicit RESTOCK.
-12. Transfer a serialized unit by exact ID and quantity one; it is unavailable in both Shops while in transit.
+12. Transfer a serialized unit by exact ID and quantity one; any active employee profile may dispatch and receive with fresh credentials in the relevant Shop context. The receiving employee verifies asset code and condition; identity mismatches block receipt, while damage or blocking condition discrepancies are recorded and result in QUARANTINED status at the destination. The unit is unavailable in both Shops while in transit.
 13. A retry with the same idempotency key returns the canonical result without duplicate reservation, settlement, handover, movement or guarantee.
 
 ## 7. Decision register and remaining design questions
