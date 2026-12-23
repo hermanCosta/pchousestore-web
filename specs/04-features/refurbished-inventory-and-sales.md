@@ -152,6 +152,12 @@ A reservation associated with a Sale with settled payments cannot be released th
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. Disposal is allowed only while the unit is QUARANTINED. A disposal command must require a reason and record the responsible employee and timestamp; supporting photos or documents may be attached as optional evidence. DISPOSED is a terminal status: a disposed unit cannot return to stock, be sold or be transferred. A SOLD unit cannot be disposed of directly; where it is physically returned, it must follow the separate StockReturn workflow before any subsequent disposition.
 
+#### Included and missing accessories
+
+Each physical unit must support an individually recorded accessory list. The list may include common predefined items (for example, charger, cable, controller, stand, keyboard and mouse) and employee-entered custom items. Each item is explicitly marked as INCLUDED or MISSING; do not infer inclusion from the product category or model.
+
+Accessory condition/presence must be recorded as part of the relevant inspection or unit condition record. At Sale creation, the included and missing accessory list is snapshotted with the SaleItem and disclosed to the customer. Later changes to the unit's accessory list must not rewrite the sale-time snapshot or any historical handover/complaint evidence.
+
 #### Cosmetic condition grades
 
 Use the following customer-facing cosmetic grade definitions consistently across registration, inspection, inventory listing and SaleItem snapshots:
