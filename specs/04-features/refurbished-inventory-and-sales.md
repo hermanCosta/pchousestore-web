@@ -157,8 +157,7 @@ Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. 
 
 Show only the current acquisition cost and current sale price as separate monetary values in the unit registration and consultation experience. Do not calculate or display estimated margin, margin percentage, projected profit or a separate margin history. Keep the independently defined acquisition-cost and sale-price audit histories; this simplification removes only derived margin calculations and presentation.
 
-#### Acquisition cost visibility
-The acquisition cost is internal Company inventory information and is visible to all active employee profiles (EMPLOYEE, MANAGER and ADMIN) within their authorized Company/Shop scope. The value may be shown in authorized inventory lists and unit details. It must not be exposed in customer-facing documents, receipts, quotes, SaleItem descriptions or guarantee documents. Access remains subject to authenticated employee authorization and ShopSession/Company scope; this visibility rule does not authorize public access or disclosure outside the Company.
+#### Acquisition cost visibilityThe acquisition cost is internal Company inventory information and is visible to all active employee profiles (EMPLOYEE, MANAGER and ADMIN) within their authorized Company/Shop scope. The value may be shown in authorized inventory lists and unit details. It must not be exposed in customer-facing documents, receipts, quotes, SaleItem descriptions or guarantee documents. Access remains subject to authenticated employee authorization and ShopSession/Company scope; this visibility rule does not authorize public access or disclosure outside the Company.
 
 #### Acquisition cost correction and history
 
@@ -317,7 +316,6 @@ Any financial refund associated with a partial return must be calculated and rec
 
 #### Physical return of a refurbished unit
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may register the physical receipt of a returned refurbished unit, using a fresh direct employee credential challenge. The return must identify the exact original Sale and SaleItem and the exact RefurbishedUnit; a return cannot be recorded against an aggregate quantity or a different unit.
-
 At physical receipt, the unit immediately enters QUARANTINED and is unavailable for sale or reservation. The return record must require the receiving employee, timestamp, customer-stated return reason and observed physical condition. Photos and supporting documents are optional evidence. The return and its links to the original SaleItem/unit are append-only.
 
 A returned unit may become AVAILABLE only after a subsequent passing inspection and an explicit RESTOCK disposition/command. Inspection approval alone does not automatically restock it. If the unit fails inspection or remains unsuitable for sale, it stays QUARANTINED and may follow repair, further inspection or the approved disposal workflow. A financial refund is separate and must be recorded through FIN-01; physical receipt or RESTOCK must not automatically create or imply a refund, and a refund must not automatically restock the unit.
@@ -404,7 +402,7 @@ The import validator remains authoritative: a template or sample value does not 
 
 #### Bulk import of refurbished units
 
-Authorized employees may import refurbished-unit registrations from CSV and Excel-compatible XLSX files. The import template must represent exactly one physical RefurbishedUnit per row; quantity-based rows are not supported. Each accepted row creates an independent unit and receives its own system-generated Company-unique asset code. Asset codes must never be supplied by the import file.
+Authorized employees may import refurbished-unit registrations from CSV and Excel-compatible XLSX files. The import template must represent exactly one physical RefurbishedUnit per row; quantity-based rows are not supported. Each import file is limited to 500 data rows in v1; larger inventories must be split across multiple import operations. Each accepted row creates an independent unit and receives its own system-generated Company-unique asset code. Asset codes must never be supplied by the import file.
 
 The import workflow must provide a validation/preview stage before persistence. Validate required fields, category-specific registration rules, acquisition date and acquisition cost, sale price, grade, Shop context, attribute formats and uniqueness of populated manufacturer/serial pairs. Report row-specific validation errors and duplicate conflicts clearly so the employee can correct the file before committing the import.
 
@@ -421,6 +419,10 @@ Export must be generated server-side from the filtered query; do not require loa
 #### Reporting boundary
 
 REF-01 covers operational inventory and refurbished-unit sales workflows. Financial profitability reports, margin analysis, projected profit, and financial KPI dashboards are outside this feature's scope and must not be introduced as part of REF-01. Any future financial or management reporting must be separately specified and must reuse authoritative SALES and FIN-01 data rather than create parallel calculations or ledgers.
+
+#### Bulk-import file size limit
+
+A single CSV or XLSX import may contain at most 500 data rows in v1. Files exceeding this limit must be rejected before row validation or persistence, with a clear message stating the maximum and actual row count. Employees may split larger inventories into multiple import operations. The limit applies to data rows, excluding the header row.
 
 #### Partial success for bulk import
 
