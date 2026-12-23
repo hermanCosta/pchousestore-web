@@ -501,3 +501,14 @@ Add `stock_transfer_unit_discrepancy`:
 - An OPEN IDENTITY_MISMATCH blocks receipt completion. Resolution must explicitly confirm the identity or document the authorized corrective outcome before receipt can proceed; never silently replace the expected unit reference.
 - A CONDITION/DAMAGED discrepancy must be recorded before receipt. If the observed condition is not fit for ordinary sale, receipt may complete only into QUARANTINED at the destination; the discrepancy remains linked to the receipt evidence until resolved.
 - Existing quantity discrepancy records and their arithmetic/trigger behavior remain unchanged.
+
+
+### Return/refund independence against current STOCK return repository
+
+The current quantity-return creation repository requires a settled FIN-01 refund for a non-cancelled Sale before creating a StockReturn. REF-01 specifies that physical return and financial refund are separate and that neither operation implies the other. The serialized return path must therefore not inherit the quantity-return refund prerequisite.
+
+- A serialized-only StockReturn may be created against the exact original Sale/SaleItem/unit without a settled refund transaction. If a settled refund already exists, the header may optionally reference it after validating same Sale/Company; it is not a prerequisite.
+- The physical return command records exact unit receipt and transitions the unit to QUARANTINED. It does not create, require or infer a refund.
+- Any later refund remains a separate FIN-01 command, with allocation limited to the eligible returned SaleItem amount. A refund may exist before or after physical receipt; it never changes unit status.
+- To preserve the current quantity-return behavior, enforce that a StockReturn header contains either quantity return lines or serialized unit return lines, not both. Quantity-only headers retain the current settled-refund prerequisite; serialized-only headers use the REF-01 independent physical-return rule. A deferred header constraint validates non-empty lines and the exclusive line family.
+- The optional refund FK remains a reference to the authoritative FIN-01 PaymentTransaction. No refund amount, refund tender, allocation or parallel financial state is added to StockReturnUnitLine.
