@@ -394,6 +394,16 @@ These rules are inherited and must not be reopened in REF-01:
 - Sale cancellation after settled payment, refunds and physical return remain coordinated SALES-01/FIN-01/STOCK work. REF-01 must not bypass those workflows.
 - Complaint-case management is separately specified and is not part of the initial REF-01 implementation scope.
 
+#### Bulk import of refurbished units
+
+Authorized employees may import refurbished-unit registrations from CSV and Excel-compatible XLSX files. The import template must represent exactly one physical RefurbishedUnit per row; quantity-based rows are not supported. Each accepted row creates an independent unit and receives its own system-generated Company-unique asset code. Asset codes must never be supplied by the import file.
+
+The import workflow must provide a validation/preview stage before persistence. Validate required fields, category-specific registration rules, acquisition date and acquisition cost, sale price, grade, Shop context, attribute formats and uniqueness of populated manufacturer/serial pairs. Report row-specific validation errors and duplicate conflicts clearly so the employee can correct the file before committing the import.
+
+Do not silently skip invalid rows or partially create units without clearly reporting the outcome. The employee must explicitly confirm the validated import. Each created unit must follow the same authorization, audit, initial AVAILABLE status and registration rules as an individually registered unit. Company and Shop must be derived from the authenticated ShopSession, not trusted from file-supplied identifiers. The import must use concurrency-safe uniqueness enforcement and be retry-safe so a repeated submission cannot create duplicate units.
+
+The import must not support importing historical sales, payments, reservations, transfers, inspections or lifecycle events. It creates new unit registrations only; migration of historical inventory requires a separately approved process.
+
 #### Inventory list export
 
 Authorized employees may export the refurbished-unit inventory list to CSV and Excel-compatible XLSX. Exported rows must respect the same Company/Shop authorization scope, search query, filters and sort order applied to the inventory list. The export must include the operational fields available to the requesting employee, including acquisition cost and sale price, and must not expose data outside the employee's authorized scope.
