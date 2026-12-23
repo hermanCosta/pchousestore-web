@@ -486,3 +486,16 @@ The current source confirms that both Sale cancellation and Sale delivery acquir
 - **Sale delivery:** Sale row first, then affected units in ascending ID order, then exact-unit reservation/ownership/handover rows. Current `SaleDeliveryRepository.EnsureSaleStockWasConsumedAsync` treats every PRODUCT SaleItem as quantity-stock and requires SALE_CONSUMPTION InventoryMovement rows. REF integration must exclude SaleItems with a non-null refurbished_unit_id from that quantity-movement check and validate each exact unit's active reservation/ownership instead. The delivery transaction then inserts one immutable handover row per refurbished SaleItem, consumes each unit reservation, completes each ownership claim, sets each unit SOLD/current_shop_id NULL and creates each guarantee. Existing quantity Product validation remains unchanged.
 - **Partial handover:** current Sale aggregate exposes only OPEN/DELIVERED at header level and the delivery command marks the whole Sale delivered. No per-SaleItem partial-delivery state exists. Therefore v1 handover is whole-Sale; all refurbished units on that Sale are handed over atomically. Do not implement partial unit handover without a separate SALES capability/spec.
 - **Transfer versus Sale locking:** transfer commands lock unit then transfer header/line; Sale-bound commands lock Sale then unit. They do not acquire each other's parent header, so this is not a lock cycle. All commands lock multiple unit rows in ascending ID order and re-read unit/reservation/ownership state after acquiring locks.
+
+
+### Serialized transfer discrepancy evidence
+
+The existing `stock_transfer_discrepancy` table is quantity-oriented: it references `stock_transfer_line` and stores expected/observed integer quantities. Do not overload it with a serialized unit line or encode an identity mismatch as a quantity discrepancy.
+
+Add `stock_transfer_unit_discrepancy`:
+- Columns: `id`, `transfer_id`, `stock_transfer_unit_line_id`, `company_id`, `discrepancy_type` (IDENTITY_MISMATCH/CONDITION/DAMAGED/OTHER), expected asset-code/identity snapshot, observed asset-code/identity snapshot, expected/observed condition snapshot, reason, notes/evidence, employee_id, reported_at, status (OPEN/RESOLVED), resolved_by_employee_id, resolved_at, resolution_reason.
+- Composite FK to exact unit transfer line and parent transfer; employee FKs are Company-scoped.
+- Append-only report facts. Resolution may update only resolution fields once; the trigger protects all original report evidence and prevents reopening/deletion.
+- An OPEN IDENTITY_MISMATCH blocks receipt completion. Resolution must explicitly confirm the identity or document the authorized corrective outcome before receipt can proceed; never silently replace the expected unit reference.
+- A CONDITION/DAMAGED discrepancy must be recorded before receipt. If the observed condition is not fit for ordinary sale, receipt may complete only into QUARANTINED at the destination; the discrepancy remains linked to the receipt evidence until resolved.
+- Existing quantity discrepancy records and their arithmetic/trigger behavior remain unchanged.
