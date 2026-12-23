@@ -276,6 +276,12 @@ The Sale and its financial balance remain consolidated under the existing SALES 
 - Handover is blocked until the plan's full amount is settled. The command revalidates the canonical financial balance and plan settlement under locks; UI state is not authoritative.
 - For a Sale without an instalment plan, use the existing full-settlement and explicit delivery model; do not create a second payment workflow.
 
+#### Return timing and eligibility
+
+REF-01 does not impose an independent fixed time limit for requesting or receiving a physical return. Preserve the Sale date, actual handover date, customer-reported return/complaint date and physical-receipt timestamp as separate facts. Do not automatically reject or block a return solely because a locally configured number of days has elapsed.
+
+Return eligibility, statutory consumer rights and any applicable commercial-policy time limits for Ireland must follow an explicitly approved policy informed by qualified Irish legal advice. The 12-month commercial guarantee remains a separate commitment and must not be treated as a replacement or restriction of statutory consumer rights. Until the relevant policy is approved, the application must not invent or enforce a legal return deadline.
+
 #### Partial physical returns within a Sale
 
 A Sale containing multiple refurbished units supports partial physical returns. Each return must reference one exact original SaleItem and its linked RefurbishedUnit; returning one unit does not return, cancel or change the sold/handed-over state of other SaleItems in the same Sale.
