@@ -299,7 +299,7 @@ Reservation rules:
 
 | Table | Key columns / purpose | Important constraints |
 |---|---|---|
-| `stock_transfer` | `id`, `source_shop_id`, `destination_shop_id`, status (`DRAFT`/`IN_TRANSIT`/`PARTIALLY_RECEIVED`/`RECEIVED`/`CANCELLED`), created_by_employee_id, dispatched_by_employee_id, received_by_employee_id, created_at, dispatched_at, received_at, notes | Source != destination; both Shops belong to same Company; cancel only before dispatch |
+| `stock_transfer` | `id`, `source_shop_id`, `destination_shop_id`, status (`DRAFT`/`IN_TRANSIT`/`PARTIALLY_RECEIVED`/`RECEIVED`/`CANCELLED`/`CLOSED_WITH_CANCELLATIONS`), created_by_employee_id, dispatched_by_employee_id, received_by_employee_id, created_at, dispatched_at, received_at, notes | Source != destination; both Shops belong to same Company; cancel only before dispatch |
 | `stock_transfer_line` | `id`, `transfer_id`, `product_catalog_item_id`, `quantity_requested`, `quantity_dispatched`, `quantity_received` | Quantity-tracked Product only; partial dispatch/receipt and discrepancy semantics remain unchanged. |
 | `stock_transfer_discrepancy` | `id`, `stock_transfer_id`, nullable `stock_transfer_line_id`, discrepancy_type (`SHORT`/`DAMAGED`/`OVERAGE`/`OTHER`), expected_quantity, observed_quantity, reason, notes/evidence, employee_id, reported_at, status (`OPEN`/`RESOLVED_BY_RECEIPT`/`RESOLVED_BY_CORRECTIVE_TRANSFER`), resolved_at? | Append-only audit of count/condition mismatch; discrepancy quantities do not create destination inventory; excess units require a separate transfer/document; short/damaged dispatched units remain outstanding until a later accepted receipt or corrective transfer; no automatic loss write-off |
 
