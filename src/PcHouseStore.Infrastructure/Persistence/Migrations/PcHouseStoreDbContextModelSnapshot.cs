@@ -5629,4 +5629,3 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
         }
     }
 }
-hermancosta pchousestore-web $
