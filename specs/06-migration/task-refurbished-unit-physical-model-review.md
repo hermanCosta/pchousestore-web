@@ -115,6 +115,23 @@ Reuse the shared `stored_image` BYTEA model and concrete `refurbished_unit_image
 
 Bulk import is an application workflow, not a persistent batch domain. Do not add an import-batch history table. Use the same unit registration command and invariants for each accepted row, with row-level atomicity, retry protection, a 500-data-row file limit, in-file duplicate detection and Company-wide uniqueness. The immediate operation result reports created, rejected and failed rows. Inventory export is a server-side filtered projection and does not require a separate persisted reporting ledger.
 
+## 4.1 Candidate persistence decomposition
+
+The following is the recommended logical decomposition to close the identified gaps. Exact physical types, indexes, candidate keys and trigger implementation remain DATA-05 work.
+
+| Candidate table / record | Purpose | Key integrity requirements |
+|---|---|---|
+| `refurbished_unit_event` | Append-only unit registration, audited correction and lifecycle evidence not already owned by another aggregate | Unit + Company scope; actor employee; UTC timestamp; event type; reason; immutable before/after payload. Do not duplicate authoritative STOCK/SALES/FIN events. |
+| `refurbished_unit_acquisition_cost_history` | Initial acquisition cost and later corrections | Unit + Company scope; previous/new EUR amount; actor; timestamp; mandatory reason for corrections; append-only. |
+| `refurbished_unit_sale_price_history` | Initial asking price and each permitted price change | Unit + Company scope; previous/new EUR amount; actor; timestamp; mandatory reason for changes; append-only. |
+| `refurbished_unit_accessory` | Current accessory inventory for one physical unit | Unit + Company scope; predefined/custom label; INCLUDED/MISSING state; auditable edits. SaleItem stores immutable sale-time accessory snapshot. |
+| `refurbished_unit_inspection` | Existing append-only inspection evidence | Preserve checklist version/configuration and typed item results; no update/delete of historical inspections. |
+| `refurbished_unit_attribute_value` | Current typed technical attributes | One value per unit/definition; type and Company/category integrity; historical SaleItem/inspection snapshots remain independent. |
+
+Avoid a generic JSON-only audit table as the sole source for acquisition cost and sale price history: those are first-class operational values with explicit query and history requirements. A general unit event may additionally provide a unified timeline, but must not replace typed history records where queryability and integrity are required.
+
+The exact names may be aligned with repository naming conventions during DATA-05. These are candidate logical records, not migration-ready table definitions.
+
 ## 4. Recommended DATA-05 review sequence
 
 1. Approve the Company/Shop/Product and serialized-unit key/FK strategy.
