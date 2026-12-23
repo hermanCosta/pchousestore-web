@@ -52,7 +52,7 @@ refurbished_unit_asset_code_counter:
 - company_id BIGINT PRIMARY KEY REFERENCES company(id) ON DELETE RESTRICT
 - next_number BIGINT NOT NULL CHECK (next_number > 0)
 
-Allocate by atomic row update with RETURNING in the same transaction as unit registration. The database produces refurb- plus six-digit zero padding; values above six digits are not truncated. Client-provided asset codes are rejected. A committed number is never reused.
+Seed one counter row per Company with next_number = 1. Allocate by atomic row update with RETURNING in the same transaction as unit registration. The database produces refurb- plus six-digit zero padding; values above six digits are not truncated. Client-provided asset codes are rejected. A committed number is never reused.
 
 ### 4.2 refurbished_unit
 
@@ -68,8 +68,8 @@ Required columns:
 - brand VARCHAR(160) NOT NULL, model VARCHAR(160) NOT NULL
 - acquisition_source VARCHAR(200) NULL, acquisition_reference TEXT NULL, acquisition_notes TEXT NULL
 - condition_grade_id BIGINT NOT NULL
-- functional_test_status VARCHAR(24) NOT NULL
-- status VARCHAR(24) NOT NULL
+- functional_test_status VARCHAR(24) NOT NULL DEFAULT 'NOT_TESTED'
+- status VARCHAR(24) NOT NULL DEFAULT 'AVAILABLE'
 - description TEXT NULL, known_cosmetic_defects TEXT NULL
 - acquisition_date DATE NOT NULL
 - acquisition_cost NUMERIC(19,2) NOT NULL CHECK (acquisition_cost >= 0)
@@ -88,7 +88,8 @@ Foreign keys:
 Indexes/checks:
 - UNIQUE (company_id, asset_code)
 - Partial unique (company_id, manufacturer_name_normalized, serial_number_normalized) where both normalized values are non-null and non-empty.
-- Status allowlist: AVAILABLE, RESERVED, IN_TRANSIT, SOLD, QUARANTINED, DISPOSED.
+- Status allowlist: AVAILABLE, RESERVED, IN_TRANSIT, SOLD, QUARANTINED, DISPOSED. Functional-test allowlist: NOT_TESTED, IN_PROGRESS, PASSED, FAILED. Cosmetic grade is seeded per Company with A/B/C; the grade and functional result remain independent.
+- Asset-code format check requires lowercase prefix refurb- and at least six zero-padded digits. Normalized serial fields, when populated, must not be blank.
 - Current-Shop check: required for AVAILABLE/RESERVED/QUARANTINED; NULL for IN_TRANSIT/SOLD/DISPOSED.
 - Grade is independent of functional-test status.
 - Initial AVAILABLE registration is permitted without an inspection row. Subsequent mandatory FAIL/NOT_TESTED inspection results cannot leave a unit AVAILABLE.
