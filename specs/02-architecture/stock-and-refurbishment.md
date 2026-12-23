@@ -98,7 +98,7 @@ A transfer has source Shop, destination Shop, one or more product lines and a li
 - `IN_TRANSIT`: source has dispatched stock; source on-hand decreases; destination has not yet received it. In-transit stock is not available.
 - `PARTIALLY_RECEIVED`: some dispatched units were received; destination on-hand increases only by actual received quantity; outstanding quantity remains in transit.
 - `RECEIVED`: all dispatched quantity is accounted for at destination.
-- `CANCELLED`: allowed only before dispatch. A dispatched transfer requires a reverse/corrective transfer rather than status-only cancellation.
+- `CANCELLED`: draft cancellation has no stock effect. Quantity-tracked lines cannot be cancelled after dispatch and require a reverse/corrective transfer. A serialized unit line may be cancelled after dispatch but before destination receipt under REF-01, with origin-Shop employee/reason evidence and atomic return to AVAILABLE at origin; no cancellation is allowed after receipt. A fully resolved transfer with post-dispatch serialized cancellations uses `CLOSED_WITH_CANCELLATIONS`.
 
 Dispatch is an employee-authorized action in the source Shop session. Receipt is a separate employee-authorized action in the destination Shop session. Both Shops must belong to the same Company and must be different. At dispatch, only unreserved available quantities may leave the source. At receipt, record actual count, not merely requested count.
 
