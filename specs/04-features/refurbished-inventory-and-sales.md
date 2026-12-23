@@ -152,6 +152,18 @@ A reservation associated with a Sale with settled payments cannot be released th
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. Disposal is allowed only while the unit is QUARANTINED. A disposal command must require a reason and record the responsible employee and timestamp; supporting photos or documents may be attached as optional evidence. DISPOSED is a terminal status: a disposed unit cannot return to stock, be sold or be transferred. A SOLD unit cannot be disposed of directly; where it is physically returned, it must follow the separate StockReturn workflow before any subsequent disposition.
 
+#### Estimated unit margin
+
+For each RefurbishedUnit, calculate and display an informational estimated gross margin using the current unit sale price and current acquisition cost:
+
+- Estimated margin amount = current sale price − current acquisition cost.
+- Estimated margin percentage = (estimated margin amount ÷ current acquisition cost) × 100, when acquisition cost is greater than zero.
+- When acquisition cost is zero, display the amount and do not calculate a percentage; avoid division by zero.
+
+Recalculate the estimate whenever either underlying value changes. Label it clearly as an estimate based on current unit values, not as realized profit or an accounting result. The calculation must not create or modify financial transactions, payments, taxes or ledger entries.
+
+The actual transaction result is separate: any discount or adjustment applied through SALES must be reflected in transaction-level reporting using the effective SaleItem amount and the associated acquisition cost, without rewriting the unit's current price or its immutable price/cost history. Tax, operating expenses and other costs must not be inferred or included in this simple unit-margin calculation.
+
 #### Acquisition cost visibility
 
 The acquisition cost is internal Company inventory information and is visible to all active employee profiles (EMPLOYEE, MANAGER and ADMIN) within their authorized Company/Shop scope. The value may be shown in authorized inventory lists and unit details. It must not be exposed in customer-facing documents, receipts, quotes, SaleItem descriptions or guarantee documents. Access remains subject to authenticated employee authorization and ShopSession/Company scope; this visibility rule does not authorize public access or disclosure outside the Company.
