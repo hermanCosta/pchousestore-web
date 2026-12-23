@@ -246,3 +246,8 @@ Reviewed PcHouseStoreDbContextModelSnapshot.cs on this branch. It confirms:
 - the snapshot has no RefurbishedUnit, exact-unit reservation, transfer, return, ownership, handover or guarantee entities yet.
 
 This matches the source-level compatibility findings in task-refurbished-unit-physical-model-review.md. The first EF migration must introduce these entities and keys without modifying the existing quantity-only meaning of those rows. Do not manually edit the snapshot; generate it only through approved EF migrations.
+
+
+### Required Sale delivery API extension
+
+The current SaleDeliveryCommand accepts SaleId, employee credentials and Idempotency-Key only. REF-01 requires the employee to record the name of the person physically receiving the device. Extend the existing whole-Sale delivery request with a required trimmed receiver_name (3–160 characters, exact limits to align with the shared validation conventions) and persist it on each refurbished_unit_handover row created by that delivery. One whole-Sale handover uses one receiver name for all refurbished units on that Sale. Do not infer the receiver name from the customer record; the person collecting may differ. The existing fresh employee challenge, full-settlement validation and idempotency behavior remain unchanged.
