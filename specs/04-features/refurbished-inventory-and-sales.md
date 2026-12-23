@@ -33,7 +33,7 @@ The legacy `qty` field and RefurbSale quantity allow one catalogue record to rep
 | ID | Rule | Status / source |
 |---|---|---|
 | REF-BR-01 | A refurbished model/SKU is a Company-shared Product configured for `SERIALIZED_UNIT` tracking and linked to a configurable ProductCategory. | DECIDED — stock-and-refurbishment.md |
-| REF-BR-02 | Each physical device has exactly one RefurbishedUnit. It has a required Company-unique internal asset code; manufacturer serial is captured when present and is optional only when no manufacturer serial exists. A populated normalized manufacturer + serial pair is Company-unique. | DECIDED — Product Owner decisions v15 |
+| REF-BR-02 | Each physical device has exactly one RefurbishedUnit. It has a system-generated, Company-unique internal asset code using the `refurb-` prefix; manufacturer serial is captured when present and is optional only when no manufacturer serial exists. A populated normalized manufacturer + serial pair is Company-unique. | DECIDED — Product Owner decisions v15 |
 | REF-BR-03 | Serialized units are not represented by ShopInventory quantity counters. Their stock is the exact set of RefurbishedUnit records and their current Shop/status. They cannot have negative quantity or be fabricated to satisfy a sale. | DECIDED — stock-and-refurbishment.md |
 | REF-BR-04 | Initial unit statuses are AVAILABLE, RESERVED, IN_TRANSIT, SOLD, QUARANTINED and DISPOSED. A unit has one active status and one current Shop, except that an in-transit unit is unavailable at both Shops while its transfer is open. | DECIDED — stock-and-refurbishment.md |
 | REF-BR-05 | A newly registered unit enters AVAILABLE with its A/B/C cosmetic grade selected during registration. Registration represents a device already assessed as fit for ordinary sale; it is not an intake/quarantine workflow. Cosmetic grade is independent from functional-test status. If a later inspection or complaint identifies a functional failure, the unit transitions to QUARANTINED or an authorized repair path and cannot be sold until it passes a subsequent inspection. | DECIDED — Product Owner confirmation 2026-12-22; refurbished-condition-and-complaints.md |
@@ -152,6 +152,10 @@ Editing permissions depend on the unit's lifecycle status:
 | DISPOSED | All ordinary edits are blocked. Only audited administrative corrections are permitted. |
 
 For every correction, persist the responsible employee, timestamp, reason, previous value and new value. Changes to `asset_code` or manufacturer serial must never occur silently and must preserve uniqueness constraints and audit evidence. SaleItem snapshots, guarantee records/terms, transfer records and inspection records are immutable historical evidence and must not be rewritten by later catalogue or unit edits.
+
+#### Internal asset code
+
+The system automatically generates each unit's `asset_code` using the lowercase prefix `refurb-` followed by a zero-padded sequential numeric identifier (for example, `refurb-000001`). The code is unique across the entire Company, not per Shop, and is never reused, including after a unit is DISPOSED. Employees do not enter the code during registration. The generated code is immutable during ordinary operations; any exceptional correction must be explicitly authorized, audited with the previous and new values and reason, and must preserve Company-wide uniqueness. Code allocation must be concurrency-safe.
 
 #### Acquisition details
 
