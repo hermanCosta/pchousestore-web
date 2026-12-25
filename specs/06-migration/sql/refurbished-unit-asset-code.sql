@@ -54,6 +54,11 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
+    IF NEW.product_catalog_item_id IS DISTINCT FROM OLD.product_catalog_item_id THEN
+        RAISE EXCEPTION 'RefurbishedUnit Product identity is immutable'
+            USING ERRCODE = '23514';
+    END IF;
+
     IF NEW.is_serialized_unit_product IS DISTINCT FROM TRUE THEN
         RAISE EXCEPTION 'RefurbishedUnit must retain serialized-unit eligibility'
             USING ERRCODE = '23514';
@@ -66,7 +71,7 @@ $$;
 DROP TRIGGER IF EXISTS trg_refurbished_unit_asset_code ON refurbished_unit;
 
 CREATE TRIGGER trg_refurbished_unit_asset_code
-BEFORE INSERT OR UPDATE OF asset_code, company_id, is_serialized_unit_product
+BEFORE INSERT OR UPDATE OF asset_code, company_id, product_catalog_item_id, is_serialized_unit_product
 ON refurbished_unit
 FOR EACH ROW
 EXECUTE FUNCTION allocate_refurbished_unit_asset_code();
