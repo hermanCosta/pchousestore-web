@@ -132,11 +132,15 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var refurbishedUnitDeleted = ChangeTracker.Entries<RefurbishedUnitRecord>()
             .Any(entry => entry.State == EntityState.Deleted);
+        var storedImageChanged = ChangeTracker.Entries<StoredImageRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedUnitImageChanged = ChangeTracker.Entries<RefurbishedUnitImageRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
 
-        if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || refurbishedUnitEventChanged || refurbishedAcquisitionCostHistoryChanged || refurbishedSalePriceHistoryChanged || refurbishedInspectionChanged || refurbishedUnitDeleted || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
+        if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || refurbishedUnitEventChanged || refurbishedAcquisitionCostHistoryChanged || refurbishedSalePriceHistoryChanged || refurbishedInspectionChanged || refurbishedUnitDeleted || storedImageChanged || refurbishedUnitImageChanged || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
         {
             throw new InvalidOperationException(
-                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, ServiceDepositEvent, transfer audit/financial event InventoryMovement, SaleEvent, RefurbishedUnitEvent, RefurbishedUnitAcquisitionCostHistory, RefurbishedUnitSalePriceHistory, RefurbishedUnitInspection and RefurbishedUnit cannot be modified/deleted through append-only records or physical deletion, DailyClosingCashCount, CashMovement and DailyClosingCorrection records are append-only. DailyClosing may transition only once from OPEN to CLOSED.");
+                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, ServiceDepositEvent, transfer audit/financial event InventoryMovement, SaleEvent, RefurbishedUnitEvent, RefurbishedUnitAcquisitionCostHistory, RefurbishedUnitSalePriceHistory, RefurbishedUnitInspection and RefurbishedUnit cannot be physically deleted, StoredImage and RefurbishedUnitImage evidence are immutable, DailyClosingCashCount, CashMovement and DailyClosingCorrection records are append-only. DailyClosing may transition only once from OPEN to CLOSED.");
         }
     }
 
