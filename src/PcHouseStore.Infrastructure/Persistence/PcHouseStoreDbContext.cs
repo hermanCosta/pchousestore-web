@@ -17,6 +17,9 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<ProductAttributeDefinitionRecord> ProductAttributeDefinitions => Set<ProductAttributeDefinitionRecord>();
     public DbSet<RefurbishedUnitAttributeValueRecord> RefurbishedUnitAttributeValues => Set<RefurbishedUnitAttributeValueRecord>();
     public DbSet<RefurbishedUnitAccessoryRecord> RefurbishedUnitAccessories => Set<RefurbishedUnitAccessoryRecord>();
+    public DbSet<RefurbishedUnitEventRecord> RefurbishedUnitEvents => Set<RefurbishedUnitEventRecord>();
+    public DbSet<RefurbishedUnitAcquisitionCostHistoryRecord> RefurbishedUnitAcquisitionCostHistory => Set<RefurbishedUnitAcquisitionCostHistoryRecord>();
+    public DbSet<RefurbishedUnitSalePriceHistoryRecord> RefurbishedUnitSalePriceHistory => Set<RefurbishedUnitSalePriceHistoryRecord>();
     public DbSet<ServiceOrderRecord> ServiceOrders => Set<ServiceOrderRecord>();
     public DbSet<ServiceOrderItemRecord> ServiceOrderItems => Set<ServiceOrderItemRecord>();
     public DbSet<ServiceOrderFaultRecord> ServiceOrderFaults => Set<ServiceOrderFaultRecord>();
@@ -117,10 +120,10 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
         var inventoryMovementChanged = ChangeTracker.Entries<InventoryMovementRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
 
-        if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
+        if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || refurbishedUnitEventChanged || refurbishedAcquisitionCostHistoryChanged || refurbishedSalePriceHistoryChanged || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
         {
             throw new InvalidOperationException(
-                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, ServiceDepositEvent, transfer audit/financial event InventoryMovement, SaleEvent, DailyClosingCashCount, CashMovement and DailyClosingCorrection records are append-only. DailyClosing may transition only once from OPEN to CLOSED.");
+                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, ServiceDepositEvent, transfer audit/financial event InventoryMovement, SaleEvent, RefurbishedUnitEvent, RefurbishedUnitAcquisitionCostHistory, RefurbishedUnitSalePriceHistory, DailyClosingCashCount, CashMovement and DailyClosingCorrection records are append-only. DailyClosing may transition only once from OPEN to CLOSED.");
         }
     }
 
