@@ -50,7 +50,7 @@ public sealed class RefurbishedUnitAcquisitionCostHistoryRecordConfiguration : I
             table.HasCheckConstraint("ck_refurbished_unit_acquisition_cost_history_amounts",
                 "new_amount >= 0 AND (previous_amount IS NULL OR previous_amount >= 0)");
             table.HasCheckConstraint("ck_refurbished_unit_acquisition_cost_history_reason",
-                "previous_amount IS NULL OR length(btrim(reason)) BETWEEN 1 AND 500");
+                "previous_amount IS NULL OR (reason IS NOT NULL AND length(btrim(reason)) BETWEEN 1 AND 500)");
         });
         ConfigureHistory(builder);
         builder.HasIndex(x => new { x.RefurbishedUnitId, x.RecordedAt, x.Id })
