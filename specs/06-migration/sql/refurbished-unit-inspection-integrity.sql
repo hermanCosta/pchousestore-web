@@ -10,6 +10,7 @@ LANGUAGE plpgsql
 AS $$
 DECLARE
     unit_status TEXT;
+    unit_shop_id BIGINT;
     has_mandatory_failure BOOLEAN;
 BEGIN
     IF EXISTS (
@@ -42,15 +43,15 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
-    SELECT status
-    INTO unit_status
+    SELECT status, current_shop_id
+    INTO unit_status, unit_shop_id
     FROM refurbished_unit
     WHERE id = NEW.refurbished_unit_id
       AND company_id = NEW.company_id
     FOR UPDATE;
 
-    IF NOT FOUND OR unit_status NOT IN ('AVAILABLE', 'QUARANTINED') THEN
-        RAISE EXCEPTION 'Inspection can only be recorded for an AVAILABLE or QUARANTINED RefurbishedUnit'
+    IF NOT FOUND OR unit_status NOT IN ('AVAILABLE', 'QUARANTINED') OR unit_shop_id IS DISTINCT FROM NEW.shop_id THEN
+        RAISE EXCEPTION 'Inspection must match the current Shop of an AVAILABLE or QUARANTINED RefurbishedUnit'
             USING ERRCODE = '23514';
     END IF;
 
