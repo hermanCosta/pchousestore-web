@@ -1,0 +1,86 @@
+-- DATA-05: Inspection snapshots and post-registration saleability.
+-- JSON snapshot contract:
+-- required_item_configuration_snapshot_json: [{ "item_id": "...", "required": true }]
+-- checklist_results_json: [{ "item_id": "...", "result": "PASS|FAIL|NOT_TESTED", "notes": "..." }]
+-- Initial RefurbishedUnit registration remains AVAILABLE without an inspection row.
+
+CREATE OR REPLACE FUNCTION validate_refurbished_unit_inspection_snapshot()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    unit_status TEXT;
+    has_mandatory_failure BOOLEAN;
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(NEW.checklist_results_json) AS result_item(value)
+        WHERE length(btrim(COALESCE(result_item.value ->> 'item_id', ''))) = 0
+           OR COALESCE(result_item.value ->> 'result', '') NOT IN ('PASS', 'FAIL', 'NOT_TESTED')
+    ) THEN
+        RAISE EXCEPTION 'Inspection checklist results contain an invalid item or result'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(NEW.required_item_configuration_snapshot_json) AS required_item(value)
+        WHERE length(btrim(COALESCE(required_item.value ->> 'item_id', ''))) = 0
+           OR COALESCE(required_item.value ->> 'required', '') NOT IN ('true', 'false')
+    ) THEN
+        RAISE EXCEPTION 'Inspection required-item snapshot is invalid'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(NEW.checklist_results_json) AS result_item(value)
+        GROUP BY result_item.value ->> 'item_id'
+        HAVING count(*) > 1
+    ) THEN
+        RAISE EXCEPTION 'Inspection checklist contains duplicate item identifiers'
+            USING ERRCODE = '23514';
+    END IF;
+
+    SELECT status
+    INTO unit_status
+    FROM refurbished_unit
+    WHERE id = NEW.refurbished_unit_id
+      AND company_id = NEW.company_id
+    FOR UPDATE;
+
+    IF NOT FOUND OR unit_status NOT IN ('AVAILABLE', 'QUARANTINED') THEN
+        RAISE EXCEPTION 'Inspection can only be recorded for an AVAILABLE or QUARANTINED RefurbishedUnit'
+            USING ERRCODE = '23514';
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(NEW.required_item_configuration_snapshot_json) AS required_item(value)
+        LEFT JOIN jsonb_array_elements(NEW.checklist_results_json) AS result_item(value)
+          ON result_item.value ->> 'item_id' = required_item.value ->> 'item_id'
+        WHERE required_item.value ->> 'required' = 'true'
+          AND COALESCE(result_item.value ->> 'result', 'NOT_TESTED') <> 'PASS'
+    )
+    INTO has_mandatory_failure;
+
+    IF NEW.functional_test_status <> 'PASSED' OR has_mandatory_failure THEN
+        UPDATE refurbished_unit
+        SET status = 'QUARANTINED',
+            updated_at = NEW.inspected_at,
+            version = version + 1
+        WHERE id = NEW.refurbished_unit_id
+          AND company_id = NEW.company_id
+          AND status = 'AVAILABLE';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_validate_refurbished_unit_inspection_snapshot ON refurbished_unit_inspection;
+
+CREATE TRIGGER trg_validate_refurbished_unit_inspection_snapshot
+BEFORE INSERT ON refurbished_unit_inspection
+FOR EACH ROW
+EXECUTE FUNCTION validate_refurbished_unit_inspection_snapshot();
