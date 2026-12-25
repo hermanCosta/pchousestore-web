@@ -123,10 +123,10 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
         var inventoryMovementChanged = ChangeTracker.Entries<InventoryMovementRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
 
-        if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || refurbishedUnitEventChanged || refurbishedAcquisitionCostHistoryChanged || refurbishedSalePriceHistoryChanged || refurbishedInspectionChanged || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
+        if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || refurbishedUnitEventChanged || refurbishedAcquisitionCostHistoryChanged || refurbishedSalePriceHistoryChanged || refurbishedInspectionChanged || refurbishedUnitDeleted || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
         {
             throw new InvalidOperationException(
-                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, ServiceDepositEvent, transfer audit/financial event InventoryMovement, SaleEvent, RefurbishedUnitEvent, RefurbishedUnitAcquisitionCostHistory, RefurbishedUnitSalePriceHistory, RefurbishedUnitInspection, DailyClosingCashCount, CashMovement and DailyClosingCorrection records are append-only. DailyClosing may transition only once from OPEN to CLOSED.");
+                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, ServiceDepositEvent, transfer audit/financial event InventoryMovement, SaleEvent, RefurbishedUnitEvent, RefurbishedUnitAcquisitionCostHistory, RefurbishedUnitSalePriceHistory, RefurbishedUnitInspection and RefurbishedUnit cannot be modified/deleted through append-only records or physical deletion, DailyClosingCashCount, CashMovement and DailyClosingCorrection records are append-only. DailyClosing may transition only once from OPEN to CLOSED.");
         }
     }
 
