@@ -16,6 +16,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<RefurbishedUnitRecord> RefurbishedUnits => Set<RefurbishedUnitRecord>();
     public DbSet<ProductAttributeDefinitionRecord> ProductAttributeDefinitions => Set<ProductAttributeDefinitionRecord>();
     public DbSet<RefurbishedUnitAttributeValueRecord> RefurbishedUnitAttributeValues => Set<RefurbishedUnitAttributeValueRecord>();
+    public DbSet<RefurbishedUnitAccessoryRecord> RefurbishedUnitAccessories => Set<RefurbishedUnitAccessoryRecord>();
     public DbSet<ServiceOrderRecord> ServiceOrders => Set<ServiceOrderRecord>();
     public DbSet<ServiceOrderItemRecord> ServiceOrderItems => Set<ServiceOrderItemRecord>();
     public DbSet<ServiceOrderFaultRecord> ServiceOrderFaults => Set<ServiceOrderFaultRecord>();
