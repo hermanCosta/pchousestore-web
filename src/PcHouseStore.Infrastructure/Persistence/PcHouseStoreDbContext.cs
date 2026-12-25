@@ -122,6 +122,16 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var inventoryMovementChanged = ChangeTracker.Entries<InventoryMovementRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedUnitEventChanged = ChangeTracker.Entries<RefurbishedUnitEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedAcquisitionCostHistoryChanged = ChangeTracker.Entries<RefurbishedUnitAcquisitionCostHistoryRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedSalePriceHistoryChanged = ChangeTracker.Entries<RefurbishedUnitSalePriceHistoryRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedInspectionChanged = ChangeTracker.Entries<RefurbishedUnitInspectionRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedUnitDeleted = ChangeTracker.Entries<RefurbishedUnitRecord>()
+            .Any(entry => entry.State == EntityState.Deleted);
 
         if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || refurbishedUnitEventChanged || refurbishedAcquisitionCostHistoryChanged || refurbishedSalePriceHistoryChanged || refurbishedInspectionChanged || refurbishedUnitDeleted || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
         {
