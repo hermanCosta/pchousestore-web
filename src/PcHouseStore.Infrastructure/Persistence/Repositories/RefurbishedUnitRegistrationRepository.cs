@@ -102,7 +102,23 @@ public sealed class RefurbishedUnitRegistrationRepository(
             Version = 1
         };
         dbContext.RefurbishedUnits.Add(unit);
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is Npgsql.PostgresException postgres &&
+            postgres.SqlState == Npgsql.PostgresErrorCodes.UniqueViolation &&
+            postgres.ConstraintName == "uq_refurbished_unit_company_manufacturer_serial")
+        {
+            dbContext.ChangeTracker.Clear();
+            throw new RefurbishedUnitRegistrationException(
+                "manufacturer_serial_conflict",
+                "A RefurbishedUnit with this manufacturer and serial number already exists in the Company.",
+                409,
+                [new("serialNumber", "manufacturer_serial_conflict", "The manufacturer and serial number must be unique within the Company.")],
+                exception);
+        }
 
         dbContext.RefurbishedUnitAcquisitionCostHistory.Add(new RefurbishedUnitAcquisitionCostHistoryRecord
         {
@@ -196,20 +212,6 @@ public sealed class RefurbishedUnitRegistrationRepository(
             unit.AcquisitionCost,
             unit.SalePrice,
             unit.CreatedAt);
-    }
-    catch (DbUpdateException exception) when (
-        exception.InnerException is Npgsql.PostgresException postgres &&
-        postgres.SqlState == Npgsql.PostgresErrorCodes.UniqueViolation &&
-        postgres.ConstraintName == "uq_refurbished_unit_company_manufacturer_serial")
-    {
-        dbContext.ChangeTracker.Clear();
-        throw new RefurbishedUnitRegistrationException(
-            "manufacturer_serial_conflict",
-            "A RefurbishedUnit with this manufacturer and serial number already exists in the Company.",
-            409,
-            [new("serialNumber", "manufacturer_serial_conflict", "The manufacturer and serial number must be unique within the Company.")],
-            exception);
-    }
     }
 
     private static RefurbishedUnitRegistrationException NotFound(string code, string message, string field) =>
