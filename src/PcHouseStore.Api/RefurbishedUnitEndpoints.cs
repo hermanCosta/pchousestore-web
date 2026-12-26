@@ -1,4 +1,6 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using PcHouseStore.Application.Refurbished.Listing;
 using PcHouseStore.Application.Refurbished.Registration;
 using PcHouseStore.Application.Security;
 
@@ -8,9 +10,131 @@ public static class RefurbishedUnitEndpoints
 {
     public static IEndpointRouteBuilder MapRefurbishedUnitEndpoints(this IEndpointRouteBuilder routes)
     {
-        routes.MapPost("/api/v1/refurbished-units", RegisterAsync).RequireAuthorization("ShopApi");
+        var group = routes.MapGroup("/api/v1/refurbished-units").RequireAuthorization("ShopApi");
+        group.MapGet("", ListAsync);
+        group.MapPost("", RegisterAsync);
         return routes;
     }
+
+    private static async Task<IResult> ListAsync(
+        HttpContext context,
+        IRefurbishedUnitListQueryHandler handler,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        var query = context.Request.Query;
+        var errors = new List<RefurbishedUnitListValidationError>();
+
+        string? search = ReadSingleString(query, "search", errors);
+        string? gradeCode = ReadSingleString(query, "gradeCode", errors);
+        var statusValue = ReadSingleString(query, "status", errors);
+        var statuses = statusValue?.Split(',', StringSplitOptions.TrimEntries);
+        var sortBy = ReadSingleString(query, "sortBy", errors) ?? "createdAt";
+        var sortDirection = ReadSingleString(query, "sortDirection", errors) ?? "desc";
+
+        var page = ReadInt(query, "page", 1, errors);
+        var pageSize = ReadInt(query, "pageSize", 25, errors);
+        var categoryId = ReadOptionalLong(query, "productCategoryId", errors);
+        var currentShopId = ReadOptionalLong(query, "currentShopId", errors);
+        var dateFrom = ReadOptionalDate(query, "acquisitionDateFrom", errors);
+        var dateTo = ReadOptionalDate(query, "acquisitionDateTo", errors);
+
+        if (errors.Count > 0)
+            return ListProblem(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        try
+        {
+            var result = await handler.HandleAsync(new RefurbishedUnitListQuery(
+                search, statuses, categoryId, gradeCode, currentShopId,
+                dateFrom, dateTo, page, pageSize, sortBy, sortDirection), cancellationToken);
+            return Results.Ok(result);
+        }
+        catch (RefurbishedUnitListValidationException exception)
+        {
+            return ListProblem(context, 400, "validation_failed", exception.Message, exception.Errors);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Problem(context, 401, "shop_session_required", "A valid authenticated ShopSession is required.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("RefurbishedUnit").LogError(exception,
+                "RefurbishedUnit listing failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Problem(context, 500, "internal_error", "The RefurbishedUnit inventory could not be loaded.");
+        }
+    }
+
+    private static string? ReadSingleString(
+        IQueryCollection query,
+        string key,
+        ICollection<RefurbishedUnitListValidationError> errors)
+    {
+        if (query[key].Count > 1)
+        {
+            errors.Add(new(key, "single_value_required", $"{key} must be supplied once."));
+            return null;
+        }
+        return query[key].Count == 1 ? query[key][0] : null;
+    }
+
+    private static int ReadInt(
+        IQueryCollection query,
+        string key,
+        int defaultValue,
+        ICollection<RefurbishedUnitListValidationError> errors)
+    {
+        var value = ReadSingleString(query, key, errors);
+        if (value is null) return defaultValue;
+        if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        errors.Add(new(key, "invalid_integer", $"{key} must be a positive integer."));
+        return defaultValue;
+    }
+
+    private static long? ReadOptionalLong(
+        IQueryCollection query,
+        string key,
+        ICollection<RefurbishedUnitListValidationError> errors)
+    {
+        var value = ReadSingleString(query, key, errors);
+        if (value is null) return null;
+        if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+        errors.Add(new(key, "invalid_integer", $"{key} must be a positive integer."));
+        return null;
+    }
+
+    private static DateOnly? ReadOptionalDate(
+        IQueryCollection query,
+        string key,
+        ICollection<RefurbishedUnitListValidationError> errors)
+    {
+        var value = ReadSingleString(query, key, errors);
+        if (value is null) return null;
+        if (DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed))
+            return parsed;
+        errors.Add(new(key, "invalid_date", $"{key} must use yyyy-MM-dd format."));
+        return null;
+    }
+
+    private static IResult ListProblem(
+        HttpContext context,
+        int status,
+        string code,
+        string detail,
+        IEnumerable<RefurbishedUnitListValidationError> errors) =>
+        Results.Json(new
+        {
+            code,
+            message = detail,
+            errors = errors.Select(error => new { field = error.Field, code = error.Code, message = error.Message }),
+            traceId = context.TraceIdentifier
+        }, statusCode: status);
 
     private static async Task<IResult> RegisterAsync(
         RegisterRefurbishedUnitHttpRequest? request,
@@ -39,23 +163,11 @@ public static class RefurbishedUnitEndpoints
         try
         {
             var result = await handler.HandleAsync(new RegisterRefurbishedUnitCommand(
-                request.ProductCatalogItemId,
-                request.ConditionGradeId,
-                request.Brand ?? string.Empty,
-                request.Model ?? string.Empty,
-                request.ManufacturerName,
-                request.SerialNumber,
-                request.AcquisitionDate,
-                request.AcquisitionCost,
-                request.SalePrice,
-                request.AcquisitionSource,
-                request.AcquisitionReference,
-                request.AcquisitionNotes,
-                request.Description,
-                request.KnownCosmeticDefects,
-                attributes!,
-                accessories!,
-                credentials), cancellationToken);
+                request.ProductCatalogItemId, request.ConditionGradeId, request.Brand ?? string.Empty,
+                request.Model ?? string.Empty, request.ManufacturerName, request.SerialNumber,
+                request.AcquisitionDate, request.AcquisitionCost, request.SalePrice,
+                request.AcquisitionSource, request.AcquisitionReference, request.AcquisitionNotes,
+                request.Description, request.KnownCosmeticDefects, attributes!, accessories!, credentials), cancellationToken);
             return Results.Json(result, statusCode: 201);
         }
         catch (RefurbishedUnitRegistrationException exception)
@@ -64,12 +176,7 @@ public static class RefurbishedUnitEndpoints
             {
                 code = exception.Code,
                 message = exception.Message,
-                errors = exception.Errors.Select(error => new
-                {
-                    field = error.Field,
-                    code = error.Code,
-                    message = error.Message
-                })
+                errors = exception.Errors.Select(error => new { field = error.Field, code = error.Code, message = error.Message })
             }, statusCode: exception.StatusCode);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -90,31 +197,14 @@ public static class RefurbishedUnitEndpoints
 }
 
 public sealed record RegisterRefurbishedUnitHttpRequest(
-    long ProductCatalogItemId,
-    long ConditionGradeId,
-    string? Brand,
-    string? Model,
-    string? ManufacturerName,
-    string? SerialNumber,
-    DateOnly AcquisitionDate,
-    decimal AcquisitionCost,
-    decimal SalePrice,
-    string? AcquisitionSource,
-    string? AcquisitionReference,
-    string? AcquisitionNotes,
-    string? Description,
-    string? KnownCosmeticDefects,
-    IReadOnlyList<RefurbishedUnitAttributeHttpRequest?>? Attributes,
-    IReadOnlyList<RefurbishedUnitAccessoryHttpRequest?>? Accessories,
-    string? EmployeeCode,
-    string? EmployeePassword);
+    long ProductCatalogItemId, long ConditionGradeId, string? Brand, string? Model,
+    string? ManufacturerName, string? SerialNumber, DateOnly AcquisitionDate,
+    decimal AcquisitionCost, decimal SalePrice, string? AcquisitionSource,
+    string? AcquisitionReference, string? AcquisitionNotes, string? Description,
+    string? KnownCosmeticDefects, IReadOnlyList<RefurbishedUnitAttributeHttpRequest?>? Attributes,
+    IReadOnlyList<RefurbishedUnitAccessoryHttpRequest?>? Accessories, string? EmployeeCode, string? EmployeePassword);
 
 public sealed record RefurbishedUnitAttributeHttpRequest(
-    long DefinitionId,
-    string? TextValue,
-    decimal? NumberValue,
-    bool? BooleanValue,
-    DateOnly? DateValue,
-    string? OptionValue);
+    long DefinitionId, string? TextValue, decimal? NumberValue, bool? BooleanValue, DateOnly? DateValue, string? OptionValue);
 
 public sealed record RefurbishedUnitAccessoryHttpRequest(string? Name, string? Status, string? Notes);
