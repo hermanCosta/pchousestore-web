@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using PcHouseStore.Application.Refurbished.Listing;
+using PcHouseStore.Application.Refurbished.Details;
 using PcHouseStore.Application.Refurbished.Registration;
 using PcHouseStore.Application.Security;
 
@@ -12,6 +13,7 @@ public static class RefurbishedUnitEndpoints
     {
         var group = routes.MapGroup("/api/v1/refurbished-units").RequireAuthorization("ShopApi");
         group.MapGet("", ListAsync);
+        group.MapGet("/{refurbishedUnitId:long}", GetDetailsAsync);
         group.MapPost("", RegisterAsync);
         return routes;
     }
@@ -135,6 +137,38 @@ public static class RefurbishedUnitEndpoints
             errors = errors.Select(error => new { field = error.Field, code = error.Code, message = error.Message }),
             traceId = context.TraceIdentifier
         }, statusCode: status);
+
+    private static async Task<IResult> GetDetailsAsync(
+        long refurbishedUnitId,
+        IRefurbishedUnitDetailsQueryHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (refurbishedUnitId <= 0)
+            return Problem(context, 400, "invalid_refurbished_unit_id", "A positive RefurbishedUnit identifier is required.");
+        try
+        {
+            var result = await handler.HandleAsync(refurbishedUnitId, cancellationToken);
+            return result is null
+                ? Problem(context, 404, "refurbished_unit_not_found", "The RefurbishedUnit was not found in the active Company.")
+                : Results.Ok(result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Problem(context, 401, "shop_session_required", "A valid authenticated ShopSession is required.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("RefurbishedUnit").LogError(exception,
+                "RefurbishedUnit details query failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Problem(context, 500, "internal_error", "The RefurbishedUnit details could not be loaded.");
+        }
+    }
 
     private static async Task<IResult> RegisterAsync(
         RegisterRefurbishedUnitHttpRequest? request,
