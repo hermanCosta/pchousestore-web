@@ -31,6 +31,7 @@ using PcHouseStore.Application.Stock.Returns;
 using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Application.Finance.Reconciliation;
 using PcHouseStore.Application.Refurbished.Registration;
+using PcHouseStore.Application.Refurbished.Listing;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
@@ -59,6 +60,7 @@ public static class DependencyInjection
             provider.GetRequiredService<ServiceOrderHistoryRepository>());
         services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
         services.AddScoped<IRefurbishedUnitRegistrationRepository, RefurbishedUnitRegistrationRepository>();
+        services.AddScoped<IRefurbishedUnitListRepository, RefurbishedUnitListRepository>();
         services.AddScoped<IServiceOrderEditRepository, ServiceOrderEditRepository>();
         services.AddScoped<ISaleCreationRepository, SaleCreationRepository>();
         services.AddScoped<IPaymentReceiptRepository, PaymentReceiptRepository>();
