@@ -13,6 +13,7 @@ import ServiceOrderList from "../serviceOrders/ServiceOrderList";
 import PartsToBuy from "../partsToBuy/PartsToBuy";
 import Sales from "../sales/Sales";
 import CashClosing from "../cashClosing/CashClosing";
+import RefurbishedInventory from "../refurbished/RefurbishedInventory";
 import { apiBaseUrl, getShopAccessToken, userManager } from "../auth/oidc";
 
 let callbackProcessing: Promise<void> | undefined;
@@ -30,6 +31,7 @@ type ShopSession = {
 type AdminPage =
   | "service-orders"
   | "sales"
+  | "refurbished-units"
   | "cash"
   | "parts-to-buy"
   | "shop-profile"
@@ -40,6 +42,7 @@ type AdminPage =
 const adminPageTitles: Record<AdminPage, string> = {
   "service-orders": "Service orders",
   sales: "Sales",
+  "refurbished-units": "Refurbished inventory",
   cash: "Cash closing",
   "parts-to-buy": "Parts to Buy",
   "shop-profile": "Shop profile",
@@ -56,6 +59,7 @@ const adminPageTitles: Record<AdminPage, string> = {
 const adminPageDescriptions: Record<AdminPage, string> = {
   "service-orders": "Search and review service orders for this Shop.",
   sales: "Create and review common sales for this Shop.",
+  "refurbished-units": "Search and review serialized refurbished units across this Company.",
   cash: "Manage this Shop's daily cash drawer, movements and close.",
   "parts-to-buy":
     "Review uncovered service order demand and independent manual reminders for this Shop.",
@@ -474,6 +478,19 @@ export default function App() {
               </button>
               <button
                 className={
+                  activePage === "refurbished-units"
+                    ? "primary-nav-item active"
+                    : "primary-nav-item"
+                }
+                aria-current={
+                  activePage === "refurbished-units" ? "page" : undefined
+                }
+                onClick={() => navigateAdmin("refurbished-units")}
+              >
+                Refurbished
+              </button>
+              <button
+                className={
                   activePage === "cash"
                     ? "primary-nav-item active"
                     : "primary-nav-item"
@@ -597,6 +614,7 @@ export default function App() {
           )}
           {shop && activePage === "service-orders" && <ServiceOrderList />}
           {shop && activePage === "sales" && <Sales />}
+          {shop && activePage === "refurbished-units" && <RefurbishedInventory />}
           {shop && activePage === "cash" && <CashClosing />}
           {shop && activePage === "parts-to-buy" && <PartsToBuy />}
           {shop && activePage === "shop-access-credential" && (
