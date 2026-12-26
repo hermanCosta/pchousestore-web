@@ -1,7 +1,6 @@
 using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Npgsql;
 using PcHouseStore.Application.Refurbished.Registration;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Infrastructure.Persistence;
@@ -44,11 +43,12 @@ public sealed class RefurbishedUnitRegistrationRepository(
             throw NotFound("condition_grade_not_found", "An active condition grade was not found in this Company.", nameof(command.ConditionGradeId));
 
         var attributeInputs = command.Attributes ?? [];
-        var definitions = attributeInputs.Count == 0
-            ? []
+        var attributeDefinitionIds = attributeInputs.Select(x => x.DefinitionId).ToArray();
+        var definitions = attributeDefinitionIds.Length == 0
+            ? new List<ProductAttributeDefinitionRecord>()
             : await dbContext.ProductAttributeDefinitions.AsNoTracking()
                 .Where(x => x.CompanyId == companyId && x.ProductCategoryId == product.ProductCategoryId &&
-                            x.IsActive && attributeInputs.Select(a => a.DefinitionId).Contains(x.Id))
+                            x.IsActive && attributeDefinitionIds.Contains(x.Id))
                 .ToListAsync(cancellationToken);
         if (definitions.Count != attributeInputs.Count)
             throw RuleViolation("attribute_definition_not_selectable", "One or more attribute definitions are inactive or do not belong to the selected Product category.", nameof(command.Attributes));
@@ -196,6 +196,20 @@ public sealed class RefurbishedUnitRegistrationRepository(
             unit.AcquisitionCost,
             unit.SalePrice,
             unit.CreatedAt);
+    }
+    catch (DbUpdateException exception) when (
+        exception.InnerException is Npgsql.PostgresException postgres &&
+        postgres.SqlState == Npgsql.PostgresErrorCodes.UniqueViolation &&
+        postgres.ConstraintName == "uq_refurbished_unit_company_manufacturer_serial")
+    {
+        dbContext.ChangeTracker.Clear();
+        throw new RefurbishedUnitRegistrationException(
+            "manufacturer_serial_conflict",
+            "A RefurbishedUnit with this manufacturer and serial number already exists in the Company.",
+            409,
+            [new("serialNumber", "manufacturer_serial_conflict", "The manufacturer and serial number must be unique within the Company.")],
+            exception);
+    }
     }
 
     private static RefurbishedUnitRegistrationException NotFound(string code, string message, string field) =>
