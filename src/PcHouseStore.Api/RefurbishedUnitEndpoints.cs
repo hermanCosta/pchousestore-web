@@ -201,7 +201,7 @@ public static class RefurbishedUnitEndpoints
                 request.Model ?? string.Empty, request.ManufacturerName, request.SerialNumber,
                 request.AcquisitionDate, request.AcquisitionCost, request.SalePrice,
                 request.AcquisitionSource, request.AcquisitionReference, request.AcquisitionNotes,
-                request.Description, request.KnownCosmeticDefects, attributes!, accessories!, credentials), cancellationToken);
+                request.Description, request.KnownCosmeticDefects, attributes?.Select(x => x!).ToArray(), accessories?.Select(x => x!).ToArray(), credentials), cancellationToken);
             return Results.Json(result, statusCode: 201);
         }
         catch (RefurbishedUnitRegistrationException exception)
