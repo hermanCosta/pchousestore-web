@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   getRefurbishedUnitDetails,
   getRefurbishedUnitsPage,
@@ -38,6 +38,11 @@ export default function RefurbishedInventory() {
     const controller = new AbortController();
     setLoading(true);
     setError(null);
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      setLoading(false);
+      setError("Acquisition date from cannot be after acquisition date to.");
+      return;
+    }
     void getRefurbishedUnitsPage({
       search: debouncedSearch,
       statuses: selectedStatuses,
@@ -275,7 +280,7 @@ function HistoryList({ entries }: { entries: RefurbishedUnitDetails["acquisition
   return <ul>{entries.map((entry) => <li key={entry.id}><strong>{money.format(entry.newAmount)}</strong> — {formatDateTime(entry.recordedAtUtc)} (Employee #{entry.employeeId}){entry.previousAmount !== null ? ` · Previous: ${money.format(entry.previousAmount)}` : " · Initial value"}{entry.reason ? ` · ${entry.reason}` : ""}</li>)}</ul>;
 }
 
-function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
+function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return <section className="catalogue-results"><h3>{title}</h3>{children}</section>;
 }
 
