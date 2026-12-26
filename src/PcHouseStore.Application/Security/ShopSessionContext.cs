@@ -180,3 +180,9 @@ public static class PaymentRefundPermission
     public static bool IsAllowedProfile(string? profile) =>
         profile?.Trim().ToUpperInvariant() is "MANAGER" or "ADMIN";
 }
+
+public static class RefurbishedUnitRegisterPermission
+{
+    public static bool IsAllowedProfile(string? profile) =>
+        profile?.Trim().ToUpperInvariant() is "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
