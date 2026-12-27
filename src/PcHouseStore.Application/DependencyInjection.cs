@@ -31,6 +31,7 @@ using PcHouseStore.Application.Refurbished.Registration;
 using PcHouseStore.Application.Refurbished.Listing;
 using PcHouseStore.Application.Refurbished.Details;
 using PcHouseStore.Application.Refurbished.Inspections;
+using PcHouseStore.Application.Refurbished.Images;
 
 namespace PcHouseStore.Application;
 
@@ -65,6 +66,7 @@ public static class DependencyInjection
         services.TryAddScoped<IRefurbishedUnitListQueryHandler, RefurbishedUnitListQueryHandler>();
         services.TryAddScoped<IRefurbishedUnitDetailsQueryHandler, RefurbishedUnitDetailsQueryHandler>();
         services.TryAddSingleton<RefurbishedUnitInspectionValidator>();
+        services.TryAddSingleton<IRefurbishedUnitImageUploadValidator, RefurbishedUnitImageUploadValidator>();
         services.TryAddScoped<IRefurbishedUnitInspectionCommandHandler, RefurbishedUnitInspectionCommandHandler>();
         services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
         services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();

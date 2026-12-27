@@ -37,7 +37,8 @@ The following SQL files are implementation sources to be incorporated into the g
 ## Not yet implemented
 
 - Checklist administration is explicitly outside the PcHouseStore scope. The external owner/process and the mechanism used to provision or synchronize checklist definitions into the database remain to be specified; do not add application CRUD, activation or retirement workflows.
-- Actual image content-signature validation, image upload workflow and private image retrieval endpoint.
+- Image upload API, safe image decoding/re-encoding, image upload workflow and private image retrieval endpoint.
+- Application-level image upload validation now checks the JPEG, PNG and WebP file signatures and enforces the DATA-05-specific 5 MB upload limit; the browser MIME header is not used to determine the stored content type.
 - EF migration generation, model snapshot update, PostgreSQL application and integration tests for registration, checklist snapshot and re-inspection workflows.
 - Deferred required-attribute completeness enforcement at transaction commit.
 - Full lifecycle/deferred integrity triggers for reservation, ownership, transfer, handover, return, restock and disposal.
