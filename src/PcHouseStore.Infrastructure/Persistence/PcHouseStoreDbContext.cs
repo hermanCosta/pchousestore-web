@@ -20,6 +20,7 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<RefurbishedUnitEventRecord> RefurbishedUnitEvents => Set<RefurbishedUnitEventRecord>();
     public DbSet<RefurbishedUnitAcquisitionCostHistoryRecord> RefurbishedUnitAcquisitionCostHistory => Set<RefurbishedUnitAcquisitionCostHistoryRecord>();
     public DbSet<RefurbishedUnitSalePriceHistoryRecord> RefurbishedUnitSalePriceHistory => Set<RefurbishedUnitSalePriceHistoryRecord>();
+    public DbSet<RefurbishedInspectionChecklistRecord> RefurbishedInspectionChecklists => Set<RefurbishedInspectionChecklistRecord>();
     public DbSet<RefurbishedUnitInspectionRecord> RefurbishedUnitInspections => Set<RefurbishedUnitInspectionRecord>();
     public DbSet<StoredImageRecord> StoredImages => Set<StoredImageRecord>();
     public DbSet<RefurbishedUnitImageRecord> RefurbishedUnitImages => Set<RefurbishedUnitImageRecord>();

@@ -1,5 +1,17 @@
 namespace PcHouseStore.Infrastructure.Persistence.Entities;
 
+public sealed class RefurbishedInspectionChecklistRecord
+{
+    public long Id { get; set; }
+    public long CompanyId { get; set; }
+    public long ProductCategoryId { get; set; }
+    public string Version { get; set; } = string.Empty;
+    public string ItemsJson { get; set; } = "[]";
+    public bool IsActive { get; set; } = true;
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
 public sealed class RefurbishedUnitInspectionRecord
 {
     public long Id { get; set; }
