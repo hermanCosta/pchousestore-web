@@ -19,7 +19,7 @@ public enum EmployeeProtectedOperation
     ServiceDepositForfeit, DailyCashOpen, DailyCashMovement, DailyCashClose, DailyCashCorrection,
     PaymentRefundCreate, PaymentRefundSettle, PaymentRefundVoid, FinancialReconciliationRun,
     StockTransferCreate, StockTransferDispatch, StockTransferReceive,
-    StockTransferDiscrepancyRegister, StockTransferDiscrepancyResolve, RefurbishedUnitRegister
+    StockTransferDiscrepancyRegister, StockTransferDiscrepancyResolve, RefurbishedUnitRegister, RefurbishedUnitInspect
 }
 
 public static class ServiceOrderHistoryNotePermission
