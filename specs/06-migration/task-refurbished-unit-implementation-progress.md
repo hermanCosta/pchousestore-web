@@ -52,3 +52,7 @@ Inspection checklists are defined and controlled externally, not administered by
 ## Validation status
 
 No local build, test, migration generation or database update is claimed by this implementation log. Validate the combined EF model and generated migration locally before applying it. Incorporate SQL support files into the migration and review generated SQL for PostgreSQL 16 before database update.
+
+## Image representation contract
+
+A photo is counted as one logical unit attachment. Each attachment retains two immutable private `StoredImage` records: the byte-for-byte original upload and a server-decoded, resized/compressed display derivative. The unit-image ownership record must explicitly reference both records; the 10-photo limit applies to the ownership record, not to the two blobs. Normal inventory display uses the processed derivative. Historical Sale/handover/guarantee/complaint references resolve to the original version. Both blobs retain independent content type, length and SHA-256 metadata. The current one-blob ownership mapping is not sufficient; update the EF model and obtain migration authorization before enabling upload. Do not silently replace or delete either representation.
