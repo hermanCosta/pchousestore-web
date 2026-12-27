@@ -65,10 +65,10 @@ public sealed class RefurbishedUnitInspectionRepository(
             throw new RefurbishedUnitInspectionException("checklist_results_mismatch", "Submit exactly one result for every item in the active checklist version.", 422);
 
         var requiredSnapshot = JsonSerializer.Serialize(items.OrderBy(x => x.display_order)
-            .Select(x => new { itemId = x.item_id, name = x.name, required = x.required, displayOrder = x.display_order }));
+            .Select(x => new { item_id = x.item_id, name = x.name, required = x.required, display_order = x.display_order }));
         var resultsSnapshot = JsonSerializer.Serialize(items.OrderBy(x => x.display_order).Select(x => new
         {
-            itemId = x.item_id, name = x.name, required = x.required, displayOrder = x.display_order,
+            item_id = x.item_id, name = x.name, required = x.required, display_order = x.display_order,
             result = submitted[x.item_id].Result,
             notes = submitted[x.item_id].Notes
         }));
