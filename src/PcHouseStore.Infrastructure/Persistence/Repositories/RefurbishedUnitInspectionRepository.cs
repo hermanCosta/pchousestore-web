@@ -92,7 +92,7 @@ public sealed class RefurbishedUnitInspectionRepository(
             ChecklistVersion = checklist.Version,
             RequiredItemConfigurationSnapshotJson = requiredSnapshot,
             ChecklistResultsJson = resultsSnapshot,
-            KnownCosmeticDefects = command.KnownCosmeticDefects ?? string.Empty,
+            KnownCosmeticDefects = command.KnownCosmeticDefects ?? unit.KnownCosmeticDefects ?? string.Empty,
             MissingAccessoriesJson = JsonSerializer.Serialize(missingAccessories),
             InspectedAt = now,
             Notes = command.Notes
@@ -100,7 +100,7 @@ public sealed class RefurbishedUnitInspectionRepository(
         dbContext.RefurbishedUnitInspections.Add(inspection);
         unit.ConditionGradeId = command.ConditionGradeId;
         unit.FunctionalTestStatus = functionalStatus;
-        unit.KnownCosmeticDefects = command.KnownCosmeticDefects;
+        unit.KnownCosmeticDefects = command.KnownCosmeticDefects ?? unit.KnownCosmeticDefects;
         if (unit.Status == "AVAILABLE" && functionalStatus != "PASSED")
             unit.Status = "QUARANTINED";
         unit.UpdatedAt = now;

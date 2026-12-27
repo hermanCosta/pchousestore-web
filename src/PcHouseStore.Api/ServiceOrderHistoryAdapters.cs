@@ -73,7 +73,8 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.StockTransferReceive or
             EmployeeProtectedOperation.StockTransferDiscrepancyRegister or
             EmployeeProtectedOperation.StockTransferDiscrepancyResolve or
-            EmployeeProtectedOperation.RefurbishedUnitRegister))
+            EmployeeProtectedOperation.RefurbishedUnitRegister or
+            EmployeeProtectedOperation.RefurbishedUnitInspect))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -145,6 +146,7 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.StockTransferDiscrepancyRegister => StockTransferDiscrepancyRegisterPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.StockTransferDiscrepancyResolve => StockTransferDiscrepancyResolvePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.RefurbishedUnitRegister => RefurbishedUnitRegisterPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.RefurbishedUnitInspect => RefurbishedUnitInspectPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)

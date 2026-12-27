@@ -30,7 +30,6 @@ using PcHouseStore.Application.Finance.Reconciliation;
 using PcHouseStore.Application.Refurbished.Registration;
 using PcHouseStore.Application.Refurbished.Listing;
 using PcHouseStore.Application.Refurbished.Details;
-using PcHouseStore.Application.Refurbished.Inspections;
 
 namespace PcHouseStore.Application;
 
@@ -64,8 +63,6 @@ public static class DependencyInjection
         services.TryAddSingleton<IRefurbishedUnitListQueryValidator, RefurbishedUnitListQueryValidator>();
         services.TryAddScoped<IRefurbishedUnitListQueryHandler, RefurbishedUnitListQueryHandler>();
         services.TryAddScoped<IRefurbishedUnitDetailsQueryHandler, RefurbishedUnitDetailsQueryHandler>();
-        services.TryAddSingleton<RefurbishedUnitInspectionValidator>();
-        services.TryAddScoped<IRefurbishedUnitInspectionCommandHandler, RefurbishedUnitInspectionCommandHandler>();
         services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
         services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();
         services.TryAddScoped<ISaleDetailsQueryHandler, SaleDetailsQueryHandler>();
