@@ -7,7 +7,7 @@
 
 - Core persistence records and EF mappings for Company-scoped A/B/C grades, Company asset-code counter and one physical RefurbishedUnit per device.
 - Typed category attributes, unit accessories, append-only events, acquisition-cost and sale-price history.
-- Immutable inspection snapshots and versioned, Company/category-scoped inspection checklist definitions. Exactly one active checklist per category; checklist item definitions are validated and inspection commands must snapshot the selected version and required flags.
+- Immutable inspection snapshots and versioned, Company/category-scoped inspection checklist definitions. Checklist content and version lifecycle are controlled outside PcHouseStore; the application consumes the externally maintained active definition and snapshots its version, item names, required flags and submitted results for auditability. PcHouseStore does not provide checklist authoring, version creation, activation or retirement.
 - Private BYTEA image storage and unit-image ownership metadata.
 - Company-safe composite keys and foreign keys for Product, Shop, grade, Employee, unit, attribute definition, checklist and image ownership.
 - Unit status/current-Shop checks, serialized Product eligibility marker, normalized manufacturer/serial uniqueness, typed-value shape checks, and relevant lookup/history indexes.
@@ -35,7 +35,7 @@ The following SQL files are implementation sources to be incorporated into the g
 
 ## Not yet implemented
 
-- Inspection checklist administration (version creation, activation and retirement) remains pending.
+- Checklist administration is explicitly outside the PcHouseStore scope. The external owner/process and the mechanism used to provision or synchronize checklist definitions into the database remain to be specified; do not add application CRUD, activation or retirement workflows.
 - Actual image content-signature validation, image upload workflow and private image retrieval endpoint.
 - EF migration generation, model snapshot update, PostgreSQL application and integration tests for registration, checklist snapshot and re-inspection workflows.
 - Deferred required-attribute completeness enforcement at transaction commit.
@@ -43,6 +43,10 @@ The following SQL files are implementation sources to be incorporated into the g
 - SaleItem exact-unit relationship, sale ownership, handover and warranty.
 - Exact-unit reservation, transfer and return children. These remain follow-up work subject to their STOCK/FIN dependencies.
 - Customer-facing guarantee terms and warranty issuance remain gated by legal review.
+
+## Checklist ownership boundary
+
+Inspection checklists are defined and controlled externally, not administered by PcHouseStore. The application is responsible only for consuming the applicable externally maintained definition during inspection and preserving an immutable snapshot of the checklist version and results. No checklist-management UI, API, command or permission is in scope. The source of external definitions and the operational provisioning/synchronization mechanism are intentionally unresolved and must be decided before implementing that integration; do not assume an API, file import, seed process or other transport.
 
 ## Validation status
 
