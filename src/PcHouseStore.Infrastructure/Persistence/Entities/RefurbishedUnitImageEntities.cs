@@ -17,7 +17,8 @@ public sealed class RefurbishedUnitImageRecord
     public long Id { get; set; }
     public long CompanyId { get; set; }
     public long RefurbishedUnitId { get; set; }
-    public long StoredImageId { get; set; }
+    public long OriginalStoredImageId { get; set; }
+    public long ProcessedStoredImageId { get; set; }
     public int DisplayOrder { get; set; }
     public DateTime AddedAt { get; set; }
 }

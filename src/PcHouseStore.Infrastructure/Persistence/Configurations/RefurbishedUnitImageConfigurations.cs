@@ -39,27 +39,41 @@ public sealed class RefurbishedUnitImageRecordConfiguration : IEntityTypeConfigu
     public void Configure(EntityTypeBuilder<RefurbishedUnitImageRecord> builder)
     {
         builder.ToTable("refurbished_unit_image", table =>
-            table.HasCheckConstraint("ck_refurbished_unit_image_display_order", "display_order >= 0"));
+        {
+            table.HasCheckConstraint("ck_refurbished_unit_image_display_order", "display_order >= 0");
+            table.HasCheckConstraint(
+                "ck_refurbished_unit_image_distinct_representations",
+                "original_stored_image_id <> processed_stored_image_id");
+        });
         builder.HasKey(x => x.Id);
         builder.HasAlternateKey(x => new { x.Id, x.CompanyId }).HasName("ak_refurbished_unit_image_id_company");
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
         builder.Property(x => x.RefurbishedUnitId).HasColumnName("refurbished_unit_id").IsRequired();
-        builder.Property(x => x.StoredImageId).HasColumnName("stored_image_id").IsRequired();
+        builder.Property(x => x.OriginalStoredImageId).HasColumnName("original_stored_image_id").IsRequired();
+        builder.Property(x => x.ProcessedStoredImageId).HasColumnName("processed_stored_image_id").IsRequired();
         builder.Property(x => x.DisplayOrder).HasColumnName("display_order").HasDefaultValue(0).IsRequired();
         builder.Property(x => x.AddedAt).HasColumnName("added_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.HasIndex(x => new { x.RefurbishedUnitId, x.DisplayOrder, x.Id })
             .HasDatabaseName("ix_refurbished_unit_image_unit_order");
-        builder.HasIndex(x => x.StoredImageId).IsUnique().HasDatabaseName("uq_refurbished_unit_image_stored_image");
+        builder.HasIndex(x => x.OriginalStoredImageId).IsUnique()
+            .HasDatabaseName("uq_refurbished_unit_image_original_stored_image");
+        builder.HasIndex(x => x.ProcessedStoredImageId).IsUnique()
+            .HasDatabaseName("uq_refurbished_unit_image_processed_stored_image");
         builder.HasOne<RefurbishedUnitRecord>().WithMany()
             .HasForeignKey(x => new { x.RefurbishedUnitId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
             .HasConstraintName("fk_refurbished_unit_image_unit_company")
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<StoredImageRecord>().WithMany()
-            .HasForeignKey(x => new { x.StoredImageId, x.CompanyId })
+            .HasForeignKey(x => new { x.OriginalStoredImageId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
-            .HasConstraintName("fk_refurbished_unit_image_stored_image_company")
+            .HasConstraintName("fk_refurbished_unit_image_original_stored_image_company")
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<StoredImageRecord>().WithMany()
+            .HasForeignKey(x => new { x.ProcessedStoredImageId, x.CompanyId })
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId })
+            .HasConstraintName("fk_refurbished_unit_image_processed_stored_image_company")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

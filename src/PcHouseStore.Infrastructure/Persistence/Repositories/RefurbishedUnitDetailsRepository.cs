@@ -103,7 +103,7 @@ public sealed class RefurbishedUnitDetailsRepository(PcHouseStoreDbContext dbCon
         var images = await (
             from unitImage in dbContext.RefurbishedUnitImages.AsNoTracking()
             join storedImage in dbContext.StoredImages.AsNoTracking()
-                on new { Id = unitImage.StoredImageId, unitImage.CompanyId } equals new { Id = storedImage.Id, storedImage.CompanyId }
+                on new { Id = unitImage.ProcessedStoredImageId, unitImage.CompanyId } equals new { Id = storedImage.Id, storedImage.CompanyId }
             where unitImage.CompanyId == companyId && unitImage.RefurbishedUnitId == refurbishedUnitId
             orderby unitImage.DisplayOrder, unitImage.Id
             select new RefurbishedUnitImageMetadataDto(
