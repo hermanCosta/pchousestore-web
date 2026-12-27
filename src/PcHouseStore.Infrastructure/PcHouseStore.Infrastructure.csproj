@@ -5,6 +5,13 @@
     <Compile Include="Persistence/Configurations/AuthenticationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/CatalogueConfigurations.cs" />
     <Compile Include="Persistence/Configurations/InventoryConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitAttributeConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitAccessoryConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitHistoryConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitInspectionConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedInspectionChecklistConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitImageConfigurations.cs" />
     <Compile Include="Persistence/Configurations/StockReturnConfigurations.cs" />
     <Compile Include="Persistence/Configurations/InventoryReservationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/DeviceConfigurations.cs" />
@@ -81,6 +88,12 @@
     <Compile Include="Persistence/Migrations/20261213020000_AddServiceOrderInventoryReservations.cs" />
     <Compile Include="Persistence/Migrations/20261213020000_AddServiceOrderInventoryReservations.Designer.cs" />
     <Compile Include="Persistence/Entities/DeviceEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitAttributeEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitAccessoryEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitHistoryEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitInspectionEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitImageEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderItemEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderFaultEntities.cs" />
@@ -114,6 +127,10 @@
     <Compile Include="Persistence/Migrations/PcHouseStoreDbContextModelSnapshot.cs" />
     <Compile Include="Persistence/PcHouseStoreDbContext.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderCreationRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitRegistrationRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitListRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitDetailsRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitInspectionRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderEditRepository.cs" />
     <Compile Include="Persistence/Repositories/SaleCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/SaleListRepository.cs" />
