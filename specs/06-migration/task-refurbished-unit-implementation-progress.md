@@ -20,6 +20,7 @@
 - Database-generated Company-wide asset code is retrieved after insert; duplicate manufacturer/serial identity returns a conflict.
 - Company-scoped inventory listing API (`GET /api/v1/refurbished-units`) with server-side search, status/grade/category/Shop/acquisition-date filters, deterministic sorting and pagination. SOLD and DISPOSED units remain searchable.
 - Read-only details API (`GET /api/v1/refurbished-units/{id}`) returns identity, Product/category, grade, status/current Shop, acquisition and sale amounts, typed attributes, accessories, append-only event and price histories, inspection snapshots and private-image metadata (not image bytes).
+- Registered the DATA-05 EF entity/configuration/repository source files in the Infrastructure project and mapped the refurbished-unit listing, details, registration and inspection endpoints in the API startup. This is source wiring only; it does not create or apply a database migration.
 - React Refurbished inventory page with search, status and grade filters, acquisition-date range, sorting, pagination and details view.
 
 ## PostgreSQL migration SQL support
