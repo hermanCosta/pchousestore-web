@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ManagerCredentialsDialog, { type ManagerCredentials } from "../app/ManagerCredentialsDialog";
-import { getRefurbishedUnitImage } from "./refurbishedUnitApi";
+import { getRefurbishedUnitImage, uploadRefurbishedUnitImage } from "./refurbishedUnitApi";
 import {
   getRefurbishedUnitDetails,
   getRefurbishedUnitsPage,
@@ -116,7 +116,7 @@ export default function RefurbishedInventory() {
         </button>
         {error && <p className="service-order-list-error" role="alert">{error}</p>}
         {detailsLoading && <p className="form-help">Loading unit details…</p>}
-        {details && <RefurbishedUnitDetailsPanel details={details} />}
+        {details && <RefurbishedUnitDetailsPanel details={details} onImagesChanged={() => { void getRefurbishedUnitDetails(details.id).then(setDetails).catch((cause: unknown) => setError(cause instanceof Error ? cause.message : "Unit details could not be refreshed.")); }} />}
       </section>
     );
   }
@@ -232,7 +232,7 @@ function RefurbishedUnitRow({ item, onOpen }: { item: RefurbishedUnitListItem; o
   );
 }
 
-function RefurbishedUnitDetailsPanel({ details }: { details: RefurbishedUnitDetails }) {
+function RefurbishedUnitDetailsPanel({ details, onImagesChanged }: { details: RefurbishedUnitDetails; onImagesChanged: () => void }) {
   return (
     <div className="service-order-detail-panel">
       <h2>{details.assetCode} — {details.brand} {details.model}</h2>
@@ -288,14 +288,14 @@ function RefurbishedUnitImageGallery({
   const [credentialOpen, setCredentialOpen] = useState(false);
   const [credentialBusy, setCredentialBusy] = useState(false);
   const [credentialError, setCredentialError] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ imageId: number; original: boolean } | null>(null);
+  const [pending, setPending] = useState<{ imageId: number; original: boolean } | null>(null);\n  const [uploadFile, setUploadFile] = useState<File | null>(null);\n  const [uploadError, setUploadError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; original: boolean; imageId: number } | null>(null);
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview.url);
   }, [preview]);
 
-  function requestImage(imageId: number, original: boolean) {
+  function requestUpload(file: File | null) {\n    setUploadError(null);\n    if (!file) return;\n    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {\n      setUploadError("Choose an image between 1 byte and 5 MB.");\n      return;\n    }\n    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {\n      setUploadError("Only JPEG, PNG and WebP images are supported.");\n      return;\n    }\n    setUploadFile(file);\n    setPending(null);\n    setCredentialError(null);\n    setCredentialOpen(true);\n  }\n\n  function requestImage(imageId: number, original: boolean) {\n    setUploadFile(null);\n    setUploadError(null);
     setPending({ imageId, original });
     setCredentialError(null);
     setCredentialOpen(true);
@@ -340,7 +340,7 @@ function RefurbishedUnitImageGallery({
         busy={credentialBusy}
         error={credentialError}
         credentialRole="Employee"
-        onCancel={() => { setCredentialOpen(false); setPending(null); setCredentialError(null); }}
+        onCancel={() => { setCredentialOpen(false); setPending(null); setUploadFile(null); setCredentialError(null); }}
         onSubmit={loadImage}
       />
       {preview && (
