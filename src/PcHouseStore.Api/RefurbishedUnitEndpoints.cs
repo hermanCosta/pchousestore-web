@@ -243,6 +243,19 @@ public static class RefurbishedUnitEndpoints
         {
             if (!context.Request.HasFormContentType)
                 return Problem(context, 400, "multipart_required", "A multipart/form-data request is required.");
+
+            context.Features.Set<IFormFeature>(new FormFeature(context.Request, new FormOptions
+            {
+                MultipartBodyLengthLimit = maximumRequestBytes,
+                MultipartBoundaryLengthLimit = 128,
+                MultipartHeadersCountLimit = 8,
+                MultipartHeadersLengthLimit = 16 * 1024,
+                ValueCountLimit = 2,
+                KeyLengthLimit = 64,
+                ValueLengthLimit = 256,
+                MemoryBufferThreshold = 64 * 1024
+            }));
+
             var form = await context.Request.ReadFormAsync(cancellationToken);
             if (form.Files.Count != 1)
                 return Problem(context, 400, "single_image_required", "Upload exactly one image file.");
@@ -267,6 +280,11 @@ public static class RefurbishedUnitEndpoints
         catch (RefurbishedUnitImageUploadException exception)
         {
             return Results.Json(new { code = exception.Code, message = exception.Message }, statusCode: exception.StatusCode);
+        }
+        catch (InvalidDataException)
+        {
+            return Problem(context, 413, "multipart_limits_exceeded",
+                "The multipart image request exceeds the permitted upload limits.");
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception exception)
