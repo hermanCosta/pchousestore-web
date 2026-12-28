@@ -258,7 +258,7 @@ export async function uploadRefurbishedUnitImage(
   if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
     throw new TypeError("The image must contain between 1 byte and 5 MB.");
   }
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+  if (file.type && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
     throw new TypeError("Only JPEG, PNG and WebP images are supported.");
   }
   if (!credentials.employeeCode.trim() || !credentials.password) {
