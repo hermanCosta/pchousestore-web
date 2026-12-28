@@ -110,15 +110,19 @@ builder.Services.AddRateLimiter(options =>
         var isEmployeeChallengeEndpoint =
             path.StartsWith("/api/v1/employees", StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith("/access-credential", StringComparison.OrdinalIgnoreCase);
+        var isRefurbishedImageEndpoint =
+            path.Contains("/api/v1/refurbished-units/", StringComparison.OrdinalIgnoreCase) &&
+            path.Contains("/images", StringComparison.OrdinalIgnoreCase);
         if (!path.StartsWith("/connect/", StringComparison.OrdinalIgnoreCase) &&
             !path.StartsWith("/account/login", StringComparison.OrdinalIgnoreCase) &&
-            !isEmployeeChallengeEndpoint)
+            !isEmployeeChallengeEndpoint &&
+            !isRefurbishedImageEndpoint)
             return RateLimitPartition.GetNoLimiter("non-authentication");
 
         var key = $"{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}:{path}";
         return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 10,
+            PermitLimit = isRefurbishedImageEndpoint ? 30 : 10,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
             AutoReplenishment = true
