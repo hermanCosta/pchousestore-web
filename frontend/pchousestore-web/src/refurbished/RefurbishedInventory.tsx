@@ -272,40 +272,62 @@ function RefurbishedUnitDetailsPanel({ details, onImagesChanged }: { details: Re
         {details.events.length === 0 ? <p className="form-help">No events recorded.</p> : <ul>{details.events.map((event) => <li key={event.id}><strong>{formatDateTime(event.occurredAtUtc)}</strong> — {formatStatus(event.eventType)} (Employee #{event.employeeId}). {event.reason}</li>)}</ul>}
       </DetailSection>
       <DetailSection title="Images">
-        {details.images.length === 0 ? <p className="form-help">No images uploaded.</p> : <ul>{details.images.map((image) => <li key={image.id}>{image.contentType} · {(image.lengthBytes / 1024).toFixed(0)} KB · Image {image.displayOrder + 1}</li>)}</ul>}
+        <RefurbishedUnitImageGallery unitId={details.id} images={details.images} onImagesChanged={onImagesChanged} />
       </DetailSection>
     </div>
   );
 }
 
-function RefurbishedUnitImageGallery({
-  unitId,
-  images,
-}: {
-  unitId: string;
-  images: RefurbishedUnitDetails["images"];
-}) {
+function RefurbishedUnitImageGallery({ unitId, images, onImagesChanged }: { unitId: string; images: RefurbishedUnitDetails["images"]; onImagesChanged: () => void }) {
   const [credentialOpen, setCredentialOpen] = useState(false);
   const [credentialBusy, setCredentialBusy] = useState(false);
   const [credentialError, setCredentialError] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ imageId: number; original: boolean } | null>(null);\n  const [uploadFile, setUploadFile] = useState<File | null>(null);\n  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ imageId: number; original: boolean } | null>(null);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ url: string; original: boolean; imageId: number } | null>(null);
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview.url);
   }, [preview]);
 
-  function requestUpload(file: File | null) {\n    setUploadError(null);\n    if (!file) return;\n    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {\n      setUploadError("Choose an image between 1 byte and 5 MB.");\n      return;\n    }\n    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {\n      setUploadError("Only JPEG, PNG and WebP images are supported.");\n      return;\n    }\n    setUploadFile(file);\n    setPending(null);\n    setCredentialError(null);\n    setCredentialOpen(true);\n  }\n\n  function requestImage(imageId: number, original: boolean) {\n    setUploadFile(null);\n    setUploadError(null);
+  function requestUpload(file: File | null) {
+    setUploadError(null);
+    if (!file) return;
+    if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
+      setUploadError("Choose an image between 1 byte and 5 MB.");
+      return;
+    }
+    if (file.type && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setUploadError("Only JPEG, PNG and WebP images are supported.");
+      return;
+    }
+    setUploadFile(file);
+    setPending(null);
+    setCredentialError(null);
+    setCredentialOpen(true);
+  }
+
+  function requestImage(imageId: number, original: boolean) {
+    setUploadFile(null);
+    setUploadError(null);
     setPending({ imageId, original });
     setCredentialError(null);
     setCredentialOpen(true);
   }
 
-  async function loadImage(credentials: ManagerCredentials): Promise<boolean> {
-    if (!pending) return false;
+  async function submitCredentials(credentials: ManagerCredentials): Promise<boolean> {
     setCredentialBusy(true);
     setCredentialError(null);
     try {
+      if (uploadFile) {
+        await uploadRefurbishedUnitImage(unitId, uploadFile, credentials);
+        setCredentialOpen(false);
+        setUploadFile(null);
+        onImagesChanged();
+        return true;
+      }
+      if (!pending) return false;
       const blob = await getRefurbishedUnitImage(unitId, pending.imageId, pending.original, credentials);
       const url = URL.createObjectURL(blob);
       setPreview((current) => {
@@ -316,32 +338,39 @@ function RefurbishedUnitImageGallery({
       setPending(null);
       return true;
     } catch (cause) {
-      setCredentialError(cause instanceof Error ? cause.message : "The image could not be loaded.");
+      setCredentialError(cause instanceof Error ? cause.message : "The image operation could not be completed.");
       return false;
     } finally {
       setCredentialBusy(false);
     }
   }
 
-  if (images.length === 0) return <p className="form-help">No images uploaded.</p>;
-
   return (
     <>
-      <ul>
-        {images.map((image) => (
-          <li key={image.id}>
-            <span>Image {image.displayOrder + 1} · {image.contentType} · {(image.lengthBytes / 1024).toFixed(0)} KB </span>
-            <button type="button" className="secondary" onClick={() => requestImage(image.id, false)}>View photo</button>
-          </li>
-        ))}
-      </ul>
+      <div className="auth-field">
+        <label htmlFor="refurbished-unit-image-upload">Add photo ({images.length}/10)</label>
+        <input id="refurbished-unit-image-upload" type="file" accept="image/jpeg,image/png,image/webp" disabled={images.length >= 10 || credentialBusy} onChange={(event) => { requestUpload(event.currentTarget.files?.[0] ?? null); event.currentTarget.value = ""; }} />
+        <p className="form-help">JPEG, PNG or WebP. Maximum 5 MB per photo; up to 10 photos per unit.</p>
+        {images.length >= 10 && <p className="form-help">The maximum of 10 photos has been reached.</p>}
+        {uploadError && <p className="service-order-list-error" role="alert">{uploadError}</p>}
+      </div>
+      {images.length === 0 ? <p className="form-help">No images uploaded.</p> : (
+        <ul>
+          {images.map((image) => (
+            <li key={image.id}>
+              <span>Image {image.displayOrder + 1} · {image.contentType} · {(image.lengthBytes / 1024).toFixed(0)} KB </span>
+              <button type="button" className="secondary" onClick={() => requestImage(image.id, false)}>View photo</button>
+            </li>
+          ))}
+        </ul>
+      )}
       <ManagerCredentialsDialog
         open={credentialOpen}
         busy={credentialBusy}
         error={credentialError}
         credentialRole="Employee"
         onCancel={() => { setCredentialOpen(false); setPending(null); setUploadFile(null); setCredentialError(null); }}
-        onSubmit={loadImage}
+        onSubmit={submitCredentials}
       />
       {preview && (
         <div className="dialog-backdrop">
@@ -350,7 +379,7 @@ function RefurbishedUnitImageGallery({
             <img src={preview.url} alt={`Refurbished unit image ${preview.imageId}`} style={{ display: "block", maxWidth: "100%", maxHeight: "65vh", objectFit: "contain", margin: "0 auto" }} />
             <div className="dialog-actions">
               {!preview.original && <button type="button" className="secondary" onClick={() => requestImage(preview.imageId, true)}>View original</button>}
-              <button type="button" onClick={() => { URL.revokeObjectURL(preview.url); setPreview(null); }}>Close</button>
+              <button type="button" onClick={() => setPreview(null)}>Close</button>
             </div>
           </section>
         </div>
@@ -358,7 +387,6 @@ function RefurbishedUnitImageGallery({
     </>
   );
 }
-
 function HistoryList({ entries }: { entries: RefurbishedUnitDetails["acquisitionCostHistory"] }) {
   return <ul>{entries.map((entry) => <li key={entry.id}><strong>{money.format(entry.newAmount)}</strong> — {formatDateTime(entry.recordedAtUtc)} (Employee #{entry.employeeId}){entry.previousAmount !== null ? ` · Previous: ${money.format(entry.previousAmount)}` : " · Initial value"}{entry.reason ? ` · ${entry.reason}` : ""}</li>)}</ul>;
 }
