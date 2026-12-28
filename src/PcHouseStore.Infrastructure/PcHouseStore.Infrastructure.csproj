@@ -1,7 +1,8 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
-    <Compile Include="DependencyInjection.cs" />\n    <Compile Include="Media/RefurbishedUnitImageProcessor.cs" />
+    <Compile Include="DependencyInjection.cs" />
+    <Compile Include="Media/RefurbishedUnitImageProcessor.cs" />
     <Compile Include="Persistence/Configurations/AuthenticationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/CatalogueConfigurations.cs" />
     <Compile Include="Persistence/Configurations/InventoryConfigurations.cs" />
@@ -188,7 +189,9 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.8.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
-    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.14" />\n    <PackageReference Include="SkiaSharp" Version="3.119.0" />\n    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.0" />
+    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.14" />
+    <PackageReference Include="SkiaSharp" Version="3.119.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.0" />
   </ItemGroup>
 
   <PropertyGroup>

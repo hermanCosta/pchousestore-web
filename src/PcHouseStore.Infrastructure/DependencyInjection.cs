@@ -36,7 +36,9 @@ using PcHouseStore.Application.Refurbished.Details;
 using PcHouseStore.Application.Refurbished.Inspections;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
-using PcHouseStore.Infrastructure.Persistence.Repositories;\nusing PcHouseStore.Application.Refurbished.Images;\nusing PcHouseStore.Infrastructure.Media;
+using PcHouseStore.Infrastructure.Persistence.Repositories;
+using PcHouseStore.Application.Refurbished.Images;
+using PcHouseStore.Infrastructure.Media;
 
 namespace PcHouseStore.Infrastructure;
 
@@ -50,7 +52,8 @@ public static class DependencyInjection
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("ConnectionStrings:PcHouseStore is required.");
 
-        services.AddSingleton<IRefurbishedUnitImageProcessor, RefurbishedUnitImageProcessor>();\n        services.AddDbContext<PcHouseStoreDbContext>(options =>
+        services.AddSingleton<IRefurbishedUnitImageProcessor, RefurbishedUnitImageProcessor>();
+        services.AddDbContext<PcHouseStoreDbContext>(options =>
             options.UseNpgsql(connectionString).UseOpenIddict());
         services.AddDataProtection();
         services.AddSingleton(provider => new ServiceOrderHistoryCursor(
