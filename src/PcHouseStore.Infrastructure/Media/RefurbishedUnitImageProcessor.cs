@@ -9,6 +9,7 @@ public sealed class RefurbishedUnitImageProcessor(
 {
     public const int MaximumPixels = 20_000_000;
     public const int MaximumDimension = 8_000;
+    public const int MaximumDisplayDimension = 2_560;
     private const int MaximumProcessedBytes = RefurbishedUnitImageUploadValidator.MaximumUploadBytes;
 
     private static readonly int[] WebpQualities = [82, 75, 68, 60];
@@ -41,7 +42,24 @@ public sealed class RefurbishedUnitImageProcessor(
             if (bitmap is null || bitmap.Width != width || bitmap.Height != height)
                 return Invalid("image_decode_failed", "The uploaded file could not be decoded safely.");
 
-            using var image = SKImage.FromBitmap(bitmap);
+            var scale = Math.Min(1d, (double)MaximumDisplayDimension / Math.Max(width, height));
+            var processedWidth = Math.Max(1, (int)Math.Round(width * scale));
+            var processedHeight = Math.Max(1, (int)Math.Round(height * scale));
+
+            using var surface = SKSurface.Create(new SKImageInfo(
+                processedWidth, processedHeight, bitmap.ColorType, bitmap.AlphaType));
+            if (surface is null)
+                return Invalid("image_processing_failed", "The display image could not be allocated.");
+
+            surface.Canvas.Clear(SKColors.Transparent);
+            using var sourceImage = SKImage.FromBitmap(bitmap);
+            surface.Canvas.DrawImage(
+                sourceImage,
+                new SKRect(0, 0, processedWidth, processedHeight),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            surface.Canvas.Flush();
+
+            using var image = surface.Snapshot();
             foreach (var quality in WebpQualities)
             {
                 using var processedData = image.Encode(SKEncodedImageFormat.Webp, quality);
@@ -60,8 +78,8 @@ public sealed class RefurbishedUnitImageProcessor(
                     validation.DetectedContentType,
                     processedBytes,
                     "image/webp",
-                    width,
-                    height,
+                    processedWidth,
+                    processedHeight,
                     SHA256.HashData(originalBytes),
                     SHA256.HashData(processedBytes),
                     null,
