@@ -215,3 +215,37 @@ export async function getRefurbishedUnitDetails(
   if (!response.ok) throw await readError(response);
   return (await response.json()) as RefurbishedUnitDetails;
 }
+
+export async function getRefurbishedUnitImage(
+  unitId: string,
+  imageId: number,
+  original: boolean,
+  credentials: { employeeCode: string; password: string },
+): Promise<Blob> {
+  if (!unitId.trim() || !Number.isSafeInteger(imageId) || imageId <= 0) {
+    throw new TypeError("Valid refurbished unit and image identifiers are required.");
+  }
+  if (!credentials.employeeCode.trim() || !credentials.password) {
+    throw new TypeError("Fresh employee credentials are required.");
+  }
+  const token = await getShopAccessToken();
+  if (!token) throw new Error("Your Shop session has expired. Sign in again.");
+  const query = original ? "?representation=original" : "?representation=processed";
+  const response = await fetch(
+    `${apiBaseUrl}/api/v1/refurbished-units/${encodeURIComponent(unitId)}/images/${imageId}${query}`,
+    {
+      headers: {
+        Accept: "image/jpeg, image/png, image/webp",
+        Authorization: `Bearer ${token}`,
+        "X-Employee-Code": credentials.employeeCode,
+        "X-Employee-Password": credentials.password,
+      },
+    },
+  );
+  if (!response.ok) throw await readError(response);
+  const blob = await response.blob();
+  if (!blob.size || !["image/jpeg", "image/png", "image/webp"].includes(blob.type)) {
+    throw new Error("The API returned an invalid image representation.");
+  }
+  return blob;
+}

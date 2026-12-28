@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
+import ManagerCredentialsDialog, { type ManagerCredentials } from "../app/ManagerCredentialsDialog";
+import { getRefurbishedUnitImage } from "./refurbishedUnitApi";
 import {
   getRefurbishedUnitDetails,
   getRefurbishedUnitsPage,
@@ -273,6 +275,87 @@ function RefurbishedUnitDetailsPanel({ details }: { details: RefurbishedUnitDeta
         {details.images.length === 0 ? <p className="form-help">No images uploaded.</p> : <ul>{details.images.map((image) => <li key={image.id}>{image.contentType} · {(image.lengthBytes / 1024).toFixed(0)} KB · Image {image.displayOrder + 1}</li>)}</ul>}
       </DetailSection>
     </div>
+  );
+}
+
+function RefurbishedUnitImageGallery({
+  unitId,
+  images,
+}: {
+  unitId: string;
+  images: RefurbishedUnitDetails["images"];
+}) {
+  const [credentialOpen, setCredentialOpen] = useState(false);
+  const [credentialBusy, setCredentialBusy] = useState(false);
+  const [credentialError, setCredentialError] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ imageId: number; original: boolean } | null>(null);
+  const [preview, setPreview] = useState<{ url: string; original: boolean; imageId: number } | null>(null);
+
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview.url);
+  }, [preview]);
+
+  function requestImage(imageId: number, original: boolean) {
+    setPending({ imageId, original });
+    setCredentialError(null);
+    setCredentialOpen(true);
+  }
+
+  async function loadImage(credentials: ManagerCredentials): Promise<boolean> {
+    if (!pending) return false;
+    setCredentialBusy(true);
+    setCredentialError(null);
+    try {
+      const blob = await getRefurbishedUnitImage(unitId, pending.imageId, pending.original, credentials);
+      const url = URL.createObjectURL(blob);
+      setPreview((current) => {
+        if (current) URL.revokeObjectURL(current.url);
+        return { url, original: pending.original, imageId: pending.imageId };
+      });
+      setCredentialOpen(false);
+      setPending(null);
+      return true;
+    } catch (cause) {
+      setCredentialError(cause instanceof Error ? cause.message : "The image could not be loaded.");
+      return false;
+    } finally {
+      setCredentialBusy(false);
+    }
+  }
+
+  if (images.length === 0) return <p className="form-help">No images uploaded.</p>;
+
+  return (
+    <>
+      <ul>
+        {images.map((image) => (
+          <li key={image.id}>
+            <span>Image {image.displayOrder + 1} · {image.contentType} · {(image.lengthBytes / 1024).toFixed(0)} KB </span>
+            <button type="button" className="secondary" onClick={() => requestImage(image.id, false)}>View photo</button>
+          </li>
+        ))}
+      </ul>
+      <ManagerCredentialsDialog
+        open={credentialOpen}
+        busy={credentialBusy}
+        error={credentialError}
+        credentialRole="Employee"
+        onCancel={() => { setCredentialOpen(false); setPending(null); setCredentialError(null); }}
+        onSubmit={loadImage}
+      />
+      {preview && (
+        <div className="dialog-backdrop">
+          <section className="credential-dialog" role="dialog" aria-modal="true" aria-label="Refurbished unit image preview">
+            <h2>Image {preview.imageId} · {preview.original ? "Original evidence" : "Processed preview"}</h2>
+            <img src={preview.url} alt={`Refurbished unit image ${preview.imageId}`} style={{ display: "block", maxWidth: "100%", maxHeight: "65vh", objectFit: "contain", margin: "0 auto" }} />
+            <div className="dialog-actions">
+              {!preview.original && <button type="button" className="secondary" onClick={() => requestImage(preview.imageId, true)}>View original</button>}
+              <button type="button" onClick={() => { URL.revokeObjectURL(preview.url); setPreview(null); }}>Close</button>
+            </div>
+          </section>
+        </div>
+      )}
+    </>
   );
 }
 
