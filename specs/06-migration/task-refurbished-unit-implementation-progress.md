@@ -9,6 +9,7 @@
 - Typed category attributes, unit accessories, append-only events, acquisition-cost and sale-price history.
 - Immutable inspection snapshots and versioned, Company/category-scoped inspection checklist definitions. Checklist content and version lifecycle are controlled outside PcHouseStore; the application consumes the externally maintained active definition and snapshots its version, item names, required flags and submitted results for auditability. PcHouseStore does not provide checklist authoring, version creation, activation or retirement.
 - Private BYTEA image storage and unit-image ownership metadata.
+- PostgreSQL image-persistence integration coverage for concurrent uploads at the 10-photo boundary, transaction rollback when ownership insertion fails, Company/Shop isolation, and database-trigger rejection of UPDATE/DELETE against both original/processed blobs and the immutable unit-image ownership record. The fixture installs the DATA-05 image-limit and evidence-immutability triggers; these tests are committed but have not been executed locally.
 - Company-safe composite keys and foreign keys for Product, Shop, grade, Employee, unit, attribute definition, checklist and image ownership.
 - Unit status/current-Shop checks, serialized Product eligibility marker, normalized manufacturer/serial uniqueness, typed-value shape checks, and relevant lookup/history indexes.
 - DbContext guards against physical RefurbishedUnit deletion and mutation/deletion of append-only inspection, history and image evidence.
