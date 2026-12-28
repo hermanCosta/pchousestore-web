@@ -67,6 +67,7 @@ public static class DependencyInjection
         services.TryAddScoped<IRefurbishedUnitDetailsQueryHandler, RefurbishedUnitDetailsQueryHandler>();
         services.TryAddSingleton<RefurbishedUnitInspectionValidator>();
         services.TryAddSingleton<IRefurbishedUnitImageUploadValidator, RefurbishedUnitImageUploadValidator>();
+        services.TryAddScoped<IRefurbishedUnitImageUploadCommandHandler, RefurbishedUnitImageUploadCommandHandler>();
         services.TryAddScoped<IRefurbishedUnitInspectionCommandHandler, RefurbishedUnitInspectionCommandHandler>();
         services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
         services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();

@@ -132,6 +132,7 @@
     <Compile Include="Persistence/Repositories/RefurbishedUnitListRepository.cs" />
     <Compile Include="Persistence/Repositories/RefurbishedUnitDetailsRepository.cs" />
     <Compile Include="Persistence/Repositories/RefurbishedUnitInspectionRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitImageUploadRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderEditRepository.cs" />
     <Compile Include="Persistence/Repositories/SaleCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/SaleListRepository.cs" />

@@ -37,9 +37,10 @@ The following SQL files are implementation sources to be incorporated into the g
 ## Not yet implemented
 
 - Checklist administration is explicitly outside the PcHouseStore scope. The external owner/process and the mechanism used to provision or synchronize checklist definitions into the database remain to be specified; do not add application CRUD, activation or retirement workflows.
-- Image upload API and persistence workflow, plus private image retrieval endpoint.
+- Private image retrieval endpoint.
 - Application-level image upload validation checks JPEG, PNG and WebP signatures and enforces the DATA-05-specific 5 MB upload limit; the browser MIME header is not trusted.
-- Infrastructure image processing uses SkiaSharp to decode the actual payload, reject corrupt data and images exceeding 20 megapixels or 8,000 pixels on either side, and generate a WebP display derivative while preserving the exact original bytes. The derivative is encoded with a descending quality fallback and must also fit the 5 MB stored-image limit. SHA-256 and dimensions are returned independently for both representations; re-encoding removes source metadata such as EXIF/GPS from the derivative. This is a processing service only; upload API, persistence orchestration and private retrieval remain pending.
+- Infrastructure image processing uses SkiaSharp to decode the actual payload, reject corrupt data and images exceeding 20 megapixels or 8,000 pixels on either side, and generate a WebP display derivative while preserving the exact original bytes. The derivative is encoded with a descending quality fallback and must also fit the 5 MB stored-image limit. SHA-256 and dimensions are returned independently for both representations; re-encoding removes source metadata such as EXIF/GPS from the derivative.
+- Protected multipart image upload endpoint requires fresh employee credentials, validates file signature and actual decodability, locks the unit to enforce the 10-image limit, and persists original and processed BLOBs plus one immutable ownership record atomically. Both stored representations retain independent MIME, length and SHA-256 values.
 - EF migration generation, model snapshot update, PostgreSQL application and integration tests for registration, checklist snapshot and re-inspection workflows.
 - Deferred required-attribute completeness enforcement at transaction commit.
 - Full lifecycle/deferred integrity triggers for reservation, ownership, transfer, handover, return, restock and disposal.

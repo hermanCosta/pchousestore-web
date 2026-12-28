@@ -1,5 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http.Features;
+using PcHouseStore.Application.Refurbished.Images;
 using PcHouseStore.Application.Refurbished.Listing;
 using PcHouseStore.Application.Refurbished.Details;
 using PcHouseStore.Application.Refurbished.Registration;
@@ -15,6 +17,7 @@ public static class RefurbishedUnitEndpoints
         group.MapGet("", ListAsync);
         group.MapGet("/{refurbishedUnitId:long}", GetDetailsAsync);
         group.MapPost("", RegisterAsync);
+        group.MapPost("/{refurbishedUnitId:long}/images", UploadImageAsync);
         return routes;
     }
 
@@ -225,6 +228,53 @@ public static class RefurbishedUnitEndpoints
         }
     }
 
+    private static async Task<IResult> UploadImageAsync(
+        long refurbishedUnitId, HttpContext context,
+        IRefurbishedUnitImageUploadCommandHandler handler, ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        const long maximumRequestBytes = RefurbishedUnitImageUploadValidator.MaximumUploadBytes + 64 * 1024;
+        var sizeFeature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
+        if (sizeFeature is { IsReadOnly: false }) sizeFeature.MaxRequestBodySize = maximumRequestBytes;
+        if (context.Request.ContentLength is > maximumRequestBytes)
+            return Problem(context, 413, "file_too_large", "The image upload must not exceed 5 MB.");
+        try
+        {
+            if (!context.Request.HasFormContentType)
+                return Problem(context, 400, "multipart_required", "A multipart/form-data request is required.");
+            var form = await context.Request.ReadFormAsync(cancellationToken);
+            if (form.Files.Count != 1)
+                return Problem(context, 400, "single_image_required", "Upload exactly one image file.");
+            var file = form.Files[0];
+            if (file.Length <= 0 || file.Length > RefurbishedUnitImageUploadValidator.MaximumUploadBytes)
+                return Problem(context, file.Length > RefurbishedUnitImageUploadValidator.MaximumUploadBytes ? 413 : 400,
+                    file.Length > RefurbishedUnitImageUploadValidator.MaximumUploadBytes ? "file_too_large" : "empty_file",
+                    "The image file must contain between 1 byte and 5 MB.");
+            await using var stream = file.OpenReadStream();
+            using var buffer = new MemoryStream((int)file.Length);
+            await stream.CopyToAsync(buffer, cancellationToken);
+            if (buffer.Length != file.Length || buffer.Length > RefurbishedUnitImageUploadValidator.MaximumUploadBytes)
+                return Problem(context, 400, "invalid_upload", "The uploaded image could not be read completely.");
+            var employeeCode = form["employeeCode"].ToString();
+            var employeePassword = form["employeePassword"].ToString();
+            var result = await handler.HandleAsync(new UploadRefurbishedUnitImageCommand(
+                refurbishedUnitId, buffer.ToArray(),
+                string.IsNullOrWhiteSpace(employeeCode) || string.IsNullOrWhiteSpace(employeePassword)
+                    ? null : new EmployeeCredentialChallenge(employeeCode, employeePassword)), cancellationToken);
+            return Results.Json(result, statusCode: 201);
+        }
+        catch (RefurbishedUnitImageUploadException exception)
+        {
+            return Results.Json(new { code = exception.Code, message = exception.Message }, statusCode: exception.StatusCode);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("RefurbishedUnitImages").LogError(exception,
+                "RefurbishedUnit image upload failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Problem(context, 500, "internal_error", "The RefurbishedUnit image could not be uploaded.");
+        }
+    }
     private static IResult Problem(HttpContext context, int status, string code, string detail) =>
         Results.Problem(statusCode: status, title: code, detail: detail,
             extensions: new Dictionary<string, object?> { ["code"] = code, ["traceId"] = context.TraceIdentifier });
