@@ -69,6 +69,7 @@ public static class DependencyInjection
         services.AddScoped<IRefurbishedUnitDetailsRepository, RefurbishedUnitDetailsRepository>();
         services.AddScoped<IRefurbishedUnitInspectionRepository, RefurbishedUnitInspectionRepository>();
         services.AddScoped<IRefurbishedUnitImageUploadRepository, RefurbishedUnitImageUploadRepository>();
+        services.AddScoped<IRefurbishedUnitImageQueryRepository, RefurbishedUnitImageQueryRepository>();
         services.AddScoped<IServiceOrderEditRepository, ServiceOrderEditRepository>();
         services.AddScoped<ISaleCreationRepository, SaleCreationRepository>();
         services.AddScoped<IPaymentReceiptRepository, PaymentReceiptRepository>();

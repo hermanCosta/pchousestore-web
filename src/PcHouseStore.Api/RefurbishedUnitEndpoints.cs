@@ -18,6 +18,7 @@ public static class RefurbishedUnitEndpoints
         group.MapGet("/{refurbishedUnitId:long}", GetDetailsAsync);
         group.MapPost("", RegisterAsync);
         group.MapPost("/{refurbishedUnitId:long}/images", UploadImageAsync);
+        group.MapGet("/{refurbishedUnitId:long}/images/{imageId:long}", GetImageAsync);
         return routes;
     }
 
@@ -273,6 +274,45 @@ public static class RefurbishedUnitEndpoints
             loggerFactory.CreateLogger("RefurbishedUnitImages").LogError(exception,
                 "RefurbishedUnit image upload failed. TraceId: {TraceId}", context.TraceIdentifier);
             return Problem(context, 500, "internal_error", "The RefurbishedUnit image could not be uploaded.");
+        }
+    }
+    private static async Task<IResult> GetImageAsync(
+        long refurbishedUnitId, long imageId, HttpContext context,
+        IRefurbishedUnitImageQueryHandler handler, ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (refurbishedUnitId <= 0 || imageId <= 0)
+            return Problem(context, 400, "invalid_image_reference", "Valid unit and image identifiers are required.");
+        var representation = context.Request.Query["representation"].ToString();
+        if (string.IsNullOrWhiteSpace(representation)) representation = "processed";
+        if (!string.Equals(representation, "processed", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(representation, "original", StringComparison.OrdinalIgnoreCase))
+            return Problem(context, 400, "invalid_image_representation", "Representation must be processed or original.");
+        var employeeCode = context.Request.Headers["X-Employee-Code"].ToString();
+        var employeePassword = context.Request.Headers["X-Employee-Password"].ToString();
+        try
+        {
+            var image = await handler.HandleAsync(new GetRefurbishedUnitImageQuery(
+                refurbishedUnitId, imageId, string.Equals(representation, "original", StringComparison.OrdinalIgnoreCase),
+                new EmployeeCredentialChallenge(employeeCode, employeePassword)), cancellationToken);
+            if (image is null) return Problem(context, 404, "image_not_found", "The image was not found in the active Shop.");
+            context.Response.Headers.CacheControl = "private, no-store, max-age=0";
+            context.Response.Headers.Pragma = "no-cache";
+            context.Response.Headers.Expires = "0";
+            context.Response.Headers.ETag = $"\"{Convert.ToHexString(image.Sha256).ToLowerInvariant()}\"";
+            context.Response.Headers.XContentTypeOptions = "nosniff";
+            return Results.File(image.Content, image.ContentType, enableRangeProcessing: false);
+        }
+        catch (RefurbishedUnitImageQueryException exception)
+        {
+            return Problem(context, exception.StatusCode, exception.Code, exception.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("RefurbishedUnitImages").LogError(exception,
+                "RefurbishedUnit image retrieval failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Problem(context, 500, "internal_error", "The RefurbishedUnit image could not be retrieved.");
         }
     }
     private static IResult Problem(HttpContext context, int status, string code, string detail) =>

@@ -19,7 +19,7 @@ public enum EmployeeProtectedOperation
     ServiceDepositForfeit, DailyCashOpen, DailyCashMovement, DailyCashClose, DailyCashCorrection,
     PaymentRefundCreate, PaymentRefundSettle, PaymentRefundVoid, FinancialReconciliationRun,
     StockTransferCreate, StockTransferDispatch, StockTransferReceive,
-    StockTransferDiscrepancyRegister, StockTransferDiscrepancyResolve, RefurbishedUnitRegister, RefurbishedUnitInspect, RefurbishedUnitImageUpload
+    StockTransferDiscrepancyRegister, StockTransferDiscrepancyResolve, RefurbishedUnitRegister, RefurbishedUnitInspect, RefurbishedUnitImageUpload, RefurbishedUnitImageView
 }
 
 public static class ServiceOrderHistoryNotePermission
@@ -113,6 +113,11 @@ public static class RefurbishedUnitInspectPermission
 }
 
 public static class RefurbishedUnitImageUploadPermission
+{
+    public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is "EMPLOYEE" or "MANAGER" or "ADMIN";
+}
+
+public static class RefurbishedUnitImageViewPermission
 {
     public static bool IsAllowedProfile(string? profile) => profile?.Trim().ToUpperInvariant() is "EMPLOYEE" or "MANAGER" or "ADMIN";
 }
