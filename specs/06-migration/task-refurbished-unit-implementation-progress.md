@@ -9,6 +9,8 @@
 - Typed category attributes, unit accessories, append-only events, acquisition-cost and sale-price history.
 - Immutable inspection snapshots and versioned, Company/category-scoped inspection checklist definitions. Checklist content and version lifecycle are controlled outside PcHouseStore; the application consumes the externally maintained active definition and snapshots its version, item names, required flags and submitted results for auditability. PcHouseStore does not provide checklist authoring, version creation, activation or retirement.
 - Private BYTEA image storage and unit-image ownership metadata.
+- Protected multipart image upload and private retrieval endpoints require fresh employee credentials; upload persists original and processed BLOBs with one immutable ownership record, while retrieval selects only the requested representation and returns private no-store responses.
+- Multipart parsing is constrained to a 5 MB file plus bounded framing overhead, one file and two credential fields, bounded multipart headers/field lengths, and a 64 KiB in-memory form-buffer threshold. Malformed or over-limit multipart input returns a controlled 413 response; Kestrel's request-body limit is set when the hosting server exposes a writable limit feature.
 - PostgreSQL image-persistence integration coverage for concurrent uploads at the 10-photo boundary, transaction rollback when ownership insertion fails, Company/Shop isolation, and database-trigger rejection of UPDATE/DELETE against both original/processed blobs and the immutable unit-image ownership record. The fixture installs the DATA-05 image-limit and evidence-immutability triggers; these tests are committed but have not been executed locally.
 - Company-safe composite keys and foreign keys for Product, Shop, grade, Employee, unit, attribute definition, checklist and image ownership.
 - Unit status/current-Shop checks, serialized Product eligibility marker, normalized manufacturer/serial uniqueness, typed-value shape checks, and relevant lookup/history indexes.
@@ -39,9 +41,6 @@ The following SQL files are implementation sources to be incorporated into the g
 
 - Checklist administration is explicitly outside the PcHouseStore scope. The external owner/process and the mechanism used to provision or synchronize checklist definitions into the database remain to be specified; do not add application CRUD, activation or retirement workflows.
 
-- Application-level image upload validation checks JPEG, PNG and WebP signatures and enforces the DATA-05-specific 5 MB upload limit; the browser MIME header is not trusted.
-
-- Infrastructure image processing uses SkiaSharp to decode the actual payload, reject corrupt data and images exceeding 20 megapixels or 8,000 pixels on either side, then downscale the display derivative proportionally to a maximum 2,560-pixel long edge. The exact original bytes are preserved. The derivative is encoded as WebP using descending quality fallback and must fit the 5 MB stored-image limit. SHA-256 and processed dimensions are recorded independently; re-encoding strips source metadata such as EXIF/GPS.
 - EF migration generation, model snapshot update, PostgreSQL application and integration tests for registration, checklist snapshot and re-inspection workflows.
 - Deferred required-attribute completeness enforcement at transaction commit.
 - Full lifecycle/deferred integrity triggers for reservation, ownership, transfer, handover, return, restock and disposal.
