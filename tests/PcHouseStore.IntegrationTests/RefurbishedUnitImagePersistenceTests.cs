@@ -62,6 +62,86 @@ public sealed class RefurbishedUnitImagePersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task PostgreSql_RejectsUpdatesAndDeletesOfStoredImageAndOwnershipEvidence()
+    {
+        var fixture = await CreateFixtureAsync();
+        try
+        {
+            await using (var context = CreateContext(fixture.ConnectionString))
+            {
+                var repository = new RefurbishedUnitImageUploadRepository(
+                    context, new TestShopSession(fixture.CompanyId, fixture.ShopId), TimeProvider.System);
+                await repository.UploadAsync(fixture.UnitId, Image(15), Actor(fixture.EmployeeId));
+            }
+
+            long originalImageId;
+            long processedImageId;
+            await using (var connection = new NpgsqlConnection(fixture.ConnectionString))
+            {
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = """
+                    SELECT original_stored_image_id, processed_stored_image_id
+                    FROM refurbished_unit_image
+                    """;
+                await using var reader = await command.ExecuteReaderAsync();
+                Assert.True(await reader.ReadAsync());
+                originalImageId = reader.GetInt64(0);
+                processedImageId = reader.GetInt64(1);
+                Assert.False(await reader.ReadAsync());
+            }
+
+            foreach (var imageId in new[] { originalImageId, processedImageId })
+            {
+                await AssertEvidenceMutationRejectedAsync(
+                    fixture.ConnectionString,
+                    $"UPDATE stored_image SET content = decode('00', 'hex') WHERE id = {imageId}");
+                await AssertEvidenceMutationRejectedAsync(
+                    fixture.ConnectionString,
+                    $"DELETE FROM stored_image WHERE id = {imageId}");
+            }
+
+            await AssertEvidenceMutationRejectedAsync(
+                fixture.ConnectionString,
+                "UPDATE refurbished_unit_image SET display_order = display_order + 1");
+            await AssertEvidenceMutationRejectedAsync(
+                fixture.ConnectionString,
+                "DELETE FROM refurbished_unit_image");
+
+            await using var verification = new NpgsqlConnection(fixture.ConnectionString);
+            await verification.OpenAsync();
+            await using var verify = verification.CreateCommand();
+            verify.CommandText = """
+                SELECT
+                    (SELECT count(*) FROM stored_image) AS stored_image_count,
+                    (SELECT count(*) FROM refurbished_unit_image) AS ownership_count
+                """;
+            await using var result = await verify.ExecuteReaderAsync();
+            Assert.True(await result.ReadAsync());
+            Assert.Equal(2L, result.GetInt64(0));
+            Assert.Equal(1L, result.GetInt64(1));
+        }
+        finally
+        {
+            await DropFixtureAsync(fixture);
+        }
+    }
+
+    private static async Task AssertEvidenceMutationRejectedAsync(string connectionString, string sql)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(
+            () => command.ExecuteNonQueryAsync());
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Contains("immutable", exception.MessageText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [PostgreSqlFact]
     public async Task UploadAsync_OwnershipInsertFailureRollsBackBothStoredRepresentations()
     {
         var fixture = await CreateFixtureAsync();
@@ -300,6 +380,58 @@ public sealed class RefurbishedUnitImagePersistenceTests
                     ON refurbished_unit_image(original_stored_image_id);
                 CREATE UNIQUE INDEX uq_refurbished_unit_image_processed_stored_image
                     ON refurbished_unit_image(processed_stored_image_id);
+
+                CREATE OR REPLACE FUNCTION enforce_refurbished_unit_image_limit()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                AS $
+                DECLARE
+                    locked_unit_id BIGINT;
+                    image_count INTEGER;
+                BEGIN
+                    SELECT id INTO locked_unit_id
+                    FROM refurbished_unit
+                    WHERE id = NEW.refurbished_unit_id
+                      AND company_id = NEW.company_id
+                    FOR UPDATE;
+
+                    IF NOT FOUND THEN
+                        RAISE EXCEPTION 'RefurbishedUnit was not found in the image Company'
+                            USING ERRCODE = '23503';
+                    END IF;
+
+                    SELECT count(*) INTO image_count
+                    FROM refurbished_unit_image
+                    WHERE refurbished_unit_id = NEW.refurbished_unit_id
+                      AND company_id = NEW.company_id;
+
+                    IF image_count >= 10 THEN
+                        RAISE EXCEPTION 'A RefurbishedUnit may have at most 10 images'
+                            USING ERRCODE = '23514';
+                    END IF;
+
+                    RETURN NEW;
+                END;
+                $;
+                CREATE TRIGGER trg_refurbished_unit_image_limit
+                BEFORE INSERT ON refurbished_unit_image
+                FOR EACH ROW EXECUTE FUNCTION enforce_refurbished_unit_image_limit();
+
+                CREATE OR REPLACE FUNCTION reject_refurbished_image_evidence_mutation()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                AS $
+                BEGIN
+                    RAISE EXCEPTION 'Stored image evidence is immutable'
+                        USING ERRCODE = '23514';
+                END;
+                $;
+                CREATE TRIGGER trg_stored_image_immutable
+                BEFORE UPDATE OR DELETE ON stored_image
+                FOR EACH ROW EXECUTE FUNCTION reject_refurbished_image_evidence_mutation();
+                CREATE TRIGGER trg_refurbished_unit_image_immutable
+                BEFORE UPDATE OR DELETE ON refurbished_unit_image
+                FOR EACH ROW EXECUTE FUNCTION reject_refurbished_image_evidence_mutation();
                 """;
             await command.ExecuteNonQueryAsync();
 
