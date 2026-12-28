@@ -384,7 +384,7 @@ public sealed class RefurbishedUnitImagePersistenceTests
                 CREATE OR REPLACE FUNCTION enforce_refurbished_unit_image_limit()
                 RETURNS trigger
                 LANGUAGE plpgsql
-                AS $
+                AS $$
                 DECLARE
                     locked_unit_id BIGINT;
                     image_count INTEGER;
@@ -412,7 +412,7 @@ public sealed class RefurbishedUnitImagePersistenceTests
 
                     RETURN NEW;
                 END;
-                $;
+                $$;
                 CREATE TRIGGER trg_refurbished_unit_image_limit
                 BEFORE INSERT ON refurbished_unit_image
                 FOR EACH ROW EXECUTE FUNCTION enforce_refurbished_unit_image_limit();
@@ -420,12 +420,12 @@ public sealed class RefurbishedUnitImagePersistenceTests
                 CREATE OR REPLACE FUNCTION reject_refurbished_image_evidence_mutation()
                 RETURNS trigger
                 LANGUAGE plpgsql
-                AS $
+                AS $$
                 BEGIN
                     RAISE EXCEPTION 'Stored image evidence is immutable'
                         USING ERRCODE = '23514';
                 END;
-                $;
+                $$;
                 CREATE TRIGGER trg_stored_image_immutable
                 BEFORE UPDATE OR DELETE ON stored_image
                 FOR EACH ROW EXECUTE FUNCTION reject_refurbished_image_evidence_mutation();
