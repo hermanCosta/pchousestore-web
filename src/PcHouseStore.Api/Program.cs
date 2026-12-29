@@ -104,6 +104,16 @@ builder.Services.AddScoped<IPasswordHasher<EmployeeRecord>, PasswordHasher<Emplo
 builder.Services.AddHostedService<OidcClientRegistration>();
 builder.Services.AddRateLimiter(options =>
 {
+    options.AddPolicy("refurbished-image-upload-concurrency", context =>
+        RateLimitPartition.GetConcurrencyLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new ConcurrencyLimiterOptions
+            {
+                PermitLimit = 2,
+                QueueLimit = 0,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst
+            }));
+
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
     {
         var path = context.Request.Path.Value ?? string.Empty;
