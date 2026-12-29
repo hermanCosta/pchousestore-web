@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
@@ -13,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using PcHouseStore.Api;
 using PcHouseStore.Application.Refurbished.Images;
+using PcHouseStore.Application.Refurbished.Inspections;
 
 namespace PcHouseStore.IntegrationTests;
 
@@ -215,9 +217,40 @@ public sealed class RefurbishedUnitImageUploadHttpTests
         Assert.Contains("no-store", response.Headers.CacheControl!.ToString(), StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task InspectionEndpoint_RejectsNullChecklistResultEntries()
+    {
+        var inspectionHandler = new StubInspectionHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), inspectionHandler: inspectionHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        using var content = new StringContent(
+            """
+            {
+              "conditionGradeId": 2,
+              "results": [null],
+              "employeeCode": "EMP001",
+              "employeePassword": "employee-secret"
+            }
+            """,
+            Encoding.UTF8,
+            "application/json");
+
+        var response = await client.PostAsync(
+            "/api/v1/refurbished-units/41/inspections",
+            content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(inspectionHandler.LastCommand);
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("invalid_request", json.RootElement.GetProperty("code").GetString());
+    }
+
     private static TestServer CreateServer(
         StubImageUploadHandler handler,
-        StubImageQueryHandler? queryHandler = null)
+        StubImageQueryHandler? queryHandler = null,
+        StubInspectionHandler? inspectionHandler = null)
     {
         var builder = new WebHostBuilder()
             .ConfigureServices(services =>
@@ -240,6 +273,7 @@ public sealed class RefurbishedUnitImageUploadHttpTests
                             _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiter())));
                 services.AddSingleton<IRefurbishedUnitImageUploadCommandHandler>(handler);
                 services.AddSingleton<IRefurbishedUnitImageQueryHandler>(queryHandler ?? new StubImageQueryHandler());
+                services.AddSingleton<IRefurbishedUnitInspectionCommandHandler>(inspectionHandler ?? new StubInspectionHandler());
             })
             .Configure(app =>
             {
@@ -247,7 +281,11 @@ public sealed class RefurbishedUnitImageUploadHttpTests
                 app.UseRateLimiter();
                 app.UseAuthentication();
                 app.UseAuthorization();
-                app.UseEndpoints(endpoints => endpoints.MapRefurbishedUnitEndpoints());
+                app.UseEndpoints(endpoints =>
+                {
+                    endpoints.MapRefurbishedUnitEndpoints();
+                    endpoints.MapRefurbishedUnitInspectionEndpoints();
+                });
             });
 
         return new TestServer(builder);
@@ -327,6 +365,20 @@ public sealed class RefurbishedUnitImageUploadHttpTests
             return Task.FromResult<RefurbishedUnitImageContentDto?>(query.Original
                 ? new RefurbishedUnitImageContentDto(OriginalBytes, "image/png", OriginalHash)
                 : new RefurbishedUnitImageContentDto(ProcessedBytes, "image/webp", ProcessedHash));
+        }
+    }
+
+    private sealed class StubInspectionHandler : IRefurbishedUnitInspectionCommandHandler
+    {
+        public SubmitRefurbishedUnitInspectionCommand? LastCommand { get; private set; }
+
+        public Task<RefurbishedUnitInspectionSubmittedDto> HandleAsync(
+            SubmitRefurbishedUnitInspectionCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            LastCommand = command;
+            return Task.FromResult(new RefurbishedUnitInspectionSubmittedDto(
+                "1", command.RefurbishedUnitId.ToString(), "v1", "PASSED", "AVAILABLE", DateTime.UtcNow));
         }
     }
 
