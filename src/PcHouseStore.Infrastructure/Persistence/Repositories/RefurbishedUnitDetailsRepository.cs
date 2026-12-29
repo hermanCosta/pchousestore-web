@@ -88,13 +88,19 @@ public sealed class RefurbishedUnitDetailsRepository(PcHouseStoreDbContext dbCon
 
         var inspections = await (
             from inspection in dbContext.RefurbishedUnitInspections.AsNoTracking()
+            join employee in dbContext.Employees.AsNoTracking()
+                on new { Id = inspection.EmployeeId, inspection.CompanyId } equals new { Id = employee.Id, employee.CompanyId }
+            join person in dbContext.People.AsNoTracking()
+                on new { Id = employee.PersonId, employee.CompanyId } equals new { Id = (long?)person.Id, person.CompanyId } into personJoin
+            from person in personJoin.DefaultIfEmpty()
             join grade in dbContext.RefurbishedConditionGrades.AsNoTracking()
                 on new { Id = inspection.ConditionGradeId, inspection.CompanyId } equals new { Id = grade.Id, grade.CompanyId }
             where inspection.CompanyId == companyId && inspection.RefurbishedUnitId == refurbishedUnitId
             orderby inspection.InspectedAt descending, inspection.Id descending
             select new RefurbishedUnitInspectionDto(
-                inspection.Id, inspection.ShopId, inspection.EmployeeId, grade.Code,
-                inspection.FunctionalTestStatus, inspection.ChecklistVersion,
+                inspection.Id, inspection.ShopId, inspection.EmployeeId,
+                person == null ? $"Employee #{inspection.EmployeeId}" : person.FirstName + " " + person.LastName,
+                grade.Code, inspection.FunctionalTestStatus, inspection.ChecklistVersion,
                 inspection.RequiredItemConfigurationSnapshotJson, inspection.ChecklistResultsJson,
                 inspection.KnownCosmeticDefects, inspection.MissingAccessoriesJson,
                 inspection.InspectedAt, inspection.Notes))

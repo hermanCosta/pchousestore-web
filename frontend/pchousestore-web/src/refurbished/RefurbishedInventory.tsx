@@ -265,8 +265,36 @@ function RefurbishedUnitDetailsPanel({ details, onImagesChanged }: { details: Re
       <DetailSection title="Sale price history">
         {details.salePriceHistory.length === 0 ? <p className="form-help">No sale price history.</p> : <HistoryList entries={details.salePriceHistory} />}
       </DetailSection>
-      <DetailSection title="Inspections">
-        {details.inspections.length === 0 ? <p className="form-help">No inspections recorded.</p> : <ul>{details.inspections.map((inspection) => <li key={inspection.id}><strong>{formatDateTime(inspection.inspectedAtUtc)}</strong> — Grade {inspection.gradeCode}, {formatStatus(inspection.functionalTestStatus)}. {inspection.notes ?? ""}<details><summary>Checklist snapshot</summary><pre>{inspection.checklistResultsJson}</pre></details></li>)}</ul>}
+      <DetailSection title="Inspection history">
+        {details.inspections.length === 0 ? <p className="form-help">No inspections recorded.</p> : (
+          <ol>
+            {details.inspections.map((inspection) => (
+              <li key={inspection.id}>
+                <h4>{formatDateTime(inspection.inspectedAtUtc)} · {formatStatus(inspection.functionalTestStatus)}</h4>
+                <dl className="shop-profile">
+                  <div><dt>Responsible employee</dt><dd>{inspection.employeeName} (#{inspection.employeeId})</dd></div>
+                  <div><dt>Shop</dt><dd>#{inspection.shopId}</dd></div>
+                  <div><dt>Condition grade</dt><dd>{inspection.gradeCode}</dd></div>
+                  <div><dt>Checklist version</dt><dd>{inspection.checklistVersion}</dd></div>
+                </dl>
+                <p><strong>Known cosmetic defects:</strong> {inspection.knownCosmeticDefects || "None recorded"}</p>
+                <details>
+                  <summary>Immutable checklist configuration snapshot</summary>
+                  <pre>{formatSnapshot(inspection.requiredItemConfigurationSnapshotJson)}</pre>
+                </details>
+                <details>
+                  <summary>Recorded checklist results</summary>
+                  <pre>{formatSnapshot(inspection.checklistResultsJson)}</pre>
+                </details>
+                <details>
+                  <summary>Missing accessories snapshot</summary>
+                  <pre>{formatSnapshot(inspection.missingAccessoriesJson)}</pre>
+                </details>
+                {inspection.notes && <p><strong>Inspection notes:</strong> {inspection.notes}</p>}
+              </li>
+            ))}
+          </ol>
+        )}
       </DetailSection>
       <DetailSection title="Event history">
         {details.events.length === 0 ? <p className="form-help">No events recorded.</p> : <ul>{details.events.map((event) => <li key={event.id}><strong>{formatDateTime(event.occurredAtUtc)}</strong> — {formatStatus(event.eventType)} (Employee #{event.employeeId}). {event.reason}</li>)}</ul>}
@@ -393,6 +421,14 @@ function HistoryList({ entries }: { entries: RefurbishedUnitDetails["acquisition
 
 function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return <section className="catalogue-results"><h3>{title}</h3>{children}</section>;
+}
+
+function formatSnapshot(value: string): string {
+  try {
+    return JSON.stringify(JSON.parse(value) as unknown, null, 2);
+  } catch {
+    return value;
+  }
 }
 
 function formatAttribute(attribute: RefurbishedUnitDetails["attributes"][number]): string {
