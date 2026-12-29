@@ -12,6 +12,8 @@ DECLARE
     unit_status TEXT;
     unit_shop_id BIGINT;
     has_mandatory_failure BOOLEAN;
+    has_mandatory_incomplete BOOLEAN;
+    expected_functional_status TEXT;
 BEGIN
     IF EXISTS (
         SELECT 1
@@ -43,6 +45,26 @@ BEGIN
             USING ERRCODE = '23514';
     END IF;
 
+    IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(NEW.required_item_configuration_snapshot_json) AS required_item(value)
+        LEFT JOIN jsonb_array_elements(NEW.checklist_results_json) AS result_item(value)
+          ON result_item.value ->> 'item_id' = required_item.value ->> 'item_id'
+        WHERE result_item.value IS NULL
+           OR result_item.value ->> 'name' IS DISTINCT FROM required_item.value ->> 'name'
+           OR result_item.value ->> 'required' IS DISTINCT FROM required_item.value ->> 'required'
+           OR result_item.value ->> 'display_order' IS DISTINCT FROM required_item.value ->> 'display_order'
+    ) OR EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(NEW.checklist_results_json) AS result_item(value)
+        LEFT JOIN jsonb_array_elements(NEW.required_item_configuration_snapshot_json) AS required_item(value)
+          ON required_item.value ->> 'item_id' = result_item.value ->> 'item_id'
+        WHERE required_item.value IS NULL
+    ) THEN
+        RAISE EXCEPTION 'Inspection results must exactly match the immutable checklist item snapshot'
+            USING ERRCODE = '23514';
+    END IF;
+
     SELECT status, current_shop_id
     INTO unit_status, unit_shop_id
     FROM refurbished_unit
@@ -58,14 +80,35 @@ BEGIN
     SELECT EXISTS (
         SELECT 1
         FROM jsonb_array_elements(NEW.required_item_configuration_snapshot_json) AS required_item(value)
-        LEFT JOIN jsonb_array_elements(NEW.checklist_results_json) AS result_item(value)
+        JOIN jsonb_array_elements(NEW.checklist_results_json) AS result_item(value)
           ON result_item.value ->> 'item_id' = required_item.value ->> 'item_id'
         WHERE required_item.value ->> 'required' = 'true'
-          AND COALESCE(result_item.value ->> 'result', 'NOT_TESTED') <> 'PASS'
+          AND result_item.value ->> 'result' = 'FAIL'
     )
     INTO has_mandatory_failure;
 
-    IF NEW.functional_test_status <> 'PASSED' OR has_mandatory_failure THEN
+    SELECT EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(NEW.required_item_configuration_snapshot_json) AS required_item(value)
+        JOIN jsonb_array_elements(NEW.checklist_results_json) AS result_item(value)
+          ON result_item.value ->> 'item_id' = required_item.value ->> 'item_id'
+        WHERE required_item.value ->> 'required' = 'true'
+          AND result_item.value ->> 'result' = 'NOT_TESTED'
+    )
+    INTO has_mandatory_incomplete;
+
+    expected_functional_status := CASE
+        WHEN has_mandatory_failure THEN 'FAILED'
+        WHEN has_mandatory_incomplete THEN 'NOT_TESTED'
+        ELSE 'PASSED'
+    END;
+
+    IF NEW.functional_test_status <> expected_functional_status THEN
+        RAISE EXCEPTION 'Inspection functional status does not match its mandatory checklist results'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF expected_functional_status <> 'PASSED' THEN
         UPDATE refurbished_unit
         SET status = 'QUARANTINED',
             updated_at = NEW.inspected_at,
