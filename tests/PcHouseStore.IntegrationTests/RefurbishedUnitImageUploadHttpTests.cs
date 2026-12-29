@@ -1,0 +1,221 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using PcHouseStore.Api;
+using PcHouseStore.Application.Refurbished.Images;
+
+namespace PcHouseStore.IntegrationTests;
+
+public sealed class RefurbishedUnitImageUploadHttpTests
+{
+    private const string ShopSessionHeader = "X-Test-Shop-Session";
+    private const string EmployeeCode = "EMP001";
+    private const string EmployeePassword = "employee-secret";
+
+    [Fact]
+    public async Task UploadEndpoint_RequiresAuthenticatedShopSession()
+    {
+        var handler = new StubImageUploadHandler();
+        using var server = CreateServer(handler);
+        using var client = server.CreateClient();
+        using var content = CreateMultipartContent(PngBytes());
+
+        var response = await client.PostAsync("/api/v1/refurbished-units/41/images", content);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(handler.LastCommand);
+    }
+
+    [Fact]
+    public async Task UploadEndpoint_ForwardsFreshEmployeeCredentialsAndReturnsCreatedImage()
+    {
+        var handler = new StubImageUploadHandler();
+        using var server = CreateServer(handler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        using var content = CreateMultipartContent(PngBytes(), EmployeeCode, EmployeePassword);
+
+        var response = await client.PostAsync("/api/v1/refurbished-units/41/images", content);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(handler.LastCommand);
+        Assert.Equal(41, handler.LastCommand.RefurbishedUnitId);
+        Assert.Equal(PngBytes(), handler.LastCommand.Content);
+        Assert.Equal(EmployeeCode, handler.LastCommand.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal(EmployeePassword, handler.LastCommand.EmployeeCredentials.Password);
+
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("901", json.RootElement.GetProperty("imageId").GetString());
+        Assert.Equal("41", json.RootElement.GetProperty("refurbishedUnitId").GetString());
+        Assert.DoesNotContain(EmployeePassword, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UploadEndpoint_MapsMissingEmployeeCredentialsToUnauthorized()
+    {
+        var handler = new StubImageUploadHandler();
+        using var server = CreateServer(handler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        using var content = CreateMultipartContent(PngBytes());
+
+        var response = await client.PostAsync("/api/v1/refurbished-units/41/images", content);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.NotNull(handler.LastCommand);
+        Assert.Null(handler.LastCommand.EmployeeCredentials);
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("invalid_employee_credentials", json.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task UploadEndpoint_MapsRejectedEmployeeCredentialsToUnauthorized()
+    {
+        var handler = new StubImageUploadHandler();
+        using var server = CreateServer(handler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        using var content = CreateMultipartContent(PngBytes(), EmployeeCode, "wrong-password");
+
+        var response = await client.PostAsync("/api/v1/refurbished-units/41/images", content);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.NotNull(handler.LastCommand);
+        Assert.Equal("wrong-password", handler.LastCommand.EmployeeCredentials!.Password);
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("employee_credentials_invalid", json.RootElement.GetProperty("code").GetString());
+        Assert.DoesNotContain("wrong-password", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UploadEndpoint_RejectsFileLargerThanFiveMegabytesWith413()
+    {
+        var handler = new StubImageUploadHandler();
+        using var server = CreateServer(handler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        var oversized = new byte[RefurbishedUnitImageUploadValidator.MaximumUploadBytes + 1];
+        using var content = CreateMultipartContent(oversized, EmployeeCode, EmployeePassword);
+
+        var response = await client.PostAsync("/api/v1/refurbished-units/41/images", content);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Null(handler.LastCommand);
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("file_too_large", json.RootElement.GetProperty("code").GetString());
+    }
+
+    private static TestServer CreateServer(StubImageUploadHandler handler)
+    {
+        var builder = new WebHostBuilder()
+            .ConfigureServices(services =>
+            {
+                services.AddLogging();
+                services.AddRouting();
+                services.AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = "TestShop";
+                    options.DefaultChallengeScheme = "TestShop";
+                }).AddScheme<AuthenticationSchemeOptions, TestShopAuthenticationHandler>(
+                    "TestShop", _ => { });
+                services.AddAuthorization(options =>
+                    options.AddPolicy("ShopApi", policy =>
+                        policy.AddAuthenticationSchemes("TestShop").RequireAuthenticatedUser()));
+                services.AddRateLimiter(options =>
+                    options.AddPolicy("refurbished-image-upload-concurrency", context =>
+                        System.Threading.RateLimiting.RateLimitPartition.GetConcurrencyLimiter(
+                            RefurbishedUnitImageUploadLimits.GetConcurrencyPartitionKey(context),
+                            _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiter())));
+                services.AddSingleton<IRefurbishedUnitImageUploadCommandHandler>(handler);
+            })
+            .Configure(app =>
+            {
+                app.UseRouting();
+                app.UseRateLimiter();
+                app.UseAuthentication();
+                app.UseAuthorization();
+                app.UseEndpoints(endpoints => endpoints.MapRefurbishedUnitEndpoints());
+            });
+
+        return new TestServer(builder);
+    }
+
+    private static MultipartFormDataContent CreateMultipartContent(
+        byte[] image,
+        string? employeeCode = null,
+        string? employeePassword = null)
+    {
+        var content = new MultipartFormDataContent();
+        if (employeeCode is not null)
+            content.Add(new StringContent(employeeCode), "employeeCode");
+        if (employeePassword is not null)
+            content.Add(new StringContent(employeePassword), "employeePassword");
+
+        var file = new ByteArrayContent(image);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        content.Add(file, "file", "refurbished-unit.png");
+        return content;
+    }
+
+    private static byte[] PngBytes() =>
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    private sealed class StubImageUploadHandler : IRefurbishedUnitImageUploadCommandHandler
+    {
+        public UploadRefurbishedUnitImageCommand? LastCommand { get; private set; }
+
+        public Task<RefurbishedUnitImageUploadedDto> HandleAsync(
+            UploadRefurbishedUnitImageCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            LastCommand = command;
+            if (command.EmployeeCredentials is null ||
+                string.IsNullOrWhiteSpace(command.EmployeeCredentials.EmployeeCode) ||
+                string.IsNullOrWhiteSpace(command.EmployeeCredentials.Password))
+                throw new RefurbishedUnitImageUploadException(
+                    "invalid_employee_credentials", "Fresh employee credentials are required.", 401);
+
+            if (command.EmployeeCredentials.Password != EmployeePassword)
+                throw new RefurbishedUnitImageUploadException(
+                    "employee_credentials_invalid", "Employee credentials are invalid.", 401);
+
+            return Task.FromResult(new RefurbishedUnitImageUploadedDto(
+                "901", command.RefurbishedUnitId.ToString(),
+                "image/png", command.Content.LongLength,
+                "image/webp", 128, 320, 240, 1, DateTime.UtcNow));
+        }
+    }
+
+    private sealed class TestShopAuthenticationHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options,
+        ILoggerFactory logger,
+        UrlEncoder encoder) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            if (!Request.Headers.ContainsKey(ShopSessionHeader))
+                return Task.FromResult(AuthenticateResult.NoResult());
+
+            var identity = new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, "test-shop-session")],
+                Scheme.Name);
+            var principal = new ClaimsPrincipal(identity);
+            var ticket = new AuthenticationTicket(principal, Scheme.Name);
+            return Task.FromResult(AuthenticateResult.Success(ticket));
+        }
+    }
+}
