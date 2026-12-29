@@ -22,6 +22,12 @@ public static class RefurbishedUnitInspectionEndpoints
     {
         if (request is null)
             return Results.Problem(statusCode: 400, title: "invalid_request", detail: "A request body is required.");
+        if (request.Results?.Any(item => item is null) == true)
+            return Results.Json(new
+            {
+                code = "invalid_request",
+                message = "Checklist result entries cannot be null."
+            }, statusCode: 400);
         var credentials = request.EmployeeCode is null || request.EmployeePassword is null
             ? null : new EmployeeCredentialChallenge(request.EmployeeCode, request.EmployeePassword);
         try
@@ -54,6 +60,6 @@ public static class RefurbishedUnitInspectionEndpoints
 }
 public sealed record RefurbishedUnitInspectionHttpRequest(
     long ConditionGradeId, string? KnownCosmeticDefects, string? Notes,
-    IReadOnlyList<RefurbishedUnitInspectionItemHttpRequest>? Results,
+    IReadOnlyList<RefurbishedUnitInspectionItemHttpRequest?>? Results,
     string? EmployeeCode, string? EmployeePassword);
 public sealed record RefurbishedUnitInspectionItemHttpRequest(string? ItemId, string? Result, string? Notes);
