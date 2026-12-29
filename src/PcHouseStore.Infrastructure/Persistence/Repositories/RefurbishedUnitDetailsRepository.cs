@@ -93,6 +93,8 @@ public sealed class RefurbishedUnitDetailsRepository(PcHouseStoreDbContext dbCon
             join person in dbContext.People.AsNoTracking()
                 on new { Id = employee.PersonId, employee.CompanyId } equals new { Id = (long?)person.Id, person.CompanyId } into personJoin
             from person in personJoin.DefaultIfEmpty()
+            join shop in dbContext.Shops.AsNoTracking()
+                on new { Id = inspection.ShopId, inspection.CompanyId } equals new { Id = shop.Id, shop.CompanyId }
             join grade in dbContext.RefurbishedConditionGrades.AsNoTracking()
                 on new { Id = inspection.ConditionGradeId, inspection.CompanyId } equals new { Id = grade.Id, grade.CompanyId }
             where inspection.CompanyId == companyId && inspection.RefurbishedUnitId == refurbishedUnitId
@@ -100,7 +102,7 @@ public sealed class RefurbishedUnitDetailsRepository(PcHouseStoreDbContext dbCon
             select new RefurbishedUnitInspectionDto(
                 inspection.Id, inspection.ShopId, inspection.EmployeeId,
                 person == null ? $"Employee #{inspection.EmployeeId}" : person.FirstName + " " + person.LastName,
-                grade.Code, inspection.FunctionalTestStatus, inspection.ChecklistVersion,
+                shop.Name, grade.Code, inspection.FunctionalTestStatus, inspection.ChecklistVersion,
                 inspection.RequiredItemConfigurationSnapshotJson, inspection.ChecklistResultsJson,
                 inspection.KnownCosmeticDefects, inspection.MissingAccessoriesJson,
                 inspection.InspectedAt, inspection.Notes))

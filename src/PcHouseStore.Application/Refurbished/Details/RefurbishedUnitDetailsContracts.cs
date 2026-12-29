@@ -40,6 +40,7 @@ public sealed record RefurbishedUnitInspectionDto(
     long ShopId,
     long EmployeeId,
     string EmployeeName,
+    string ShopName,
     string GradeCode,
     string FunctionalTestStatus,
     string ChecklistVersion,

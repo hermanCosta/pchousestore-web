@@ -117,6 +117,7 @@ export type RefurbishedUnitDetails = {
     shopId: number;
     employeeId: number;
     employeeName: string;
+    shopName: string;
     gradeCode: string;
     functionalTestStatus: string;
     checklistVersion: string;
