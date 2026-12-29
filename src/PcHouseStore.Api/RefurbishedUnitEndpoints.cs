@@ -1,7 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.AspNetCore.Http.Features;
 using PcHouseStore.Application.Refurbished.Images;
 using PcHouseStore.Application.Refurbished.Listing;
 using PcHouseStore.Application.Refurbished.Details;
@@ -236,9 +235,7 @@ public static class RefurbishedUnitEndpoints
         IRefurbishedUnitImageUploadCommandHandler handler, ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
-        const long maximumRequestBytes = RefurbishedUnitImageUploadValidator.MaximumUploadBytes + 64 * 1024;
-        var sizeFeature = context.Features.Get<IHttpMaxRequestBodySizeFeature>();
-        if (sizeFeature is { IsReadOnly: false }) sizeFeature.MaxRequestBodySize = maximumRequestBytes;
+        var maximumRequestBytes = RefurbishedUnitImageUploadLimits.MaximumRequestBytes;
         if (context.Request.ContentLength is > maximumRequestBytes)
             return Problem(context, 413, "file_too_large", "The image upload must not exceed 5 MB.");
         try
@@ -246,17 +243,7 @@ public static class RefurbishedUnitEndpoints
             if (!context.Request.HasFormContentType)
                 return Problem(context, 400, "multipart_required", "A multipart/form-data request is required.");
 
-            context.Features.Set<IFormFeature>(new FormFeature(context.Request, new FormOptions
-            {
-                MultipartBodyLengthLimit = maximumRequestBytes,
-                MultipartBoundaryLengthLimit = 128,
-                MultipartHeadersCountLimit = 8,
-                MultipartHeadersLengthLimit = 16 * 1024,
-                ValueCountLimit = 2,
-                KeyLengthLimit = 64,
-                ValueLengthLimit = 256,
-                MemoryBufferThreshold = 64 * 1024
-            }));
+            RefurbishedUnitImageUploadLimits.ConfigureMultipartRequest(context);
 
             var form = await context.Request.ReadFormAsync(cancellationToken);
             if (form.Files.Count != 1)
