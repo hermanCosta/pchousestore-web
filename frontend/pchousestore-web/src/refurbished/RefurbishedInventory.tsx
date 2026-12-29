@@ -312,6 +312,10 @@ function RefurbishedUnitImageGallery({ unitId, images, onImagesChanged }: { unit
   function requestImage(imageId: number, original: boolean) {
     setUploadFile(null);
     setUploadError(null);
+    setPreview((current) => {
+      if (current) URL.revokeObjectURL(current.url);
+      return null;
+    });
     setPending({ imageId, original });
     setCredentialError(null);
     setCredentialOpen(true);
