@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Http.Features;
 using PcHouseStore.Application.Refurbished.Images;
 using PcHouseStore.Application.Refurbished.Listing;
@@ -17,7 +18,8 @@ public static class RefurbishedUnitEndpoints
         group.MapGet("", ListAsync);
         group.MapGet("/{refurbishedUnitId:long}", GetDetailsAsync);
         group.MapPost("", RegisterAsync);
-        group.MapPost("/{refurbishedUnitId:long}/images", UploadImageAsync);
+        group.MapPost("/{refurbishedUnitId:long}/images", UploadImageAsync)
+            .RequireRateLimiting("refurbished-image-upload-concurrency");
         group.MapGet("/{refurbishedUnitId:long}/images/{imageId:long}", GetImageAsync);
         return routes;
     }
