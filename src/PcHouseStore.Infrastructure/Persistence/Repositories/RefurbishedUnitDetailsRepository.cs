@@ -36,6 +36,7 @@ public sealed class RefurbishedUnitDetailsRepository(PcHouseStoreDbContext dbCon
                 Unit = item,
                 ProductName = product.Name,
                 ProductSku = product.Sku,
+                CategoryId = product.ProductCategoryId!.Value,
                 CategoryName = category.Name,
                 GradeCode = grade.Code,
                 GradeName = grade.Name,
@@ -53,6 +54,7 @@ public sealed class RefurbishedUnitDetailsRepository(PcHouseStoreDbContext dbCon
             join definition in dbContext.ProductAttributeDefinitions.AsNoTracking()
                 on new { Id = value.ProductAttributeDefinitionId, value.CompanyId } equals new { Id = definition.Id, definition.CompanyId }
             where value.CompanyId == companyId && value.RefurbishedUnitId == refurbishedUnitId
+                && definition.ProductCategoryId == unit.CategoryId
             orderby definition.DisplayOrder, definition.Name
             select new RefurbishedUnitAttributeDto(
                 definition.Id, definition.Code, definition.Name, definition.DataType, definition.UnitOfMeasure,

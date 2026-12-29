@@ -40,6 +40,49 @@ public sealed class RefurbishedUnitDetailsQueryTests
                 Assert.Contains("item_id", inspection.RequiredItemConfigurationSnapshotJson, StringComparison.Ordinal);
                 Assert.Contains("result", inspection.ChecklistResultsJson, StringComparison.Ordinal);
             });
+
+            Assert.Collection(details.Attributes,
+                attribute =>
+                {
+                    Assert.Equal("RAM", attribute.Code);
+                    Assert.Equal("16", attribute.TextValue);
+                });
+            Assert.Collection(details.Accessories,
+                accessory =>
+                {
+                    Assert.Equal("Power adapter", accessory.Name);
+                    Assert.Equal("INCLUDED", accessory.Status);
+                    Assert.Equal(0, accessory.DisplayOrder);
+                });
+            Assert.Collection(details.Events,
+                entry =>
+                {
+                    Assert.Equal(11, entry.Id);
+                    Assert.Equal("REGISTERED", entry.EventType);
+                    Assert.Equal("Unit registered", entry.Reason);
+                });
+            Assert.Collection(details.AcquisitionCostHistory,
+                entry =>
+                {
+                    Assert.Equal(21, entry.Id);
+                    Assert.Equal(10m, entry.NewAmount);
+                    Assert.Equal(1, entry.EmployeeId);
+                });
+            Assert.Collection(details.SalePriceHistory,
+                entry =>
+                {
+                    Assert.Equal(31, entry.Id);
+                    Assert.Equal(20m, entry.NewAmount);
+                    Assert.Equal(1, entry.EmployeeId);
+                });
+            Assert.Collection(details.Images,
+                image =>
+                {
+                    Assert.Equal(41, image.Id);
+                    Assert.Equal("image/webp", image.ContentType);
+                    Assert.Equal(128, image.LengthBytes);
+                    Assert.Equal(0, image.DisplayOrder);
+                });
         }
         finally
         {
@@ -387,6 +430,63 @@ public sealed class RefurbishedUnitDetailsQueryTests
                      '[{"item_id":"camera","name":"Camera","required":false,"display_order":1}]',
                      '[{"item_id":"camera","name":"Camera","required":false,"display_order":1,"result":"NOT_TESTED","notes":"Not applicable"}]',
                      '', '[]', TIMESTAMPTZ '2026-12-26 10:00:00+00', 'Fallback attribution');
+
+                INSERT INTO product_attribute_definition
+                    (id, company_id, product_category_id, code, name, data_type, display_order, is_required, is_active)
+                VALUES
+                    (1, 1, 1, 'RAM', 'RAM', 'TEXT', 1, true, true),
+                    (2, 2, 2, 'FOREIGN', 'Foreign attribute', 'TEXT', 1, true, true),
+                    (3, 1, 2, 'WRONG_CATEGORY', 'Wrong category attribute', 'TEXT', 2, false, true);
+
+                INSERT INTO refurbished_unit_attribute_value
+                    (id, company_id, refurbished_unit_id, product_attribute_definition_id, text_value)
+                VALUES
+                    (1, 1, 1, 1, '16'),
+                    (2, 2, 1, 2, 'foreign value'),
+                    (3, 1, 1, 3, 'wrong category value'),
+                    (4, 1, 2, 1, 'other unit value');
+
+                INSERT INTO refurbished_unit_accessory
+                    (id, company_id, refurbished_unit_id, name, status, display_order, created_at, updated_at)
+                VALUES
+                    (11, 1, 1, 'Power adapter', 'INCLUDED', 0, now(), now()),
+                    (12, 2, 1, 'Foreign accessory', 'MISSING', 1, now(), now()),
+                    (13, 1, 2, 'Other unit accessory', 'MISSING', 2, now(), now());
+
+                INSERT INTO refurbished_unit_event
+                    (id, company_id, refurbished_unit_id, employee_id, event_type, occurred_at, reason)
+                VALUES
+                    (11, 1, 1, 1, 'REGISTERED', TIMESTAMPTZ '2026-12-28 11:00:00+00', 'Unit registered'),
+                    (12, 2, 1, 3, 'REGISTERED', TIMESTAMPTZ '2026-12-29 11:00:00+00', 'Foreign event'),
+                    (13, 1, 2, 1, 'REGISTERED', TIMESTAMPTZ '2026-12-30 11:00:00+00', 'Other unit event');
+
+                INSERT INTO refurbished_unit_acquisition_cost_history
+                    (id, company_id, refurbished_unit_id, employee_id, new_amount, recorded_at, reason)
+                VALUES
+                    (21, 1, 1, 1, 10, TIMESTAMPTZ '2026-12-28 12:00:00+00', 'Initial acquisition'),
+                    (22, 2, 1, 3, 999, TIMESTAMPTZ '2026-12-29 12:00:00+00', 'Foreign acquisition'),
+                    (23, 1, 2, 1, 888, TIMESTAMPTZ '2026-12-30 12:00:00+00', 'Other unit acquisition');
+
+                INSERT INTO refurbished_unit_sale_price_history
+                    (id, company_id, refurbished_unit_id, employee_id, new_amount, recorded_at, reason)
+                VALUES
+                    (31, 1, 1, 1, 20, TIMESTAMPTZ '2026-12-28 13:00:00+00', 'Initial sale price'),
+                    (32, 2, 1, 3, 999, TIMESTAMPTZ '2026-12-29 13:00:00+00', 'Foreign sale price'),
+                    (33, 1, 2, 1, 888, TIMESTAMPTZ '2026-12-30 13:00:00+00', 'Other unit sale price');
+
+                INSERT INTO stored_image
+                    (id, company_id, content_type, content, sha256, length_bytes, uploaded_by_employee_id, uploaded_at)
+                VALUES
+                    (51, 1, 'image/jpeg', decode('ffd8ff', 'hex'), decode(repeat('00', 32), 'hex'), 3, 1, now()),
+                    (52, 1, 'image/webp', decode('52494646', 'hex'), decode(repeat('11', 32), 'hex'), 128, 1, now()),
+                    (53, 2, 'image/webp', decode('52494646', 'hex'), decode(repeat('22', 32), 'hex'), 256, 3, now());
+
+                INSERT INTO refurbished_unit_image
+                    (id, company_id, refurbished_unit_id, original_stored_image_id, processed_stored_image_id, display_order, added_at)
+                VALUES
+                    (41, 1, 1, 51, 52, 0, TIMESTAMPTZ '2026-12-28 14:00:00+00'),
+                    (42, 2, 1, 53, 53, 1, TIMESTAMPTZ '2026-12-29 14:00:00+00'),
+                    (43, 1, 2, 51, 52, 2, TIMESTAMPTZ '2026-12-30 14:00:00+00');
                 """;
             await seed.ExecuteNonQueryAsync();
         }
