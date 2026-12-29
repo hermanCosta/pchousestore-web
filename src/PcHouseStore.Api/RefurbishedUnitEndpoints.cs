@@ -264,15 +264,27 @@ public static class RefurbishedUnitEndpoints
                 return Problem(context, file.Length > RefurbishedUnitImageUploadValidator.MaximumUploadBytes ? 413 : 400,
                     file.Length > RefurbishedUnitImageUploadValidator.MaximumUploadBytes ? "file_too_large" : "empty_file",
                     "The image file must contain between 1 byte and 5 MB.");
-            await using var stream = file.OpenReadStream();
-            using var buffer = new MemoryStream((int)file.Length);
-            await stream.CopyToAsync(buffer, cancellationToken);
-            if (buffer.Length != file.Length || buffer.Length > RefurbishedUnitImageUploadValidator.MaximumUploadBytes)
-                return Problem(context, 400, "invalid_upload", "The uploaded image could not be read completely.");
+            var content = GC.AllocateUninitializedArray<byte>((int)file.Length);
+            await using (var stream = file.OpenReadStream())
+            {
+                try
+                {
+                    await stream.ReadExactlyAsync(content.AsMemory(), cancellationToken);
+                }
+                catch (EndOfStreamException)
+                {
+                    return Problem(context, 400, "invalid_upload", "The uploaded image could not be read completely.");
+                }
+
+                var extraByte = new byte[1];
+                if (await stream.ReadAsync(extraByte.AsMemory(), cancellationToken) != 0)
+                    return Problem(context, 400, "invalid_upload", "The uploaded image length does not match its multipart declaration.");
+            }
+
             var employeeCode = form["employeeCode"].ToString();
             var employeePassword = form["employeePassword"].ToString();
             var result = await handler.HandleAsync(new UploadRefurbishedUnitImageCommand(
-                refurbishedUnitId, buffer.ToArray(),
+                refurbishedUnitId, content,
                 string.IsNullOrWhiteSpace(employeeCode) || string.IsNullOrWhiteSpace(employeePassword)
                     ? null : new EmployeeCredentialChallenge(employeeCode, employeePassword)), cancellationToken);
             return Results.Json(result, statusCode: 201);
