@@ -147,6 +147,56 @@ public sealed class RefurbishedUnitInspectionPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task PostgreSql_RejectsInspectionSnapshotsThatOmitOrMisclassifyChecklistItems()
+    {
+        var fixture = await CreateFixtureAsync();
+        try
+        {
+            const string requiredSnapshot = """
+                [
+                  { "item_id": "power", "name": "Power on", "required": true, "display_order": 1 },
+                  { "item_id": "screen", "name": "Screen", "required": false, "display_order": 2 }
+                ]
+                """;
+
+            const string incompleteResults = """
+                [
+                  { "item_id": "power", "name": "Power on", "required": true, "display_order": 1, "result": "PASS" }
+                ]
+                """;
+
+            await AssertSnapshotRejectedAsync(
+                fixture.ConnectionString,
+                requiredSnapshot,
+                incompleteResults,
+                "PASSED");
+
+            const string mismatchedResults = """
+                [
+                  { "item_id": "power", "name": "Power on", "required": true, "display_order": 1, "result": "FAIL" },
+                  { "item_id": "screen", "name": "Screen", "required": false, "display_order": 2, "result": "PASS" }
+                ]
+                """;
+
+            await AssertSnapshotRejectedAsync(
+                fixture.ConnectionString,
+                requiredSnapshot,
+                mismatchedResults,
+                "PASSED");
+
+            await using var verification = new NpgsqlConnection(fixture.ConnectionString);
+            await verification.OpenAsync();
+            await using var command = verification.CreateCommand();
+            command.CommandText = "SELECT count(*) FROM refurbished_unit_inspection";
+            Assert.Equal(0L, (long)(await command.ExecuteScalarAsync())!);
+        }
+        finally
+        {
+            await DropFixtureAsync(fixture);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task SubmitAsync_RejectsMissingOrInactiveChecklistWithoutCreatingInspection()
     {
         var fixture = await CreateFixtureAsync();
@@ -544,6 +594,37 @@ public sealed class RefurbishedUnitInspectionPersistenceTests
         }
 
         return new Fixture(schema, connectionString, 1, 1, 1, 1);
+    }
+
+    private static async Task AssertSnapshotRejectedAsync(
+        string connectionString,
+        string requiredSnapshot,
+        string resultsSnapshot,
+        string functionalStatus)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO refurbished_unit_inspection
+                (company_id, refurbished_unit_id, shop_id, employee_id,
+                 condition_grade_id, functional_test_status, checklist_version,
+                 required_item_configuration_snapshot_json, checklist_results_json,
+                 known_cosmetic_defects, missing_accessories_json, inspected_at, notes)
+            VALUES
+                (1, 1, 1, 1, 1, @functional_status, 'v1',
+                 @required_snapshot::jsonb, @results_snapshot::jsonb,
+                 'Missing charger', '[]'::jsonb, now(), 'Direct SQL integrity test')
+            """;
+        command.Parameters.AddWithValue("functional_status", functionalStatus);
+        command.Parameters.AddWithValue("required_snapshot", requiredSnapshot);
+        command.Parameters.AddWithValue("results_snapshot", resultsSnapshot);
+
+        var exception = await Assert.ThrowsAsync<PostgresException>(
+            () => command.ExecuteNonQueryAsync());
+
+        Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
+        Assert.Contains("snapshot", exception.MessageText, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task AssertInspectionEvidenceMutationRejectedAsync(
