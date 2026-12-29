@@ -119,7 +119,104 @@ public sealed class RefurbishedUnitImageUploadHttpTests
         Assert.Equal("file_too_large", json.RootElement.GetProperty("code").GetString());
     }
 
-    private static TestServer CreateServer(StubImageUploadHandler handler)
+    [Fact]
+    public async Task ImageRetrieval_DefaultsToProcessedAndReturnsPrivateNoStoreHeadersAndSha256Etag()
+    {
+        var queryHandler = new StubImageQueryHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), queryHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        client.DefaultRequestHeaders.Add("X-Employee-Code", EmployeeCode);
+        client.DefaultRequestHeaders.Add("X-Employee-Password", EmployeePassword);
+
+        var response = await client.GetAsync("/api/v1/refurbished-units/41/images/901");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(queryHandler.LastQuery);
+        Assert.False(queryHandler.LastQuery.Original);
+        Assert.Equal("private, no-store, max-age=0", response.Headers.CacheControl!.ToString());
+        Assert.Equal("no-cache", response.Headers.Pragma.ToString());
+        Assert.Equal("0", response.Content.Headers.Expires?.ToString());
+        Assert.Equal("\" + Convert.ToHexString(queryHandler.ProcessedHash).ToLowerInvariant() + "\"",
+            response.Headers.ETag!.ToString());
+        Assert.True(response.Headers.Contains("X-Content-Type-Options"));
+        Assert.Equal("image/webp", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(queryHandler.ProcessedBytes, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task ImageRetrieval_ExplicitOriginalReturnsOriginalBytesAndContentType()
+    {
+        var queryHandler = new StubImageQueryHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), queryHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        client.DefaultRequestHeaders.Add("X-Employee-Code", EmployeeCode);
+        client.DefaultRequestHeaders.Add("X-Employee-Password", EmployeePassword);
+
+        var response = await client.GetAsync(
+            "/api/v1/refurbished-units/41/images/901?representation=original");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(queryHandler.LastQuery);
+        Assert.True(queryHandler.LastQuery.Original);
+        Assert.Equal("image/png", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal(queryHandler.OriginalBytes, await response.Content.ReadAsByteArrayAsync());
+    }
+
+    [Fact]
+    public async Task ImageRetrieval_RejectsMissingFreshEmployeeCredentials()
+    {
+        var queryHandler = new StubImageQueryHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), queryHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+
+        var response = await client.GetAsync("/api/v1/refurbished-units/41/images/901");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(queryHandler.LastQuery);
+    }
+
+    [Fact]
+    public async Task ImageRetrieval_RejectsUnsupportedRepresentationBeforeQuery()
+    {
+        var queryHandler = new StubImageQueryHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), queryHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        client.DefaultRequestHeaders.Add("X-Employee-Code", EmployeeCode);
+        client.DefaultRequestHeaders.Add("X-Employee-Password", EmployeePassword);
+
+        var response = await client.GetAsync(
+            "/api/v1/refurbished-units/41/images/901?representation=thumbnail");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(queryHandler.LastQuery);
+    }
+
+    [Fact]
+    public async Task ImageRetrieval_DoesNotReturnPublicCacheHeaders()
+    {
+        var queryHandler = new StubImageQueryHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), queryHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        client.DefaultRequestHeaders.Add("X-Employee-Code", EmployeeCode);
+        client.DefaultRequestHeaders.Add("X-Employee-Password", EmployeePassword);
+
+        var response = await client.GetAsync(
+            "/api/v1/refurbished-units/41/images/901?representation=processed");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotEqual("public", response.Headers.CacheControl?.Public == true ? "public" : "private");
+        Assert.False(response.Headers.CacheControl?.Public ?? false);
+        Assert.Contains("no-store", response.Headers.CacheControl!.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static TestServer CreateServer(
+        StubImageUploadHandler handler,
+        StubImageQueryHandler? queryHandler = null)
     {
         var builder = new WebHostBuilder()
             .ConfigureServices(services =>
@@ -141,6 +238,7 @@ public sealed class RefurbishedUnitImageUploadHttpTests
                             RefurbishedUnitImageUploadLimits.GetConcurrencyPartitionKey(context),
                             _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiter())));
                 services.AddSingleton<IRefurbishedUnitImageUploadCommandHandler>(handler);
+                services.AddSingleton<IRefurbishedUnitImageQueryHandler>(queryHandler ?? new StubImageQueryHandler());
             })
             .Configure(app =>
             {
@@ -197,6 +295,37 @@ public sealed class RefurbishedUnitImageUploadHttpTests
                 "901", command.RefurbishedUnitId.ToString(),
                 "image/png", command.Content.LongLength,
                 "image/webp", 128, 320, 240, 1, DateTime.UtcNow));
+        }
+    }
+
+    private sealed class StubImageQueryHandler : IRefurbishedUnitImageQueryHandler
+    {
+        public byte[] OriginalBytes { get; } = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+        public byte[] ProcessedBytes { get; } = [0x52, 0x49, 0x46, 0x46, 0x57, 0x45, 0x42, 0x50];
+        public byte[] OriginalHash { get; }
+        public byte[] ProcessedHash { get; }
+        public GetRefurbishedUnitImageQuery? LastQuery { get; private set; }
+
+        public StubImageQueryHandler()
+        {
+            OriginalHash = System.Security.Cryptography.SHA256.HashData(OriginalBytes);
+            ProcessedHash = System.Security.Cryptography.SHA256.HashData(ProcessedBytes);
+        }
+
+        public Task<RefurbishedUnitImageContentDto?> HandleAsync(
+            GetRefurbishedUnitImageQuery query,
+            CancellationToken cancellationToken = default)
+        {
+            LastQuery = query;
+            if (query.EmployeeCredentials is null ||
+                query.EmployeeCredentials.EmployeeCode != EmployeeCode ||
+                query.EmployeeCredentials.Password != EmployeePassword)
+                throw new RefurbishedUnitImageQueryException(
+                    "employee_credentials_invalid", "Employee credentials are invalid.", 401);
+
+            return Task.FromResult<RefurbishedUnitImageContentDto?>(query.Original
+                ? new RefurbishedUnitImageContentDto(OriginalBytes, "image/png", OriginalHash)
+                : new RefurbishedUnitImageContentDto(ProcessedBytes, "image/webp", ProcessedHash));
         }
     }
 
