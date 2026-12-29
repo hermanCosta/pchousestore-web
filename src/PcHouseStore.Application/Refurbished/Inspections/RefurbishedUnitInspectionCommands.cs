@@ -42,6 +42,11 @@ public sealed class RefurbishedUnitInspectionValidator
         if (command.Notes?.Length > 5000) errors.Add(new(nameof(command.Notes), "too_long", "Inspection notes must not exceed 5000 characters."));
         var results = command.Results ?? [];
         if (results.Count is 0 or > 100) errors.Add(new(nameof(command.Results), "invalid_count", "Inspection must contain between 1 and 100 checklist results."));
+        if (results.Any(x => x is null))
+        {
+            errors.Add(new(nameof(command.Results), "null_item", "Checklist result entries cannot be null."));
+            return errors;
+        }
         if (results.Any(x => string.IsNullOrWhiteSpace(x.ItemId) || x.ItemId.Trim().Length > 80))
             errors.Add(new(nameof(command.Results), "invalid_item_id", "Each checklist result requires an item identifier of at most 80 characters."));
         if (results.Select(x => x.ItemId.Trim()).Distinct(StringComparer.Ordinal).Count() != results.Count)
