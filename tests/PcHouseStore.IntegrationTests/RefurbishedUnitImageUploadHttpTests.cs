@@ -15,6 +15,7 @@ using Microsoft.Extensions.Options;
 using PcHouseStore.Api;
 using PcHouseStore.Application.Refurbished.Images;
 using PcHouseStore.Application.Refurbished.Inspections;
+using PcHouseStore.Application.Refurbished.Registration;
 
 namespace PcHouseStore.IntegrationTests;
 
@@ -247,10 +248,199 @@ public sealed class RefurbishedUnitImageUploadHttpTests
         Assert.Equal("invalid_request", json.RootElement.GetProperty("code").GetString());
     }
 
+    [Fact]
+    public async Task RegistrationEndpoint_ForwardsEmployeeCredentialsAndReturnsCreatedDto()
+    {
+        var registrationHandler = new StubRegistrationHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), registrationHandler: registrationHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        using var content = new StringContent(
+            """
+            {
+              "productCatalogItemId": 81,
+              "conditionGradeId": 2,
+              "brand": "Test Brand",
+              "model": "Model X",
+              "manufacturerName": "Maker",
+              "serialNumber": "SER-81",
+              "acquisitionDate": "2026-12-01",
+              "acquisitionCost": 125.50,
+              "salePrice": 240.00,
+              "acquisitionSource": "Trade-in",
+              "attributes": [
+                { "definitionId": 5, "textValue": "16 GB" }
+              ],
+              "accessories": [
+                { "name": "Power adapter", "status": "INCLUDED" }
+              ],
+              "employeeCode": "EMP001",
+              "employeePassword": "employee-secret"
+            }
+            """,
+            Encoding.UTF8,
+            "application/json");
+
+        var response = await client.PostAsync("/api/v1/refurbished-units", content);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(registrationHandler.LastCommand);
+        Assert.Equal(81, registrationHandler.LastCommand.ProductCatalogItemId);
+        Assert.Equal("TEST BRAND", registrationHandler.LastCommand.Brand);
+        Assert.Equal("MODEL X", registrationHandler.LastCommand.Model);
+        Assert.Equal(5, registrationHandler.LastCommand.Attributes![0].DefinitionId);
+        Assert.Equal("Power adapter", registrationHandler.LastCommand.Accessories![0].Name);
+        Assert.Equal(EmployeeCode, registrationHandler.LastCommand.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal(EmployeePassword, registrationHandler.LastCommand.EmployeeCredentials.Password);
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("901", json.RootElement.GetProperty("id").GetString());
+        Assert.Equal("REF-000901", json.RootElement.GetProperty("assetCode").GetString());
+        Assert.DoesNotContain(EmployeePassword, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RegistrationEndpoint_RejectsNullNestedAttributeBeforeCallingHandler()
+    {
+        var registrationHandler = new StubRegistrationHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), registrationHandler: registrationHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        using var content = new StringContent(
+            """
+            {
+              "productCatalogItemId": 81,
+              "conditionGradeId": 2,
+              "brand": "Test Brand",
+              "model": "Model X",
+              "acquisitionDate": "2026-12-01",
+              "acquisitionCost": 125.50,
+              "salePrice": 240.00,
+              "attributes": [null],
+              "employeeCode": "EMP001",
+              "employeePassword": "employee-secret"
+            }
+            """,
+            Encoding.UTF8,
+            "application/json");
+
+        var response = await client.PostAsync("/api/v1/refurbished-units", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(registrationHandler.LastCommand);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("invalid_request", json.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task RegistrationEndpoint_RequiresAuthenticatedShopSession()
+    {
+        var registrationHandler = new StubRegistrationHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), registrationHandler: registrationHandler);
+        using var client = server.CreateClient();
+        using var content = new StringContent("{}", Encoding.UTF8, "application/json");
+
+        var response = await client.PostAsync("/api/v1/refurbished-units", content);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(registrationHandler.LastCommand);
+    }
+
+    [Fact]
+    public async Task InspectionEndpoint_ForwardsChecklistResultsAndEmployeeCredentials()
+    {
+        var inspectionHandler = new StubInspectionHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), inspectionHandler: inspectionHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        using var content = new StringContent(
+            """
+            {
+              "conditionGradeId": 2,
+              "knownCosmeticDefects": "Small scratch",
+              "notes": "Retested",
+              "results": [
+                { "itemId": "power", "result": "pass", "notes": "Starts" },
+                { "itemId": "display", "result": "not_tested" }
+              ],
+              "employeeCode": "EMP001",
+              "employeePassword": "employee-secret"
+            }
+            """,
+            Encoding.UTF8,
+            "application/json");
+
+        var response = await client.PostAsync("/api/v1/refurbished-units/41/inspections", content);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.NotNull(inspectionHandler.LastCommand);
+        Assert.Equal(41, inspectionHandler.LastCommand.RefurbishedUnitId);
+        Assert.Equal("power", inspectionHandler.LastCommand.Results![0].ItemId);
+        Assert.Equal("pass", inspectionHandler.LastCommand.Results[0].Result);
+        Assert.Equal("display", inspectionHandler.LastCommand.Results[1].ItemId);
+        Assert.Equal(EmployeeCode, inspectionHandler.LastCommand.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal(EmployeePassword, inspectionHandler.LastCommand.EmployeeCredentials.Password);
+        var body = await response.Content.ReadAsStringAsync();
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("1", json.RootElement.GetProperty("inspectionId").GetString());
+        Assert.Equal("v1", json.RootElement.GetProperty("checklistVersion").GetString());
+        Assert.DoesNotContain(EmployeePassword, body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task InspectionEndpoint_MapsValidationAndCredentialFailuresWithoutLeakingPassword()
+    {
+        var inspectionHandler = new StubInspectionHandler
+        {
+            Failure = new RefurbishedUnitInspectionException(
+                "employee_credentials_invalid", "Employee credentials are invalid.", 401)
+        };
+        using var server = CreateServer(new StubImageUploadHandler(), inspectionHandler: inspectionHandler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+        using var content = new StringContent(
+            """
+            {
+              "conditionGradeId": 2,
+              "results": [{ "itemId": "power", "result": "PASS" }],
+              "employeeCode": "EMP001",
+              "employeePassword": "employee-secret"
+            }
+            """,
+            Encoding.UTF8,
+            "application/json");
+
+        var response = await client.PostAsync("/api/v1/refurbished-units/41/inspections", content);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.DoesNotContain("employee-secret", body, StringComparison.Ordinal);
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("employee_credentials_invalid", json.RootElement.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task InspectionEndpoint_RequiresAuthenticatedShopSession()
+    {
+        var inspectionHandler = new StubInspectionHandler();
+        using var server = CreateServer(new StubImageUploadHandler(), inspectionHandler: inspectionHandler);
+        using var client = server.CreateClient();
+        using var content = new StringContent(
+            """{ "conditionGradeId": 2, "results": [{ "itemId": "power", "result": "PASS" }] }""",
+            Encoding.UTF8,
+            "application/json");
+
+        var response = await client.PostAsync("/api/v1/refurbished-units/41/inspections", content);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(inspectionHandler.LastCommand);
+    }
+
     private static TestServer CreateServer(
         StubImageUploadHandler handler,
         StubImageQueryHandler? queryHandler = null,
-        StubInspectionHandler? inspectionHandler = null)
+        StubInspectionHandler? inspectionHandler = null,
+        StubRegistrationHandler? registrationHandler = null)
     {
         var builder = new WebHostBuilder()
             .ConfigureServices(services =>
@@ -274,6 +464,7 @@ public sealed class RefurbishedUnitImageUploadHttpTests
                 services.AddSingleton<IRefurbishedUnitImageUploadCommandHandler>(handler);
                 services.AddSingleton<IRefurbishedUnitImageQueryHandler>(queryHandler ?? new StubImageQueryHandler());
                 services.AddSingleton<IRefurbishedUnitInspectionCommandHandler>(inspectionHandler ?? new StubInspectionHandler());
+                services.AddSingleton<IRefurbishedUnitRegistrationCommandHandler>(registrationHandler ?? new StubRegistrationHandler());
             })
             .Configure(app =>
             {
@@ -310,6 +501,22 @@ public sealed class RefurbishedUnitImageUploadHttpTests
 
     private static byte[] PngBytes() =>
         [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    private sealed class StubRegistrationHandler : IRefurbishedUnitRegistrationCommandHandler
+    {
+        public RegisterRefurbishedUnitCommand? LastCommand { get; private set; }
+
+        public Task<RefurbishedUnitRegisteredDto> HandleAsync(
+            RegisterRefurbishedUnitCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            LastCommand = command;
+            return Task.FromResult(new RefurbishedUnitRegisteredDto(
+                "901", "REF-000901", "AVAILABLE", "NOT_TESTED",
+                command.Brand, command.Model, command.AcquisitionDate,
+                command.AcquisitionCost, command.SalePrice, DateTime.UtcNow));
+        }
+    }
 
     private sealed class StubImageUploadHandler : IRefurbishedUnitImageUploadCommandHandler
     {
@@ -371,12 +578,14 @@ public sealed class RefurbishedUnitImageUploadHttpTests
     private sealed class StubInspectionHandler : IRefurbishedUnitInspectionCommandHandler
     {
         public SubmitRefurbishedUnitInspectionCommand? LastCommand { get; private set; }
+        public RefurbishedUnitInspectionException? Failure { get; init; }
 
         public Task<RefurbishedUnitInspectionSubmittedDto> HandleAsync(
             SubmitRefurbishedUnitInspectionCommand command,
             CancellationToken cancellationToken = default)
         {
             LastCommand = command;
+            if (Failure is not null) throw Failure;
             return Task.FromResult(new RefurbishedUnitInspectionSubmittedDto(
                 "1", command.RefurbishedUnitId.ToString(), "v1", "PASSED", "AVAILABLE", DateTime.UtcNow));
         }
