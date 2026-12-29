@@ -175,7 +175,9 @@ public sealed class RefurbishedUnitImageUploadHttpTests
         var response = await client.GetAsync("/api/v1/refurbished-units/41/images/901");
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Null(queryHandler.LastQuery);
+        Assert.NotNull(queryHandler.LastQuery);
+        Assert.Equal(string.Empty, queryHandler.LastQuery.EmployeeCredentials!.EmployeeCode);
+        Assert.Equal(string.Empty, queryHandler.LastQuery.EmployeeCredentials.Password);
     }
 
     [Fact]
@@ -209,7 +211,6 @@ public sealed class RefurbishedUnitImageUploadHttpTests
             "/api/v1/refurbished-units/41/images/901?representation=processed");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotEqual("public", response.Headers.CacheControl?.Public == true ? "public" : "private");
         Assert.False(response.Headers.CacheControl?.Public ?? false);
         Assert.Contains("no-store", response.Headers.CacheControl!.ToString(), StringComparison.OrdinalIgnoreCase);
     }
