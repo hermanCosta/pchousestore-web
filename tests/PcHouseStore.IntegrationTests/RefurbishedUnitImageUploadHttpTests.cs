@@ -26,6 +26,38 @@ public sealed class RefurbishedUnitImageUploadHttpTests
     private const string EmployeePassword = "employee-secret";
 
     [Fact]
+    public async Task UploadEndpoint_RejectsThirdConcurrentUploadBeforeInvokingHandler()
+    {
+        var handler = new BlockingImageUploadHandler();
+        using var server = CreateServer(handler);
+        using var client = server.CreateClient();
+        client.DefaultRequestHeaders.Add(ShopSessionHeader, "active");
+
+        var first = client.PostAsync(
+            "/api/v1/refurbished-units/41/images",
+            CreateMultipartContent(PngBytes(), EmployeeCode, EmployeePassword));
+        var second = client.PostAsync(
+            "/api/v1/refurbished-units/41/images",
+            CreateMultipartContent(PngBytes(), EmployeeCode, EmployeePassword));
+
+        try
+        {
+            await handler.BothRequestsEntered.WaitAsync(TimeSpan.FromSeconds(5));
+            using var thirdContent = CreateMultipartContent(PngBytes(), EmployeeCode, EmployeePassword);
+            var third = await client.PostAsync("/api/v1/refurbished-units/41/images", thirdContent);
+
+            Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+            Assert.Equal("60", third.Headers.RetryAfter?.ToString());
+            Assert.Equal(2, handler.InvocationCount);
+        }
+        finally
+        {
+            handler.Release();
+            await Task.WhenAll(first, second);
+        }
+    }
+
+    [Fact]
     public async Task UploadEndpoint_RequiresAuthenticatedShopSession()
     {
         var handler = new StubImageUploadHandler();
@@ -457,10 +489,18 @@ public sealed class RefurbishedUnitImageUploadHttpTests
                     options.AddPolicy("ShopApi", policy =>
                         policy.AddAuthenticationSchemes("TestShop").RequireAuthenticatedUser()));
                 services.AddRateLimiter(options =>
+                {
                     options.AddPolicy("refurbished-image-upload-concurrency", context =>
                         System.Threading.RateLimiting.RateLimitPartition.GetConcurrencyLimiter(
                             RefurbishedUnitImageUploadLimits.GetConcurrencyPartitionKey(context),
-                            _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiter())));
+                            _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiter()));
+                    options.OnRejected = (context, _) =>
+                    {
+                        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                        context.HttpContext.Response.Headers.RetryAfter = "60";
+                        return ValueTask.CompletedTask;
+                    };
+                });
                 services.AddSingleton<IRefurbishedUnitImageUploadCommandHandler>(handler);
                 services.AddSingleton<IRefurbishedUnitImageQueryHandler>(queryHandler ?? new StubImageQueryHandler());
                 services.AddSingleton<IRefurbishedUnitInspectionCommandHandler>(inspectionHandler ?? new StubInspectionHandler());
@@ -501,6 +541,34 @@ public sealed class RefurbishedUnitImageUploadHttpTests
 
     private static byte[] PngBytes() =>
         [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    private sealed class BlockingImageUploadHandler : IRefurbishedUnitImageUploadCommandHandler
+    {
+        private readonly TaskCompletionSource _bothRequestsEntered =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _invocationCount;
+
+        public Task BothRequestsEntered => _bothRequestsEntered.Task;
+        public int InvocationCount => Volatile.Read(ref _invocationCount);
+
+        public async Task<RefurbishedUnitImageUploadedDto> HandleAsync(
+            UploadRefurbishedUnitImageCommand command,
+            CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Increment(ref _invocationCount) == 2)
+                _bothRequestsEntered.TrySetResult();
+
+            await _release.Task.WaitAsync(cancellationToken);
+            return new RefurbishedUnitImageUploadedDto(
+                "901", command.RefurbishedUnitId.ToString(),
+                "image/png", command.Content.LongLength,
+                "image/webp", 128, 320, 240, 0, DateTime.UtcNow);
+        }
+
+        public void Release() => _release.TrySetResult();
+    }
 
     private sealed class StubRegistrationHandler : IRefurbishedUnitRegistrationCommandHandler
     {

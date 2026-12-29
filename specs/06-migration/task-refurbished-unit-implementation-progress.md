@@ -65,6 +65,8 @@ The following SQL files are implementation sources to be incorporated into the g
 
 Inspection checklists are defined and controlled externally, not administered by PcHouseStore. The application is responsible only for consuming the applicable externally maintained definition during inspection and preserving an immutable snapshot of the checklist version and results. No checklist-management UI, API, command or permission is in scope. The source of external definitions and the operational provisioning/synchronization mechanism are intentionally unresolved and must be decided before implementing that integration; do not assume an API, file import, seed process or other transport.
 
+- Added an HTTP-level concurrency test for image uploads: two in-flight requests from the same client occupy both permits, while a third receives 429 with `Retry-After: 60` and never reaches the upload handler. Existing PostgreSQL concurrency, ten-image cap and rollback coverage remains in place. Tests are committed but have not been executed locally.
+
 ## Validation status
 
 No local build, test, migration generation or database update is claimed by this implementation log. Validate the combined EF model and generated migration locally before applying it. Incorporate SQL support files into the migration and review generated SQL for PostgreSQL 16 before database update.
