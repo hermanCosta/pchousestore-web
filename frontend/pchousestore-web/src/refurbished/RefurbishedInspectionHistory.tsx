@@ -24,14 +24,21 @@ export default function RefurbishedInspectionHistory({
           <article aria-label={`Inspection ${inspection.id}`}>
             <header>
               <h4>
-                {formatDateTime(inspection.inspectedAtUtc)} ·{" "}
+                <time dateTime={inspection.inspectedAtUtc}>
+                  {formatDateTime(inspection.inspectedAtUtc)}
+                </time>
+                {" · "}
                 {formatStatus(inspection.functionalTestStatus)}
               </h4>
             </header>
             <dl className="shop-profile">
               <div>
                 <dt>Responsible employee</dt>
-                <dd>{inspection.employeeName} (#{inspection.employeeId})</dd>
+                <dd>
+                  {inspection.employeeName === `Employee #${inspection.employeeId}`
+                    ? inspection.employeeName
+                    : `${inspection.employeeName} (#${inspection.employeeId})`}
+                </dd>
               </div>
               <div>
                 <dt>Shop</dt>

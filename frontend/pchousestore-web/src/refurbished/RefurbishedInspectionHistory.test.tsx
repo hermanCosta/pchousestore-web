@@ -106,6 +106,29 @@ describe("RefurbishedInspectionHistory", () => {
     expect(screen.getByText("also-not-json")).toBeInTheDocument();
   });
 
+  it("does not duplicate the employee identifier in fallback attribution", () => {
+    render(
+      <RefurbishedInspectionHistory
+        inspections={[inspection({ employeeId: 44, employeeName: "Employee #44" })]}
+      />,
+    );
+
+    expect(screen.getByText("Employee #44")).toBeInTheDocument();
+    expect(screen.queryByText("Employee #44 (#44)")).not.toBeInTheDocument();
+  });
+
+  it("exposes inspection timestamps semantically and has no mutation controls", () => {
+    render(<RefurbishedInspectionHistory inspections={[inspection()]} />);
+
+    const article = screen.getByRole("article", { name: "Inspection 100" });
+    expect(article.querySelector("time")).toHaveAttribute(
+      "dateTime",
+      "2026-12-28T10:15:00Z",
+    );
+    expect(within(article).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(article).queryByRole("link")).not.toBeInTheDocument();
+  });
+
   it("renders a clear empty state when no inspections exist", () => {
     render(<RefurbishedInspectionHistory inspections={[]} />);
     expect(screen.getByText("No inspections recorded.")).toBeInTheDocument();
