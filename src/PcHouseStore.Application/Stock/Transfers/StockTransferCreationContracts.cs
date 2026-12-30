@@ -76,11 +76,11 @@ public sealed class StockTransferCreationValidator
             throw Invalid("At least one quantity-tracked Product line or serialized unit is required.");
         if (command.CorrectsDiscrepancyId is not null && (lines.Count != 1 || serializedUnits.Count != 0))
             throw Invalid("A corrective StockTransfer must contain exactly one quantity-tracked Product line.");
-        if (lines.Any(line => line.ProductCatalogItemId <= 0 || line.Quantity <= 0))
+        if (lines.Any(line => line is null || line.ProductCatalogItemId <= 0 || line.Quantity <= 0))
             throw Invalid("Product identifiers and requested quantities must be positive whole numbers.");
         if (lines.Select(line => line.ProductCatalogItemId).Distinct().Count() != lines.Count)
             throw Invalid("A Product may appear only once in a StockTransfer.");
-        if (serializedUnits.Any(unit => unit.RefurbishedUnitId <= 0))
+        if (serializedUnits.Any(unit => unit is null || unit.RefurbishedUnitId <= 0))
             throw Invalid("Serialized unit identifiers must be positive.");
         if (serializedUnits.Select(unit => unit.RefurbishedUnitId).Distinct().Count() != serializedUnits.Count)
             throw Invalid("A serialized unit may appear only once in a StockTransfer.");
