@@ -140,3 +140,11 @@ public sealed class ServiceOrderCreationCommandHandler(
     }
 }
 
+public sealed class EmployeeCredentialChallengeException(
+    string code,
+    string message,
+    int statusCode) : Exception(message)
+{
+    public string Code { get; } = code;
+    public int StatusCode { get; } = statusCode;
+}

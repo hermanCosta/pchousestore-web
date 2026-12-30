@@ -120,7 +120,9 @@ describe("refurbishedUnitApi details and image retrieval", () => {
   ])(
     "requests the %s image representation with fresh employee credentials",
     async (_label, original, query) => {
-      const imageBytes = new Uint8Array([105, 109, 97, 103, 101, 45, 98, 121, 116, 101, 115]);
+      const imageBytes = new Uint8Array([
+        105, 109, 97, 103, 101, 45, 98, 121, 116, 101, 115,
+      ]);
       fetchMock.mockResolvedValueOnce(
         new Response(imageBytes, {
           status: 200,
