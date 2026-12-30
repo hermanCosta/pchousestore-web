@@ -95,6 +95,60 @@ public sealed class StockTransferCreationPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task CreateAsync_PersistsSerializedUnitLinesAndReplaysIdempotently()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_create_serialized_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var unitId = await CreateSerializedUnitAsync(context, seed);
+            var repository = new StockTransferCreationRepository(context, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Transfer Actor", "EMPLOYEE");
+            var command = new CreateStockTransferCommand(
+                seed.DestinationShopId,
+                null,
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid(),
+                SerializedUnits: [new StockTransferSerializedUnitSelection(unitId)]);
+
+            var created = await repository.CreateAsync(command, seed.CompanyId, seed.SourceShopId, actor);
+            var replay = await repository.CreateAsync(command, seed.CompanyId, seed.SourceShopId, actor);
+
+            Assert.Equal("DRAFT", created.Status);
+            Assert.Empty(created.Lines);
+            var serializedLine = Assert.Single(created.SerializedUnits!);
+            Assert.Equal(unitId, serializedLine.RefurbishedUnitId);
+            Assert.Equal(created.Id, replay.Id);
+            Assert.Equal(created.SerializedUnits, replay.SerializedUnits);
+            Assert.Equal(1, await ScalarAsync(context, "SELECT COUNT(*) FROM stock_transfer"));
+            Assert.Equal(1, await ScalarAsync(context, "SELECT COUNT(*) FROM stock_transfer_unit_line"));
+            Assert.Equal("DRAFT", await TextAsync(context,
+                "SELECT status FROM stock_transfer_unit_line WHERE id = @id", serializedLine.Id));
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task CreateAsync_RejectsServiceAndInactiveProductsWithoutPersistingTransfer()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
@@ -152,6 +206,61 @@ public sealed class StockTransferCreationPersistenceTests
             drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
             await drop.ExecuteNonQueryAsync();
         }
+    }
+
+    private static async Task<long> CreateSerializedUnitAsync(PcHouseStoreDbContext context, Seed seed)
+    {
+        var now = DateTime.UtcNow;
+        var connection = context.Database.GetDbConnection();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        await using var grade = connection.CreateCommand();
+        grade.Transaction = transaction.GetDbTransaction();
+        grade.CommandText = """
+            INSERT INTO refurbished_condition_grade (company_id, code, name, is_active)
+            VALUES (@company, 'A', 'Grade A', TRUE)
+            RETURNING id
+            """;
+        grade.Parameters.AddWithValue("company", seed.CompanyId);
+        var gradeId = Convert.ToInt64(await grade.ExecuteScalarAsync());
+
+        await using var product = connection.CreateCommand();
+        product.Transaction = transaction.GetDbTransaction();
+        product.CommandText = """
+            INSERT INTO catalog_item
+                (company_id, kind, name, list_price, product_category_id,
+                 inventory_tracking_mode, is_active, created_at, updated_at)
+            SELECT @company, 'PRODUCT', 'Serialized Test Unit', 100, id,
+                   'SERIALIZED_UNIT', TRUE, @created, @updated
+            FROM product_category
+            WHERE company_id = @company AND code = 'TRANSFER'
+            RETURNING id
+            """;
+        product.Parameters.AddWithValue("company", seed.CompanyId);
+        product.Parameters.AddWithValue("created", now);
+        product.Parameters.AddWithValue("updated", now);
+        var productId = Convert.ToInt64(await product.ExecuteScalarAsync());
+
+        await using var unit = connection.CreateCommand();
+        unit.Transaction = transaction.GetDbTransaction();
+        unit.CommandText = """
+            INSERT INTO refurbished_unit
+                (company_id, product_catalog_item_id, is_serialized_unit_product, current_shop_id,
+                 asset_code, brand, model, condition_grade_id, functional_test_status, status,
+                 acquisition_date, acquisition_cost, sale_price, created_at, updated_at, version)
+            VALUES
+                (@company, @product, TRUE, @shop, 'refurb-create-000001', 'Test Brand', 'Test Model',
+                 @grade, 'PASSED', 'AVAILABLE', CURRENT_DATE, 50, 100, @created, @updated, 1)
+            RETURNING id
+            """;
+        unit.Parameters.AddWithValue("company", seed.CompanyId);
+        unit.Parameters.AddWithValue("product", productId);
+        unit.Parameters.AddWithValue("shop", seed.SourceShopId);
+        unit.Parameters.AddWithValue("grade", gradeId);
+        unit.Parameters.AddWithValue("created", now);
+        unit.Parameters.AddWithValue("updated", now);
+        var unitId = Convert.ToInt64(await unit.ExecuteScalarAsync());
+        await transaction.CommitAsync();
+        return unitId;
     }
 
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context)
@@ -246,6 +355,26 @@ public sealed class StockTransferCreationPersistenceTests
             CreatedAt = now,
             UpdatedAt = now
         };
+    }
+
+    private static async Task<string> TextAsync(PcHouseStoreDbContext context, string sql, long id)
+    {
+        var connection = context.Database.GetDbConnection();
+        var closeConnection = connection.State != System.Data.ConnectionState.Open;
+        if (closeConnection)
+            await connection.OpenAsync();
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.Parameters.Add(new NpgsqlParameter("id", NpgsqlTypes.NpgsqlDbType.Bigint) { Value = id });
+            return Convert.ToString(await command.ExecuteScalarAsync())!;
+        }
+        finally
+        {
+            if (closeConnection)
+                await connection.CloseAsync();
+        }
     }
 
     private static async Task<int> ScalarAsync(
