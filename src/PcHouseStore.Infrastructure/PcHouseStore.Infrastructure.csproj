@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <Compile Include="DependencyInjection.cs" />
@@ -125,6 +125,8 @@
     <Compile Include="Persistence/Migrations/20261124223000_AddDeviceFoundation.cs" />
     <Compile Include="Persistence/Migrations/20261124233000_AddServiceOrderFoundation.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261124233000_AddServiceOrderFoundation.cs" />
+    <Compile Include="Persistence/Migrations/20261230023815_AddRefurbishedPersistence.cs" />
+    <Compile Include="Persistence/Migrations/20261230023815_AddRefurbishedPersistence.Designer.cs" />
     <Compile Include="Persistence/Migrations/PcHouseStoreDbContextModelSnapshot.cs" />
     <Compile Include="Persistence/PcHouseStoreDbContext.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderCreationRepository.cs" />
