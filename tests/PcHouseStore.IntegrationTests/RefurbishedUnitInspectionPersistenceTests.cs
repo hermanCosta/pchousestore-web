@@ -114,14 +114,22 @@ public sealed class RefurbishedUnitInspectionPersistenceTests
 
             Assert.Equal("v1", first.ChecklistVersion);
             Assert.Equal("FAILED", first.FunctionalTestStatus);
-            Assert.Contains("\"name\":\"Power on\"", first.RequiredSnapshot, StringComparison.Ordinal);
-            Assert.Contains("\"result\":\"FAIL\"", first.ResultsSnapshot, StringComparison.Ordinal);
+            using var firstRequiredSnapshot = JsonDocument.Parse(first.RequiredSnapshot);
+            Assert.Equal("Power on", firstRequiredSnapshot.RootElement[0].GetProperty("name").GetString());
+            using var firstResultsSnapshot = JsonDocument.Parse(first.ResultsSnapshot);
+            Assert.Equal("FAIL", firstResultsSnapshot.RootElement[0].GetProperty("result").GetString());
             Assert.Contains("Missing charger", first.MissingAccessoriesSnapshot, StringComparison.Ordinal);
 
             Assert.Equal("v2", second.ChecklistVersion);
             Assert.Equal("PASSED", second.FunctionalTestStatus);
-            Assert.Contains("\"item_id\":\"battery\"", second.RequiredSnapshot, StringComparison.Ordinal);
-            Assert.Contains("\"result\":\"PASS\"", second.ResultsSnapshot, StringComparison.Ordinal);
+            using var secondRequiredSnapshot = JsonDocument.Parse(second.RequiredSnapshot);
+            Assert.Contains(
+                secondRequiredSnapshot.RootElement.EnumerateArray(),
+                item => item.GetProperty("item_id").GetString() == "battery");
+            using var secondResultsSnapshot = JsonDocument.Parse(second.ResultsSnapshot);
+            Assert.All(
+                secondResultsSnapshot.RootElement.EnumerateArray(),
+                item => Assert.Equal("PASS", item.GetProperty("result").GetString()));
             Assert.Equal("Missing charger", second.KnownCosmeticDefects);
             Assert.Contains("Missing charger", second.MissingAccessoriesSnapshot, StringComparison.Ordinal);
 
@@ -624,7 +632,7 @@ public sealed class RefurbishedUnitInspectionPersistenceTests
             () => command.ExecuteNonQueryAsync());
 
         Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState);
-        Assert.Contains("snapshot", exception.MessageText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Inspection", exception.MessageText, StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task AssertInspectionEvidenceMutationRejectedAsync(

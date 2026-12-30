@@ -1,4 +1,5 @@
 using PcHouseStore.Application.Refurbished.Images;
+using SkiaSharp;
 using PcHouseStore.Infrastructure.Media;
 
 namespace PcHouseStore.UnitTests;
@@ -11,8 +12,11 @@ public sealed class RefurbishedUnitImageProcessorTests
     [Fact]
     public void Process_WhenImageIsDecodable_PreservesOriginalAndCreatesWebpDerivative()
     {
-        var original = Convert.FromBase64String(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jXioAAAAASUVORK5CYII=");
+        using var bitmap = new SKBitmap(new SKImageInfo(1, 1));
+        bitmap.SetPixel(0, 0, SKColors.Red);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var encoded = image.Encode(SKEncodedImageFormat.Png, 100);
+        var original = encoded.ToArray();
 
         var result = _processor.Process(original);
 

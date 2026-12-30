@@ -32,6 +32,7 @@ public sealed class RefurbishedUnitImageUploadLimitsTests
             "--image-boundary\r\nContent-Disposition: form-data; name=\"employeeCode\"\r\n\r\nemployee-1\r\n" +
             "--image-boundary\r\nContent-Disposition: form-data; name=\"employeePassword\"\r\n\r\nsecret\r\n" +
             "--image-boundary\r\nContent-Disposition: form-data; name=\"unexpected\"\r\n\r\nvalue\r\n" +
+            "--image-boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"unit.png\"\r\nContent-Type: image/png\r\n\r\nPNG\r\n" +
             "--image-boundary--\r\n");
 
         RefurbishedUnitImageUploadLimits.ConfigureMultipartRequest(context);
