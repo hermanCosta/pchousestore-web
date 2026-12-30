@@ -15,6 +15,7 @@ Credential values appear in the tracked file, including a commented remote-datab
 **Severity:** High
 
 Sources:
+
 - `views/NewSaleView.java` (~996 lines)
 - `views/NewServiceOrderView.java` (~1467 lines)
 

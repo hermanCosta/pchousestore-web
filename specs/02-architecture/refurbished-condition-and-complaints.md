@@ -6,11 +6,11 @@
 
 Condition grade describes cosmetic condition. Functional quality is recorded separately and is not inferred from the grade.
 
-| Grade | Display name | Standard |
-|---|---|---|
-| `A` | Excellent | Fully tested and functional; no or only very minor visible cosmetic marks; clean and complete as described. |
-| `B` | Very Good | Fully tested and functional; light signs of normal use, such as small surface marks; no material cosmetic damage. |
-| `C` | Good | Fully tested and functional; visible scratches, scuffs or cosmetic wear; every material mark must be photographed and disclosed to the buyer. |
+| Grade | Display name | Standard                                                                                                                                      |
+| ----- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `A`   | Excellent    | Fully tested and functional; no or only very minor visible cosmetic marks; clean and complete as described.                                   |
+| `B`   | Very Good    | Fully tested and functional; light signs of normal use, such as small surface marks; no material cosmetic damage.                             |
+| `C`   | Good         | Fully tested and functional; visible scratches, scuffs or cosmetic wear; every material mark must be photographed and disclosed to the buyer. |
 
 These grades are the Company's approved commercial vocabulary, not an official Irish/EU legal grading standard. Grade A/B/C cannot be used to conceal a functional defect. A unit that fails a required functional test is `QUARANTINED` or sent for repair and cannot enter `AVAILABLE` refurbished stock until it passes inspection. A separate “for parts/as-is” sales workflow is not included in this initial baseline.
 
@@ -97,6 +97,7 @@ The application must not hard-code the 12-month commercial guarantee as the only
 - Faults caused by accidental damage, misuse or normal wear and tear may be treated differently, but the case should preserve evidence and record the review.
 
 Sources:
+
 - CCPC, [Repairs and replacements](https://www.ccpc.ie/consumer-advice/faulty-products-and-goods/repairs-and-replacements).
 - CCPC, [Selling products — legal obligations](https://www.ccpc.ie/information-for-businesses/selling-goods-and-services/selling-products).
 - CCPC, [Your rights when buying goods](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/your-rights-when-buying-goods/).
@@ -112,14 +113,14 @@ These are system guardrails and workflow prompts, not a legal decision engine. B
 
 ## 7. Data model additions
 
-| Entity | Responsibility |
-|---|---|
-| `RefurbishedConditionGrade` | Company-configurable grade codes/labels; initial seed A/B/C. |
-| `RefurbishedUnitInspection` | Immutable inspection/test record, checklist, grade, condition and employee attribution. |
-| `CustomerComplaintCase` | Complaint header, customer, source SaleItem or ServiceOrder, dates, claim basis, status and assignment. |
-| `CustomerComplaintCaseEvent` | Append-only state transitions, notes and customer communications. |
-| `CustomerComplaintCaseAttachment` | Private image evidence and metadata. |
-| `CustomerComplaintResolution` | Final remedy, reason, server-resolved `MANAGER`/`ADMIN` actor and linked refund/replacement/repair records. |
+| Entity                            | Responsibility                                                                                              |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `RefurbishedConditionGrade`       | Company-configurable grade codes/labels; initial seed A/B/C.                                                |
+| `RefurbishedUnitInspection`       | Immutable inspection/test record, checklist, grade, condition and employee attribution.                     |
+| `CustomerComplaintCase`           | Complaint header, customer, source SaleItem or ServiceOrder, dates, claim basis, status and assignment.     |
+| `CustomerComplaintCaseEvent`      | Append-only state transitions, notes and customer communications.                                           |
+| `CustomerComplaintCaseAttachment` | Private image evidence and metadata.                                                                        |
+| `CustomerComplaintResolution`     | Final remedy, reason, server-resolved `MANAGER`/`ADMIN` actor and linked refund/replacement/repair records. |
 
 A complaint must reference at least one supported source (`sale_item_id` or `service_order_id`). A refurbished sale claim uses the SaleItem whose `refurbished_unit_id` identifies the physical unit. A claim about workmanship links to the ServiceOrder.
 

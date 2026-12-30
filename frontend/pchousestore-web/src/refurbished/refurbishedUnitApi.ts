@@ -37,7 +37,15 @@ export type RefurbishedUnitListQuery = {
   acquisitionDateTo?: string;
   page?: number;
   pageSize?: number;
-  sortBy?: "createdAt" | "assetCode" | "brand" | "model" | "status" | "acquisitionDate" | "acquisitionCost" | "salePrice";
+  sortBy?:
+    | "createdAt"
+    | "assetCode"
+    | "brand"
+    | "model"
+    | "status"
+    | "acquisitionDate"
+    | "acquisitionCost"
+    | "salePrice";
   sortDirection?: "asc" | "desc";
   signal?: AbortSignal;
 };
@@ -149,7 +157,8 @@ export class RefurbishedUnitApiError extends Error {
 }
 
 async function readError(response: Response): Promise<RefurbishedUnitApiError> {
-  let payload: { code?: unknown; message?: unknown; detail?: unknown } | null = null;
+  let payload: { code?: unknown; message?: unknown; detail?: unknown } | null =
+    null;
   try {
     payload = (await response.json()) as {
       code?: unknown;
@@ -182,8 +191,10 @@ export async function getRefurbishedUnitsPage(
   if (options.search?.trim()) query.set("search", options.search.trim());
   if (options.statuses?.length) query.set("status", options.statuses.join(","));
   if (options.gradeCode) query.set("gradeCode", options.gradeCode);
-  if (options.acquisitionDateFrom) query.set("acquisitionDateFrom", options.acquisitionDateFrom);
-  if (options.acquisitionDateTo) query.set("acquisitionDateTo", options.acquisitionDateTo);
+  if (options.acquisitionDateFrom)
+    query.set("acquisitionDateFrom", options.acquisitionDateFrom);
+  if (options.acquisitionDateTo)
+    query.set("acquisitionDateTo", options.acquisitionDateTo);
   query.set("page", String(options.page ?? 1));
   query.set("pageSize", String(options.pageSize ?? 25));
   query.set("sortBy", options.sortBy ?? "createdAt");
@@ -225,14 +236,18 @@ export async function getRefurbishedUnitImage(
   credentials: { employeeCode: string; password: string },
 ): Promise<Blob> {
   if (!unitId.trim() || !Number.isSafeInteger(imageId) || imageId <= 0) {
-    throw new TypeError("Valid refurbished unit and image identifiers are required.");
+    throw new TypeError(
+      "Valid refurbished unit and image identifiers are required.",
+    );
   }
   if (!credentials.employeeCode.trim() || !credentials.password) {
     throw new TypeError("Fresh employee credentials are required.");
   }
   const token = await getShopAccessToken();
   if (!token) throw new Error("Your Shop session has expired. Sign in again.");
-  const query = original ? "?representation=original" : "?representation=processed";
+  const query = original
+    ? "?representation=original"
+    : "?representation=processed";
   const response = await fetch(
     `${apiBaseUrl}/api/v1/refurbished-units/${encodeURIComponent(unitId)}/images/${imageId}${query}`,
     {
@@ -246,7 +261,10 @@ export async function getRefurbishedUnitImage(
   );
   if (!response.ok) throw await readError(response);
   const blob = await response.blob();
-  if (!blob.size || !["image/jpeg", "image/png", "image/webp"].includes(blob.type)) {
+  if (
+    !blob.size ||
+    !["image/jpeg", "image/png", "image/webp"].includes(blob.type)
+  ) {
     throw new Error("The API returned an invalid image representation.");
   }
   return blob;
@@ -256,11 +274,15 @@ export async function uploadRefurbishedUnitImage(
   file: File,
   credentials: { employeeCode: string; password: string },
 ): Promise<void> {
-  if (!unitId.trim()) throw new TypeError("A refurbished unit identifier is required.");
+  if (!unitId.trim())
+    throw new TypeError("A refurbished unit identifier is required.");
   if (file.size <= 0 || file.size > 5 * 1024 * 1024) {
     throw new TypeError("The image must contain between 1 byte and 5 MB.");
   }
-  if (file.type && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+  if (
+    file.type &&
+    !["image/jpeg", "image/png", "image/webp"].includes(file.type)
+  ) {
     throw new TypeError("Only JPEG, PNG and WebP images are supported.");
   }
   if (!credentials.employeeCode.trim() || !credentials.password) {

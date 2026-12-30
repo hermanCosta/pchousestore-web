@@ -15,39 +15,39 @@ This feature must reuse the existing Sale/SaleItem and FIN-01 PaymentTransaction
 
 Repository: https://github.com/hermanCosta/pchousestoremvn (branch `main`).
 
-| Type | Source | Observed behavior / evidence |
-|---|---|---|
-| Model | `models/Refurb.java` | One Refurb row stores category, brand, model, price, quantity, optional manufacturer serial, notes, screen, processor, RAM, storage, GPU, battery health and six custom fields. It is Company-scoped. |
-| Model | `models/RefurbSale.java` | Links a Sale to a Refurb row with quantity and total. The line does not identify an individual physical unit. |
-| DAO | `dao/RefurbDAO.java` | CRUD, category filtering and text search; list queries are Company-scoped. |
-| Controller | `controllers/RefurbController.java` | Orchestrates Refurb CRUD and searches. |
-| View | `views/RefurbView.java` and category-specific Refurb views | Maintains category-oriented inventory screens and editable quantity/price/specification fields. |
-| View | `views/NewRefurbSaleView.java` | Selects Refurb catalogue records, adds quantities to a Sale, resolves customer and captures an initial deposit amount. |
-| Views | `CreatedRefurbSaleView.java`, `PickedRefurbSaleView.java`, `RefundedRefurbSaleView.java` | Legacy status-specific sale views. |
-| Report | `RefurbSaleReceiptReport.jrxml`, `RefurbSaleOrderReport.jrxml` | Legacy refurbished-sale receipt/order print templates; replacement belongs to REP-01. |
+| Type       | Source                                                                                   | Observed behavior / evidence                                                                                                                                                                          |
+| ---------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model      | `models/Refurb.java`                                                                     | One Refurb row stores category, brand, model, price, quantity, optional manufacturer serial, notes, screen, processor, RAM, storage, GPU, battery health and six custom fields. It is Company-scoped. |
+| Model      | `models/RefurbSale.java`                                                                 | Links a Sale to a Refurb row with quantity and total. The line does not identify an individual physical unit.                                                                                         |
+| DAO        | `dao/RefurbDAO.java`                                                                     | CRUD, category filtering and text search; list queries are Company-scoped.                                                                                                                            |
+| Controller | `controllers/RefurbController.java`                                                      | Orchestrates Refurb CRUD and searches.                                                                                                                                                                |
+| View       | `views/RefurbView.java` and category-specific Refurb views                               | Maintains category-oriented inventory screens and editable quantity/price/specification fields.                                                                                                       |
+| View       | `views/NewRefurbSaleView.java`                                                           | Selects Refurb catalogue records, adds quantities to a Sale, resolves customer and captures an initial deposit amount.                                                                                |
+| Views      | `CreatedRefurbSaleView.java`, `PickedRefurbSaleView.java`, `RefundedRefurbSaleView.java` | Legacy status-specific sale views.                                                                                                                                                                    |
+| Report     | `RefurbSaleReceiptReport.jrxml`, `RefurbSaleOrderReport.jrxml`                           | Legacy refurbished-sale receipt/order print templates; replacement belongs to REP-01.                                                                                                                 |
 
 The legacy `qty` field and RefurbSale quantity allow one catalogue record to represent multiple devices. The target intentionally does not preserve this ambiguity: every physical refurbished device has its own serialized-unit record. Do not import legacy quantity as a set of physical units without a separately approved data-validation and identity-mapping process. Legacy payment/deposit persistence and lifecycle statuses are not authoritative for the target.
 
 ## 3. Approved domain rules
 
-| ID | Rule | Status / source |
-|---|---|---|
-| REF-BR-01 | A refurbished model/SKU is a Company-shared Product configured for `SERIALIZED_UNIT` tracking and linked to a configurable ProductCategory. | DECIDED — stock-and-refurbishment.md |
-| REF-BR-02 | Each physical device has exactly one RefurbishedUnit. It has a system-generated, Company-unique internal asset code using the `refurb-` prefix; manufacturer serial is captured when present and is optional only when no manufacturer serial exists. A populated normalized manufacturer + serial pair is Company-unique. | DECIDED — Product Owner decisions v15 |
-| REF-BR-03 | Serialized units are not represented by ShopInventory quantity counters. Their stock is the exact set of RefurbishedUnit records and their current Shop/status. They cannot have negative quantity or be fabricated to satisfy a sale. | DECIDED — stock-and-refurbishment.md |
-| REF-BR-04 | Initial unit statuses are AVAILABLE, RESERVED, IN_TRANSIT, SOLD, QUARANTINED and DISPOSED. A unit has one active status and one current Shop, except that an in-transit unit is unavailable at both Shops while its transfer is open. | DECIDED — stock-and-refurbishment.md |
+| ID        | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Status / source                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| REF-BR-01 | A refurbished model/SKU is a Company-shared Product configured for `SERIALIZED_UNIT` tracking and linked to a configurable ProductCategory.                                                                                                                                                                                                                                                                                                                                           | DECIDED — stock-and-refurbishment.md                                                     |
+| REF-BR-02 | Each physical device has exactly one RefurbishedUnit. It has a system-generated, Company-unique internal asset code using the `refurb-` prefix; manufacturer serial is captured when present and is optional only when no manufacturer serial exists. A populated normalized manufacturer + serial pair is Company-unique.                                                                                                                                                            | DECIDED — Product Owner decisions v15                                                    |
+| REF-BR-03 | Serialized units are not represented by ShopInventory quantity counters. Their stock is the exact set of RefurbishedUnit records and their current Shop/status. They cannot have negative quantity or be fabricated to satisfy a sale.                                                                                                                                                                                                                                                | DECIDED — stock-and-refurbishment.md                                                     |
+| REF-BR-04 | Initial unit statuses are AVAILABLE, RESERVED, IN_TRANSIT, SOLD, QUARANTINED and DISPOSED. A unit has one active status and one current Shop, except that an in-transit unit is unavailable at both Shops while its transfer is open.                                                                                                                                                                                                                                                 | DECIDED — stock-and-refurbishment.md                                                     |
 | REF-BR-05 | A newly registered unit enters AVAILABLE with its A/B/C cosmetic grade selected during registration. Registration represents a device already assessed as fit for ordinary sale; it is not an intake/quarantine workflow. Cosmetic grade is independent from functional-test status. If a later inspection or complaint identifies a functional failure, the unit transitions to QUARANTINED or an authorized repair path and cannot be sold until it passes a subsequent inspection. | DECIDED — Product Owner confirmation 2026-12-22; refurbished-condition-and-complaints.md |
-| REF-BR-06 | Category-specific technical specifications use ProductAttributeDefinition and typed RefurbishedUnitAttributeValue records; do not add a new SQL column for each category attribute. | DECIDED — domain-model.md |
-| REF-BR-07 | A serialized SaleItem has quantity exactly one and references the exact RefurbishedUnit. A unit cannot be reserved or sold twice. Sale description, grade, known defects, included accessories and price are snapshotted at sale time. | DECIDED — domain-model.md / stock-and-refurbishment.md |
-| REF-BR-08 | Refurbished-unit reservation is explicit, employee-authorized and uses the shared InventoryReservation aggregate. It sets the exact unit to RESERVED; release returns it to AVAILABLE; neither action changes quantity-tracked ShopInventory. | DECIDED — stock-and-refurbishment.md |
-| REF-BR-09 | Payment is recorded only through FIN-01 PaymentTransaction/PaymentAllocation using CASH/CARD. Partial receipts do not mark the unit SOLD or permit handover. | DECIDED — financial-model.md |
-| REF-BR-10 | Weekly instalment plans are allowed only for Sales containing one or more serialized refurbished units. The plan snapshots the cash price, down payment, financed amount, weekly schedule, due dates, amounts, handover model and customer-agreed terms. InstallmentSettlement bridges schedule rows to settled PaymentTransactions and supports many-to-many receipt allocation. | DECIDED — financial-model.md |
-| REF-BR-11 | `LAYAWAY` is the only enabled handover model in v1. The exact unit remains RESERVED until the full plan is settled; handover then consumes the unit and records the actual handover date. | DECIDED — financial-model.md |
-| REF-BR-12 | `CREDIT_SALE` (handover before full payment) is disabled until Irish legal/regulatory advice and a new explicit product-owner approval. No early handover, credit assessment or credit enforcement is part of v1. | BLOCKED — financial-model.md / DATA-08 |
-| REF-BR-13 | Every sold refurbished unit receives a 12-month commercial guarantee from actual documented customer handover. The guarantee is additional to statutory consumer rights and snapshots the unit, SaleItem, dates and terms presented. | DURATION DECIDED; customer-facing coverage/exclusions require owner/legal review |
-| REF-BR-14 | A financial refund does not automatically return a physical unit to stock. The exact original unit must be physically received through the separate StockReturn flow, quarantined, inspected and explicitly restocked after a passing inspection. | DECIDED — stock-and-refurbishment.md |
-| REF-BR-15 | Serialized units transferred between Shops move by exact unit ID and quantity one. The unit is unavailable at both Shops while IN_TRANSIT. | DECIDED — stock-and-refurbishment.md |
-| REF-BR-16 | Each refurbished-unit registration creates exactly one physical `RefurbishedUnit`. The new registration UI does not expose a quantity field; registering multiple devices requires separate individual registrations, each with its own asset code and unit-specific data. | DECIDED — Product Owner confirmation 2026-12-22 |
+| REF-BR-06 | Category-specific technical specifications use ProductAttributeDefinition and typed RefurbishedUnitAttributeValue records; do not add a new SQL column for each category attribute.                                                                                                                                                                                                                                                                                                   | DECIDED — domain-model.md                                                                |
+| REF-BR-07 | A serialized SaleItem has quantity exactly one and references the exact RefurbishedUnit. A unit cannot be reserved or sold twice. Sale description, grade, known defects, included accessories and price are snapshotted at sale time.                                                                                                                                                                                                                                                | DECIDED — domain-model.md / stock-and-refurbishment.md                                   |
+| REF-BR-08 | Refurbished-unit reservation is explicit, employee-authorized and uses the shared InventoryReservation aggregate. It sets the exact unit to RESERVED; release returns it to AVAILABLE; neither action changes quantity-tracked ShopInventory.                                                                                                                                                                                                                                         | DECIDED — stock-and-refurbishment.md                                                     |
+| REF-BR-09 | Payment is recorded only through FIN-01 PaymentTransaction/PaymentAllocation using CASH/CARD. Partial receipts do not mark the unit SOLD or permit handover.                                                                                                                                                                                                                                                                                                                          | DECIDED — financial-model.md                                                             |
+| REF-BR-10 | Weekly instalment plans are allowed only for Sales containing one or more serialized refurbished units. The plan snapshots the cash price, down payment, financed amount, weekly schedule, due dates, amounts, handover model and customer-agreed terms. InstallmentSettlement bridges schedule rows to settled PaymentTransactions and supports many-to-many receipt allocation.                                                                                                     | DECIDED — financial-model.md                                                             |
+| REF-BR-11 | `LAYAWAY` is the only enabled handover model in v1. The exact unit remains RESERVED until the full plan is settled; handover then consumes the unit and records the actual handover date.                                                                                                                                                                                                                                                                                             | DECIDED — financial-model.md                                                             |
+| REF-BR-12 | `CREDIT_SALE` (handover before full payment) is disabled until Irish legal/regulatory advice and a new explicit product-owner approval. No early handover, credit assessment or credit enforcement is part of v1.                                                                                                                                                                                                                                                                     | BLOCKED — financial-model.md / DATA-08                                                   |
+| REF-BR-13 | Every sold refurbished unit receives a 12-month commercial guarantee from actual documented customer handover. The guarantee is additional to statutory consumer rights and snapshots the unit, SaleItem, dates and terms presented.                                                                                                                                                                                                                                                  | DURATION DECIDED; customer-facing coverage/exclusions require owner/legal review         |
+| REF-BR-14 | A financial refund does not automatically return a physical unit to stock. The exact original unit must be physically received through the separate StockReturn flow, quarantined, inspected and explicitly restocked after a passing inspection.                                                                                                                                                                                                                                     | DECIDED — stock-and-refurbishment.md                                                     |
+| REF-BR-15 | Serialized units transferred between Shops move by exact unit ID and quantity one. The unit is unavailable at both Shops while IN_TRANSIT.                                                                                                                                                                                                                                                                                                                                            | DECIDED — stock-and-refurbishment.md                                                     |
+| REF-BR-16 | Each refurbished-unit registration creates exactly one physical `RefurbishedUnit`. The new registration UI does not expose a quantity field; registering multiple devices requires separate individual registrations, each with its own asset code and unit-specific data.                                                                                                                                                                                                            | DECIDED — Product Owner confirmation 2026-12-22                                          |
 
 ## 4. Functional scope
 
@@ -63,19 +63,19 @@ The legacy `qty` field and RefurbSale quantity allow one catalogue record to rep
 
 For the PC category (`COMPUTER`), the Product Owner confirmed on 2026-12-22 that the new registration must preserve the legacy business fields and their required/optional behavior, except for `Qty`: the new model registers exactly one physical unit at a time and therefore has no quantity input:
 
-| Legacy field | Required | Default / behavior |
-|---|---|---|
-| Brand | Yes | Required text |
-| Model | Yes | Required text |
-| Price (€) | Yes | Required sale price |
-| S/N | No | Optional manufacturer serial |
-| Notes | No | Optional free text |
-| Screen | No | Optional technical specification |
-| Processor | No | Optional technical specification |
-| RAM | No | Optional technical specification |
-| Storage | No | Optional technical specification |
-| GPU | No | Optional technical specification |
-| Battery Health | No | Optional technical specification |
+| Legacy field   | Required | Default / behavior               |
+| -------------- | -------- | -------------------------------- |
+| Brand          | Yes      | Required text                    |
+| Model          | Yes      | Required text                    |
+| Price (€)      | Yes      | Required sale price              |
+| S/N            | No       | Optional manufacturer serial     |
+| Notes          | No       | Optional free text               |
+| Screen         | No       | Optional technical specification |
+| Processor      | No       | Optional technical specification |
+| RAM            | No       | Optional technical specification |
+| Storage        | No       | Optional technical specification |
+| GPU            | No       | Optional technical specification |
+| Battery Health | No       | Optional technical specification |
 
 The category is implicitly `COMPUTER` in this form and is not an additional user-entered field. Preserve the legacy distinction exactly: only Brand, Model and Price are mandatory; all other listed fields are optional. `Qty` is intentionally omitted because one registration represents one physical device. To register multiple devices, repeat the registration separately for each unit. Do not make optional technical fields mandatory through generic ProductAttributeDefinition validation.
 
@@ -83,16 +83,16 @@ The category is implicitly `COMPUTER` in this form and is not an additional user
 
 The Product Owner confirmed on 2026-12-22 that the new registration must preserve the legacy forms for Console, Monitor, Television and Custom, including their required/optional behavior, except that the legacy quantity input is not carried into the new serialized-unit workflow.
 
-| Field | Console | Monitor | Television | Custom |
-|---|---|---|---|---|
-| Category | Implicit | Implicit | Implicit | Required, user-entered |
-| Brand | Required | Required | Required | Required |
-| Model | Required | Required | Required | Required |
-| Price (€) | Required | Required | Required | Required |
-| S/N | Optional | Optional | Optional | Optional |
-| Notes | Optional | Optional | Optional | Optional |
-| Screen | Not present | Optional | Optional | Not present |
-| Custom fields | Up to 6 pairs | Up to 6 pairs | Up to 6 pairs | Up to 6 pairs |
+| Field         | Console       | Monitor       | Television    | Custom                 |
+| ------------- | ------------- | ------------- | ------------- | ---------------------- |
+| Category      | Implicit      | Implicit      | Implicit      | Required, user-entered |
+| Brand         | Required      | Required      | Required      | Required               |
+| Model         | Required      | Required      | Required      | Required               |
+| Price (€)     | Required      | Required      | Required      | Required               |
+| S/N           | Optional      | Optional      | Optional      | Optional               |
+| Notes         | Optional      | Optional      | Optional      | Optional               |
+| Screen        | Not present   | Optional      | Optional      | Not present            |
+| Custom fields | Up to 6 pairs | Up to 6 pairs | Up to 6 pairs | Up to 6 pairs          |
 
 Each custom field consists of a user-defined label/name and a value. All six pairs are optional; however, if either side of a pair is supplied, both its name and value must be supplied. The legacy UI reveals the fields progressively and supports up to six pairs. Preserve this behavior without requiring any custom pair to be populated. For Console, Monitor and Television, the category is determined by the selected category-specific form; for Custom, the user must enter the category.
 
@@ -152,7 +152,6 @@ A reservation associated with a Sale with settled payments cannot be released th
 
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may dispose of a unit. Disposal is allowed only while the unit is QUARANTINED. A disposal command must require a reason and record the responsible employee and timestamp; supporting photos or documents may be attached as optional evidence. DISPOSED is a terminal status: a disposed unit cannot return to stock, be sold or be transferred. A SOLD unit cannot be disposed of directly; where it is physically returned, it must follow the separate StockReturn workflow before any subsequent disposition.
 
-
 #### Cost and sale price display
 
 Show only the current acquisition cost and current sale price as separate monetary values in the unit registration and consultation experience. Do not calculate or display estimated margin, margin percentage, projected profit or a separate margin history. Keep the independently defined acquisition-cost and sale-price audit histories; this simplification removes only derived margin calculations and presentation.
@@ -187,11 +186,11 @@ Accessory condition/presence must be recorded as part of the relevant inspection
 
 Use the following customer-facing cosmetic grade definitions consistently across registration, inspection, inventory listing and SaleItem snapshots:
 
-| Grade | Definition |
-|---|---|
-| A | Excellent cosmetic condition, with only minimal signs of use. |
-| B | Good cosmetic condition, with visible signs of use that do not impair functionality. |
-| C | Fair cosmetic condition, with pronounced wear, scratches or visible marks, while remaining functional. |
+| Grade | Definition                                                                                             |
+| ----- | ------------------------------------------------------------------------------------------------------ |
+| A     | Excellent cosmetic condition, with only minimal signs of use.                                          |
+| B     | Good cosmetic condition, with visible signs of use that do not impair functionality.                   |
+| C     | Fair cosmetic condition, with pronounced wear, scratches or visible marks, while remaining functional. |
 
 Cosmetic grade is independent of functional-test status. A/B/C must never be used to conceal, replace or override a functional defect. Known defects and missing accessories must be disclosed separately and preserved in the sale-time snapshot. A unit that is not functionally fit for ordinary sale cannot be made saleable by assigning a cosmetic grade.
 
@@ -214,14 +213,14 @@ This rule prohibits application-level hard deletion of the unit and its lifecycl
 
 Editing permissions depend on the unit's lifecycle status:
 
-| Unit status | Editing policy |
-|---|---|
-| AVAILABLE | Cadastral and technical data may be edited; every change is audited. |
-| RESERVED | Corrections are allowed only with a recorded reason. Existing SaleItem or other historical snapshots must not change. |
-| IN_TRANSIT | Operational edits are blocked until the transfer is completed or cancelled. |
-| SOLD | Commercial and identity fields are locked. Administrative corrections may be made only when audited and must not rewrite historical transaction snapshots. |
-| QUARANTINED | Technical and condition-related data may be updated, while inspection history remains append-only. |
-| DISPOSED | All ordinary edits are blocked. Only audited administrative corrections are permitted. |
+| Unit status | Editing policy                                                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AVAILABLE   | Cadastral and technical data may be edited; every change is audited.                                                                                       |
+| RESERVED    | Corrections are allowed only with a recorded reason. Existing SaleItem or other historical snapshots must not change.                                      |
+| IN_TRANSIT  | Operational edits are blocked until the transfer is completed or cancelled.                                                                                |
+| SOLD        | Commercial and identity fields are locked. Administrative corrections may be made only when audited and must not rewrite historical transaction snapshots. |
+| QUARANTINED | Technical and condition-related data may be updated, while inspection history remains append-only.                                                         |
+| DISPOSED    | All ordinary edits are blocked. Only audited administrative corrections are permitted.                                                                     |
 
 For every correction, persist the responsible employee, timestamp, reason, previous value and new value. Changes to `asset_code` or manufacturer serial must never occur silently and must preserve uniqueness constraints and audit evidence. SaleItem snapshots, guarantee records/terms, transfer records and inspection records are immutable historical evidence and must not be rewritten by later catalogue or unit edits.
 
@@ -233,16 +232,15 @@ The system automatically generates each unit's `asset_code` using the lowercase 
 
 Each physical-unit registration must capture the following acquisition details:
 
-| Field | Required | Meaning |
-|---|---|---|
-| Acquisition date | Yes | Date the Shop acquired the physical device |
-| Acquisition cost (€) | Yes | Cost paid to acquire this device, stored separately from its sale price |
-| Source / Seller | No | Supplier, person or other source from which the device was acquired |
-| Evidence / Reference | No | Invoice, receipt, document number or other supporting reference |
-| Notes | No | Additional acquisition context |
+| Field                | Required | Meaning                                                                 |
+| -------------------- | -------- | ----------------------------------------------------------------------- |
+| Acquisition date     | Yes      | Date the Shop acquired the physical device                              |
+| Acquisition cost (€) | Yes      | Cost paid to acquire this device, stored separately from its sale price |
+| Source / Seller      | No       | Supplier, person or other source from which the device was acquired     |
+| Evidence / Reference | No       | Invoice, receipt, document number or other supporting reference         |
+| Notes                | No       | Additional acquisition context                                          |
 
 Acquisition cost is inventory provenance/cost information and must not automatically create a financial transaction or payment record. Any supplier-payment or procurement workflow belongs to a separately approved purchasing/financial scope. Acquisition details must remain associated with the individual RefurbishedUnit and be auditable when corrected.
-
 
 - Register exactly one physical device per operation with its asset code, optional manufacturer serial, brand/model reference, current Shop, required A/B/C cosmetic grade, notes and applicable technical attributes. There is no quantity field; multiple devices require separate registrations. Registration asserts that the unit is already fit for ordinary sale and creates it in AVAILABLE; no separate initial quarantine/inspection gate is required.
 - Record the required acquisition date and acquisition cost, plus optional source/seller, supporting evidence/reference and notes. Do not assume supplier procurement is in scope.
@@ -311,23 +309,27 @@ Each returned unit follows the physical-return workflow independently: exact-uni
 Any financial refund associated with a partial return must be calculated and recorded only for the returned SaleItem/eligible amount through FIN-01. Do not automatically refund the whole Sale, prorate unrelated items or infer a refund from physical receipt. FIN-01 remains authoritative for tender allocation, refund limits and settlement history.
 
 #### Physical return of a refurbished unit
+
 Any active employee profile (EMPLOYEE, MANAGER or ADMIN) may register the physical receipt of a returned refurbished unit, using a fresh direct employee credential challenge. The return must identify the exact original Sale and SaleItem and the exact RefurbishedUnit; a return cannot be recorded against an aggregate quantity or a different unit.
 At physical receipt, the unit immediately enters QUARANTINED and is unavailable for sale or reservation. The return record must require the receiving employee, timestamp, customer-stated return reason and observed physical condition. Photos and supporting documents are optional evidence. The return and its links to the original SaleItem/unit are append-only.
 A returned unit may become AVAILABLE only after a subsequent passing inspection and an explicit RESTOCK disposition/command. Inspection approval alone does not automatically restock it. If the unit fails inspection or remains unsuitable for sale, it stays QUARANTINED and may follow repair, further inspection or the approved disposal workflow. A financial refund is separate and must be recorded through FIN-01; physical receipt or RESTOCK must not automatically create or imply a refund, and a refund must not automatically restock the unit.
+
 ### 4.5 Customer complaint and remedy boundary
+
 The complaint-case lifecycle is defined in refurbished-condition-and-complaints.md. This feature must preserve the exact SaleItem/RefurbishedUnit link and sale-time guarantee snapshot so a later complaint can be assessed. A dedicated complaint-management UI/API implementation is not included in this REF-01 scope unless separately scheduled in the backlog.
+
 ### 4.6 Feature permission matrix
 
 The following operations are available to all three active employee profiles: EMPLOYEE, MANAGER and ADMIN.
 
-| Operation | EMPLOYEE | MANAGER | ADMIN |
-|---|:---:|:---:|:---:|
-| Register a physical refurbished unit | Yes | Yes | Yes |
-| Edit permitted unit data and submit audited corrections | Yes | Yes | Yes |
-| Perform and record inspections / re-inspections | Yes | Yes | Yes |
-| Set or update cosmetic grade A/B/C where lifecycle rules permit | Yes | Yes | Yes |
-| Place a unit in QUARANTINED status when required by inspection or complaint findings | Yes | Yes | Yes |
-| Dispose of an eligible QUARANTINED unit | Yes | Yes | Yes |
+| Operation                                                                            | EMPLOYEE | MANAGER | ADMIN |
+| ------------------------------------------------------------------------------------ | :------: | :-----: | :---: |
+| Register a physical refurbished unit                                                 |   Yes    |   Yes   |  Yes  |
+| Edit permitted unit data and submit audited corrections                              |   Yes    |   Yes   |  Yes  |
+| Perform and record inspections / re-inspections                                      |   Yes    |   Yes   |  Yes  |
+| Set or update cosmetic grade A/B/C where lifecycle rules permit                      |   Yes    |   Yes   |  Yes  |
+| Place a unit in QUARANTINED status when required by inspection or complaint findings |   Yes    |   Yes   |  Yes  |
+| Dispose of an eligible QUARANTINED unit                                              |   Yes    |   Yes   |  Yes  |
 
 All operations remain subject to the lifecycle, immutability, validation and audit requirements in this SPEC. Permission for these operations does not grant authority to bypass separate FIN-01 refund permissions, Sale cancellation restrictions, ShopSession scope or other feature-specific authorization rules. Every protected mutation requires a fresh direct employee credential challenge.
 

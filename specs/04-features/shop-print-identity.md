@@ -9,12 +9,12 @@ Let a Shop carry its own address and phone so printed documents can identify the
 
 ## 2. Legacy references and evidence
 
-| Type | Path | Class/member | Evidence |
-|---|---|---|---|
-| Model / persistence mapping | `src/main/java/com/pchouse/pchousestoremvn/models/Company.java` in the legacy repository | `address` (`ADDRESS`), `contactOne` (`CONTACT_ONE`), `contactTwo` (`CONTACT_TWO`) | **CONFIRMED:** address and contacts exist on the legacy Company model; address and first contact are non-null, second contact optional. These are Company-scoped. |
-| Shop model / mapping | Legacy repository search for `Shop.java` | — | **OPEN / NOT FOUND:** no legacy Shop model or Shop persistence mapping was located in the inspected source. Do not claim branch-level contact data as legacy behavior. |
-| Business profile discovery | `specs/01-discovery/business-profile-from-website.md` | “Branch locations”, “Address discrepancy” | **CONFIRMED:** public branch profiles list address/phone details. The owner selected the homepage ILAC address for local seed; the legal/postal address remains open. |
-| Reports specification | `specs/02-architecture/reports-and-document-printing.md` | Print requirements and `GeneratedDocument.SnapshotJson` | **REDESIGN:** Shop identity is rendered and snapshotted for future issuance/reprint. |
+| Type                        | Path                                                                                     | Class/member                                                                      | Evidence                                                                                                                                                               |
+| --------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Model / persistence mapping | `src/main/java/com/pchouse/pchousestoremvn/models/Company.java` in the legacy repository | `address` (`ADDRESS`), `contactOne` (`CONTACT_ONE`), `contactTwo` (`CONTACT_TWO`) | **CONFIRMED:** address and contacts exist on the legacy Company model; address and first contact are non-null, second contact optional. These are Company-scoped.      |
+| Shop model / mapping        | Legacy repository search for `Shop.java`                                                 | —                                                                                 | **OPEN / NOT FOUND:** no legacy Shop model or Shop persistence mapping was located in the inspected source. Do not claim branch-level contact data as legacy behavior. |
+| Business profile discovery  | `specs/01-discovery/business-profile-from-website.md`                                    | “Branch locations”, “Address discrepancy”                                         | **CONFIRMED:** public branch profiles list address/phone details. The owner selected the homepage ILAC address for local seed; the legal/postal address remains open.  |
+| Reports specification       | `specs/02-architecture/reports-and-document-printing.md`                                 | Print requirements and `GeneratedDocument.SnapshotJson`                           | **REDESIGN:** Shop identity is rendered and snapshotted for future issuance/reprint.                                                                                   |
 
 ## 3. Behavior and rules
 

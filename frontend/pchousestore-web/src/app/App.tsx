@@ -59,7 +59,8 @@ const adminPageTitles: Record<AdminPage, string> = {
 const adminPageDescriptions: Record<AdminPage, string> = {
   "service-orders": "Search and review service orders for this Shop.",
   sales: "Create and review common sales for this Shop.",
-  "refurbished-units": "Search and review serialized refurbished units across this Company.",
+  "refurbished-units":
+    "Search and review serialized refurbished units across this Company.",
   cash: "Manage this Shop's daily cash drawer, movements and close.",
   "parts-to-buy":
     "Review uncovered service order demand and independent manual reminders for this Shop.",
@@ -614,7 +615,9 @@ export default function App() {
           )}
           {shop && activePage === "service-orders" && <ServiceOrderList />}
           {shop && activePage === "sales" && <Sales />}
-          {shop && activePage === "refurbished-units" && <RefurbishedInventory />}
+          {shop && activePage === "refurbished-units" && (
+            <RefurbishedInventory />
+          )}
           {shop && activePage === "cash" && <CashClosing />}
           {shop && activePage === "parts-to-buy" && <PartsToBuy />}
           {shop && activePage === "shop-access-credential" && (

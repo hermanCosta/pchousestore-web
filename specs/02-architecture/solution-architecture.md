@@ -142,5 +142,4 @@ Each feature owns its screens, API functions, schemas, hooks and feature-specifi
 
 The one-Company/multiple-Shops model, OAuth/OIDC Shop token boundary and direct employee-credential validation rules are recorded in [Architecture Decision Records](architecture-decisions.md) and [Employee Management](../04-features/employee-management.md). See [API Authentication and Token Security](api-authentication-and-token-security.md).
 
-
 > **Historical terminology notice (2026-11-21):** Any remaining legacy references to `TECHNICIAN` or `EmployeeActionAuthorization` in older examples or discovery notes are superseded. They must not be used in the target architecture or implementation.

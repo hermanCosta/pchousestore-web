@@ -40,19 +40,19 @@ These are the currently approved working assets for the product UI. They may be 
 
 These values are visual implementation starting points based on the website observations and the owner-supplied provisional logo images. They are **not claimed to be exact official CSS values**. Revisit the palette when the logo is professionally refined or an official brand guide becomes available.
 
-| Token | Approx. HEX | Intended use |
-|---|---|---|
-| `pc-navy-900` | `#21466F` | Main header/sidebar, dark brand surfaces |
-| `pc-navy-800` | `#28547F` | Secondary dark surface / hover |
-| `pc-blue-600` | `#1688C9` | Primary actions, links, selected navigation |
-| `pc-blue-500` | `#239DD8` | Informational highlights and focus accents |
-| `pc-cyan-400` | `#27B8E8` | Logo-adjacent accent, decorative highlights only |
-| `pc-orange-500` | `#EA842B` | Sale/promotion badge only; not a general success colour |
-| `pc-surface-0` | `#FFFFFF` | Cards and main content surface |
-| `pc-surface-50` | `#F5F7FA` | Application canvas |
-| `pc-border` | `#DCE3EA` | Dividers and control borders |
-| `pc-text-900` | `#243447` | Primary text |
-| `pc-text-600` | `#5D6B79` | Secondary text |
+| Token           | Approx. HEX | Intended use                                            |
+| --------------- | ----------- | ------------------------------------------------------- |
+| `pc-navy-900`   | `#21466F`   | Main header/sidebar, dark brand surfaces                |
+| `pc-navy-800`   | `#28547F`   | Secondary dark surface / hover                          |
+| `pc-blue-600`   | `#1688C9`   | Primary actions, links, selected navigation             |
+| `pc-blue-500`   | `#239DD8`   | Informational highlights and focus accents              |
+| `pc-cyan-400`   | `#27B8E8`   | Logo-adjacent accent, decorative highlights only        |
+| `pc-orange-500` | `#EA842B`   | Sale/promotion badge only; not a general success colour |
+| `pc-surface-0`  | `#FFFFFF`   | Cards and main content surface                          |
+| `pc-surface-50` | `#F5F7FA`   | Application canvas                                      |
+| `pc-border`     | `#DCE3EA`   | Dividers and control borders                            |
+| `pc-text-900`   | `#243447`   | Primary text                                            |
+| `pc-text-600`   | `#5D6B79`   | Secondary text                                          |
 
 ## Product and service language visible on the site
 

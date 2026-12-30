@@ -115,7 +115,6 @@ Only `PRODUCT` catalogue entries are stock-managed; `SERVICE` entries have no st
 
 A transfer between Shops has source dispatch, `IN_TRANSIT` and destination receipt phases. Source stock decreases at dispatch; destination stock increases only on actual receipt. Product availability at either endpoint excludes stock already reserved or in transit. Refurbished equipment is serialized by physical unit; its technical specifications are driven by configurable category attribute definitions.
 
-
 ## Product-owner finance decisions (2026-11-05)
 
 - **Service deposits:** deposits are required at service booking in scenarios such as ordering a battery/keyboard or holding a security guarantee. Record the receipt at booking as a distinct `DEPOSIT_RECEIPT` PaymentTransaction. A deposit is held until explicitly applied to the service invoice, refunded or forfeited; it is not automatically treated as invoice payment.

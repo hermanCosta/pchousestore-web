@@ -19,40 +19,40 @@ Roles are Company-wide and work across all Shops. MANAGER full access is a confi
 
 The Product Owner approved the initial action matrix on 2026-11-10 and updated Technician permissions on 2026-11-13. An employee may hold both `MANAGER` and `TECHNICIAN`; effective permissions are the union of assigned roles. Since MANAGER grants full access, it takes precedence wherever the TECHNICIAN column says No. There is no deny-overrides rule.
 
-| Capability | `MANAGER` | `TECHNICIAN` |
-|---|---:|---:|
-| Access every Shop in the Company | Yes | Yes |
-| View company/Shop dashboards and financial reports | Yes | No |
-| Manage employees, passwords, roles and Shop credentials | Yes | No |
-| Manage Company, Shop and application settings, including VAT configuration | Yes | No |
-| Create and edit customer records | Yes | Yes |
-| Create and edit Products | Yes | Yes |
-| Create and edit Fault catalogue entries | Yes | Yes |
-| Manage catalogue, Products, Services, categories and sale prices | Yes | Yes |
-| Create and edit sales | Yes | No |
-| Apply discounts/price overrides | Yes | No |
-| Register payments, deposits and instalments | Yes | No |
-| Open/close cash day, cash-in/out, safe drops and closing corrections | Yes | No |
-| Create, edit and cancel service orders | Yes | Create and edit service orders; cancellation is Manager-only |
-| Read Company customer directory and customer contact details | Yes | Yes, Company scope |
-| Register diagnosis, faults, technical notes and test results | Yes | Yes |
-| Move service between `CREATED`, `IN_PROGRESS`, `AWAITING_PARTS` and `FIXED` | Yes | Yes |
-| Mark a ServiceOrder `NOT_FIXED` | Yes | Yes |
-| Record customer handover for a `NOT_FIXED` ServiceOrder (not permitted from `FIXED`) | Yes | Yes |
-| Cancel a ServiceOrder | Yes | No |
-| Register ServiceOrder payment/deposit transactions | Yes | No |
-| Execute a financial ServiceOrder refund | Yes | No |
-| View product availability in the active Shop | Yes | Yes |
-| Reserve/release parts for a service order | Yes | Yes |
-| Create/manage service-part procurement requests and upload reference images | Yes | Yes |
-| Create/link/update service-part supplier purchases and record their receipts | Yes | Yes; no second manager approval is required |
-| Make supplier payments/accounts-payable postings | Yes, if AP module is enabled | No |
-| Adjust stock balances, perform write-offs or inter-Shop transfers | Yes | No |
-| Inspect refurbished units, record test results/condition and upload photos | Yes | Yes |
-| Open a product complaint and perform technical inspection | Yes | Yes |
-| Execute refunds, including refunds related to sales, service deposits or complaint remedies | Yes | No |
-| Approve non-refund complaint remedy, replacement or price reduction | Yes | No |
-| Close/reopen complaint cases | Yes | Add technical findings; cannot close the case |
+| Capability                                                                                  |                    `MANAGER` |                                                 `TECHNICIAN` |
+| ------------------------------------------------------------------------------------------- | ---------------------------: | -----------------------------------------------------------: |
+| Access every Shop in the Company                                                            |                          Yes |                                                          Yes |
+| View company/Shop dashboards and financial reports                                          |                          Yes |                                                           No |
+| Manage employees, passwords, roles and Shop credentials                                     |                          Yes |                                                           No |
+| Manage Company, Shop and application settings, including VAT configuration                  |                          Yes |                                                           No |
+| Create and edit customer records                                                            |                          Yes |                                                          Yes |
+| Create and edit Products                                                                    |                          Yes |                                                          Yes |
+| Create and edit Fault catalogue entries                                                     |                          Yes |                                                          Yes |
+| Manage catalogue, Products, Services, categories and sale prices                            |                          Yes |                                                          Yes |
+| Create and edit sales                                                                       |                          Yes |                                                           No |
+| Apply discounts/price overrides                                                             |                          Yes |                                                           No |
+| Register payments, deposits and instalments                                                 |                          Yes |                                                           No |
+| Open/close cash day, cash-in/out, safe drops and closing corrections                        |                          Yes |                                                           No |
+| Create, edit and cancel service orders                                                      |                          Yes | Create and edit service orders; cancellation is Manager-only |
+| Read Company customer directory and customer contact details                                |                          Yes |                                           Yes, Company scope |
+| Register diagnosis, faults, technical notes and test results                                |                          Yes |                                                          Yes |
+| Move service between `CREATED`, `IN_PROGRESS`, `AWAITING_PARTS` and `FIXED`                 |                          Yes |                                                          Yes |
+| Mark a ServiceOrder `NOT_FIXED`                                                             |                          Yes |                                                          Yes |
+| Record customer handover for a `NOT_FIXED` ServiceOrder (not permitted from `FIXED`)        |                          Yes |                                                          Yes |
+| Cancel a ServiceOrder                                                                       |                          Yes |                                                           No |
+| Register ServiceOrder payment/deposit transactions                                          |                          Yes |                                                           No |
+| Execute a financial ServiceOrder refund                                                     |                          Yes |                                                           No |
+| View product availability in the active Shop                                                |                          Yes |                                                          Yes |
+| Reserve/release parts for a service order                                                   |                          Yes |                                                          Yes |
+| Create/manage service-part procurement requests and upload reference images                 |                          Yes |                                                          Yes |
+| Create/link/update service-part supplier purchases and record their receipts                |                          Yes |                  Yes; no second manager approval is required |
+| Make supplier payments/accounts-payable postings                                            | Yes, if AP module is enabled |                                                           No |
+| Adjust stock balances, perform write-offs or inter-Shop transfers                           |                          Yes |                                                           No |
+| Inspect refurbished units, record test results/condition and upload photos                  |                          Yes |                                                          Yes |
+| Open a product complaint and perform technical inspection                                   |                          Yes |                                                          Yes |
+| Execute refunds, including refunds related to sales, service deposits or complaint remedies |                          Yes |                                                           No |
+| Approve non-refund complaint remedy, replacement or price reduction                         |                          Yes |                                                           No |
+| Close/reopen complaint cases                                                                |                          Yes |                Add technical findings; cannot close the case |
 
 `MANAGER` is the full-access role across all Shops. `TECHNICIAN` may create/edit customer records, Products, Services, categories, sale prices and Fault catalogue entries, and create/edit service orders, in addition to the technical/operational work listed above. The product owner specifically permits both roles to mark a ServiceOrder `NOT_FIXED` and to record handover of a `NOT_FIXED` order; neither action is permitted to hand over an order while its status is `FIXED`. Payment, cancellation, deposit forfeiture and refunds remain Manager-only.
 

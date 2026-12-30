@@ -38,16 +38,16 @@ The authentication foundation includes the approved Company, Shop, Person and Em
 
 One row per Shop; login identifier remains `shop.code`.
 
-| Column | Type | Constraints / purpose |
-|---|---|---|
-| `shop_id` | `BIGINT` | PK and FK to `shop.id` |
-| `password_hash` | `VARCHAR(512)` | Required adaptive hash; never reversible or plaintext |
-| `credential_version` | `BIGINT` | Increment for every reset/rotation; optimistic concurrency token |
-| `is_active` | `BOOLEAN` | Required; false disables sign-in |
-| `created_at` | `TIMESTAMPTZ` | UTC |
-| `rotated_at` | `TIMESTAMPTZ` | Nullable UTC |
-| `updated_at` | `TIMESTAMPTZ` | UTC |
-| `updated_by_employee_id` | `BIGINT` | Nullable for bootstrap; FK to Employee |
+| Column                   | Type           | Constraints / purpose                                            |
+| ------------------------ | -------------- | ---------------------------------------------------------------- |
+| `shop_id`                | `BIGINT`       | PK and FK to `shop.id`                                           |
+| `password_hash`          | `VARCHAR(512)` | Required adaptive hash; never reversible or plaintext            |
+| `credential_version`     | `BIGINT`       | Increment for every reset/rotation; optimistic concurrency token |
+| `is_active`              | `BOOLEAN`      | Required; false disables sign-in                                 |
+| `created_at`             | `TIMESTAMPTZ`  | UTC                                                              |
+| `rotated_at`             | `TIMESTAMPTZ`  | Nullable UTC                                                     |
+| `updated_at`             | `TIMESTAMPTZ`  | UTC                                                              |
+| `updated_by_employee_id` | `BIGINT`       | Nullable for bootstrap; FK to Employee                           |
 
 `company_id` is repeated here only to enforce the composite Shop/Company FK. Credential changes increment `credential_version`. A successful rotation/reset revokes active ShopSessions for that Shop in the same database transaction. Initial provisioning is performed by the audited bootstrap process.
 
@@ -55,19 +55,19 @@ One row per Shop; login identifier remains `shop.code`.
 
 ### `shop_session`
 
-| Column | Type | Constraints / purpose |
-|---|---|---|
-| `id` | `BIGINT` | PK; internal session identifier used as server-issued `shop_session_id` |
-| `company_id` | `BIGINT` | Required tenant key |
-| `shop_id` | `BIGINT` | Required; composite FK `(shop_id, company_id)` to `shop` |
+| Column                  | Type           | Constraints / purpose                                                    |
+| ----------------------- | -------------- | ------------------------------------------------------------------------ |
+| `id`                    | `BIGINT`       | PK; internal session identifier used as server-issued `shop_session_id`  |
+| `company_id`            | `BIGINT`       | Required tenant key                                                      |
+| `shop_id`               | `BIGINT`       | Required; composite FK `(shop_id, company_id)` to `shop`                 |
 | `oidc_authorization_id` | `VARCHAR(100)` | Nullable provider correlation ID; no dependency on provider table layout |
-| `issued_at` | `TIMESTAMPTZ` | Required UTC |
-| `last_seen_at` | `TIMESTAMPTZ` | Nullable UTC; update policy configurable |
-| `idle_expires_at` | `TIMESTAMPTZ` | Nullable/configurable until pre-production policy is approved |
-| `absolute_expires_at` | `TIMESTAMPTZ` | Nullable/configurable until pre-production policy is approved |
-| `revoked_at` | `TIMESTAMPTZ` | Nullable UTC; revocation is terminal |
-| `revocation_reason` | `VARCHAR(80)` | Nullable, controlled reason code |
-| `row_version` | `BIGINT` | Required concurrency token |
+| `issued_at`             | `TIMESTAMPTZ`  | Required UTC                                                             |
+| `last_seen_at`          | `TIMESTAMPTZ`  | Nullable UTC; update policy configurable                                 |
+| `idle_expires_at`       | `TIMESTAMPTZ`  | Nullable/configurable until pre-production policy is approved            |
+| `absolute_expires_at`   | `TIMESTAMPTZ`  | Nullable/configurable until pre-production policy is approved            |
+| `revoked_at`            | `TIMESTAMPTZ`  | Nullable UTC; revocation is terminal                                     |
+| `revocation_reason`     | `VARCHAR(80)`  | Nullable, controlled reason code                                         |
+| `row_version`           | `BIGINT`       | Required concurrency token                                               |
 
 Indexes: `UNIQUE(id, shop_id)` for composite authorization FKs and `(shop_id, revoked_at, absolute_expires_at)` for active-session operations. Whether `oidc_authorization_id` must be unique remains **OPEN**; do not add a uniqueness constraint until the authorization/session cardinality is confirmed.
 
@@ -85,24 +85,24 @@ The initial local-development migration was applied before this decision and may
 
 One row per OIDC signing-certificate version. Token encryption keys are not part of this v1 slice. The table is a registry and encrypted persistence mechanism; it is **not** a vault for plaintext private keys.
 
-| Column | Type | Constraints / purpose |
-|---|---|---|
-| `id` | `BIGINT` | PK |
-| `service_name` | `VARCHAR(80)` | Required; e.g. `oidc-signing` |
-| `key_id` | `VARCHAR(100)` | Required public `kid`; unique with `service_name` |
-| `key_purpose` | `VARCHAR(24)` | `SIGNING` only in v1; token-encryption keys are outside this table's scope |
-| `algorithm` | `VARCHAR(24)` | Allowlisted algorithm, e.g. `RS256` |
-| `public_certificate_der` | `BYTEA` | Required public X.509 certificate only |
-| `private_key_ciphertext` | `BYTEA` | Nullable for public-only retired keys; encrypted PKCS#8 private key for active/candidate keys |
-| `cipher_nonce` | `BYTEA (12 bytes)` | Required when private key ciphertext is present; AES-256-GCM nonce |
-| `cipher_tag` | `BYTEA (16 bytes)` | Required when private key ciphertext is present; AES-256-GCM authentication tag |
-| `kek_reference` | `VARCHAR(255)` | Required when ciphertext is present; reference to KEK in environment secret manager/KMS, never the KEK itself |
-| `status` | `VARCHAR(20)` | `STAGED`, `ACTIVE`, `VERIFY_ONLY`, `REVOKED` |
-| `not_before` | `TIMESTAMPTZ` | Required UTC |
-| `not_after` | `TIMESTAMPTZ` | Required UTC |
-| `created_at` | `TIMESTAMPTZ` | Required UTC |
-| `activated_at` | `TIMESTAMPTZ` | Nullable UTC |
-| `retired_at` | `TIMESTAMPTZ` | Nullable UTC |
+| Column                   | Type               | Constraints / purpose                                                                                         |
+| ------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `id`                     | `BIGINT`           | PK                                                                                                            |
+| `service_name`           | `VARCHAR(80)`      | Required; e.g. `oidc-signing`                                                                                 |
+| `key_id`                 | `VARCHAR(100)`     | Required public `kid`; unique with `service_name`                                                             |
+| `key_purpose`            | `VARCHAR(24)`      | `SIGNING` only in v1; token-encryption keys are outside this table's scope                                    |
+| `algorithm`              | `VARCHAR(24)`      | Allowlisted algorithm, e.g. `RS256`                                                                           |
+| `public_certificate_der` | `BYTEA`            | Required public X.509 certificate only                                                                        |
+| `private_key_ciphertext` | `BYTEA`            | Nullable for public-only retired keys; encrypted PKCS#8 private key for active/candidate keys                 |
+| `cipher_nonce`           | `BYTEA (12 bytes)` | Required when private key ciphertext is present; AES-256-GCM nonce                                            |
+| `cipher_tag`             | `BYTEA (16 bytes)` | Required when private key ciphertext is present; AES-256-GCM authentication tag                               |
+| `kek_reference`          | `VARCHAR(255)`     | Required when ciphertext is present; reference to KEK in environment secret manager/KMS, never the KEK itself |
+| `status`                 | `VARCHAR(20)`      | `STAGED`, `ACTIVE`, `VERIFY_ONLY`, `REVOKED`                                                                  |
+| `not_before`             | `TIMESTAMPTZ`      | Required UTC                                                                                                  |
+| `not_after`              | `TIMESTAMPTZ`      | Required UTC                                                                                                  |
+| `created_at`             | `TIMESTAMPTZ`      | Required UTC                                                                                                  |
+| `activated_at`           | `TIMESTAMPTZ`      | Nullable UTC                                                                                                  |
+| `retired_at`             | `TIMESTAMPTZ`      | Nullable UTC                                                                                                  |
 
 Constraints: `UNIQUE(service_name,key_id)`; a generated nullable `active_signing_slot` and unique index enforce at most one `ACTIVE` signing key per service; `not_after > not_before`; encrypted private key, nonce, tag and KEK reference are either all present or all absent. A transaction activates the replacement and demotes the previous key to `VERIFY_ONLY`; old signing certificates remain available during overlap. Key lifecycle changes create append-only audit events without secret material.
 

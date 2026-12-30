@@ -56,19 +56,19 @@ The ServiceOrder ID is a first-class search field and remains visible in every r
 
 Display one row per request line, grouped by request and ServiceOrder:
 
-| Column | Content |
-|---|---|
-| Request | Request number and creation date |
-| Service | Clickable ServiceOrder ID and current service status |
-| Customer / device | Brief context to help identify the job |
-| Reference | Main image thumbnail with image-count indicator |
-| Part | Catalogue product, SKU and supplier part number if known |
-| Quantity | Requested, reserved, ordered, accepted/received and still outstanding |
-| Priority | Low, normal, high or urgent |
-| Needed by | Requested date and overdue/warning indicator when applicable |
-| Purchasing status | Request status and linked supplier-purchase status |
-| Buyer | Assigned employee, when assigned |
-| Actions | Open, assign, update priority, add image or cancel (permission-gated) |
+| Column            | Content                                                               |
+| ----------------- | --------------------------------------------------------------------- |
+| Request           | Request number and creation date                                      |
+| Service           | Clickable ServiceOrder ID and current service status                  |
+| Customer / device | Brief context to help identify the job                                |
+| Reference         | Main image thumbnail with image-count indicator                       |
+| Part              | Catalogue product, SKU and supplier part number if known              |
+| Quantity          | Requested, reserved, ordered, accepted/received and still outstanding |
+| Priority          | Low, normal, high or urgent                                           |
+| Needed by         | Requested date and overdue/warning indicator when applicable          |
+| Purchasing status | Request status and linked supplier-purchase status                    |
+| Buyer             | Assigned employee, when assigned                                      |
+| Actions           | Open, assign, update priority, add image or cancel (permission-gated) |
 
 The UI must differentiate the **request status** from the **SupplierPurchase status**. For example, a request can be `PARTIALLY_ORDERED` while a supplier purchase is `ORDERED`.
 

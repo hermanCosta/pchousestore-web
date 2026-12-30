@@ -8,17 +8,17 @@ The legacy code associates many records with `Company` and stores the active com
 
 ## Query audit
 
-| Area | Source | Finding | Risk |
-|---|---|---|---|
-| Product/service search | `dao/ProductServiceDAO.java` — `searchProdServDAO` | `OR` predicates are not grouped before `AND ps.company = :pCompany` | Search may return rows outside the active company |
-| Product/service autocomplete | `dao/ProductServiceDAO.java` — `orderSearchProdServDAO` | No company predicate | Cross-company catalog exposure if shared DB is multi-company |
-| Refurb search | `dao/RefurbDAO.java` — `searchRefurbDAO` | No company predicate | Cross-company exposure |
-| Customer list | `dao/CustomerDAO.java` — `getAllCustomerDAO` | No company predicate | Cross-company customer visibility |
-| Customer phone lookup | `dao/CustomerDAO.java` — `searchCustomerByContactNoDAO` | No company predicate; query references `Person.id`, while the entity property is `idPerson` | Cross-company lookup and likely invalid JPQL property path |
-| Employee list | `dao/EmployeeDAO.java` — `getAllEmployeeDAO` | No company predicate; Employee has no Company relation | Tenant ownership/authorization model is unclear |
-| Employee password lookup | `dao/EmployeeDAO.java` — `getEmployeeByPasswordDAO` | Searches by password only | Ambiguous employee resolution and weak authorization boundary |
-| Refund list | `dao/RefundDAO.java` — `getAllRefundDAO` | Query appears malformed: `SELECT FROM Refund s` | Refund listing may fail |
-| Daily close lookup | `dao/DailyClosingDAO.java` | Checks date only; DailyClosing has no Company field | Cannot safely distinguish multiple companies closing on the same date |
+| Area                         | Source                                                  | Finding                                                                                     | Risk                                                                  |
+| ---------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Product/service search       | `dao/ProductServiceDAO.java` — `searchProdServDAO`      | `OR` predicates are not grouped before `AND ps.company = :pCompany`                         | Search may return rows outside the active company                     |
+| Product/service autocomplete | `dao/ProductServiceDAO.java` — `orderSearchProdServDAO` | No company predicate                                                                        | Cross-company catalog exposure if shared DB is multi-company          |
+| Refurb search                | `dao/RefurbDAO.java` — `searchRefurbDAO`                | No company predicate                                                                        | Cross-company exposure                                                |
+| Customer list                | `dao/CustomerDAO.java` — `getAllCustomerDAO`            | No company predicate                                                                        | Cross-company customer visibility                                     |
+| Customer phone lookup        | `dao/CustomerDAO.java` — `searchCustomerByContactNoDAO` | No company predicate; query references `Person.id`, while the entity property is `idPerson` | Cross-company lookup and likely invalid JPQL property path            |
+| Employee list                | `dao/EmployeeDAO.java` — `getAllEmployeeDAO`            | No company predicate; Employee has no Company relation                                      | Tenant ownership/authorization model is unclear                       |
+| Employee password lookup     | `dao/EmployeeDAO.java` — `getEmployeeByPasswordDAO`     | Searches by password only                                                                   | Ambiguous employee resolution and weak authorization boundary         |
+| Refund list                  | `dao/RefundDAO.java` — `getAllRefundDAO`                | Query appears malformed: `SELECT FROM Refund s`                                             | Refund listing may fail                                               |
+| Daily close lookup           | `dao/DailyClosingDAO.java`                              | Checks date only; DailyClosing has no Company field                                         | Cannot safely distinguish multiple companies closing on the same date |
 
 ## Queries already visibly scoped
 

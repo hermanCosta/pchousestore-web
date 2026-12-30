@@ -29,18 +29,18 @@ Source: `enums/OrderStatus.java`.
 
 `AWAITING_PARTS` is a target redesign state introduced by ADR-013; it is not present in the legacy `OrderStatus` enum.
 
-| Current state | Action | Resulting state | Evidence/status |
-|---|---|---|---|
-| New order | Create service order | IN_PROGRESS (observed in a construction path) | CONFIRMED, validate all creation paths |
-| Created / In progress | Booking or diagnosis identifies a blocking part that is unavailable or not fully reserved | AWAITING_PARTS | TARGET REDESIGN — ADR-013; may occur before repair starts |
-| Awaiting parts | All blocking part requirements fully reserved; resume repair | IN_PROGRESS | TARGET REDESIGN — employee-authorized command |
-| In progress | Mark fixed | FIXED | View transition method exists; confirm action/role |
-| In progress | Mark not fixed | NOT_FIXED | View transition method exists; confirm action/role |
-| Fixed | Receive payment | PICKED | CONFIRMED in payment DAO |
-| Picked | Refund | REFUNDED | CONFIRMED in `PickedOrderView` and `RefundDAO` |
-| Other | Transfer | Unknown | OPEN: destination and status semantics |
-| Any eligible state | Cancel | CANCELLED | OPEN: source action and permissions |
-| Fixed | Finished | FINISHED | OPEN: meaning and actor |
+| Current state         | Action                                                                                    | Resulting state                               | Evidence/status                                           |
+| --------------------- | ----------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------- |
+| New order             | Create service order                                                                      | IN_PROGRESS (observed in a construction path) | CONFIRMED, validate all creation paths                    |
+| Created / In progress | Booking or diagnosis identifies a blocking part that is unavailable or not fully reserved | AWAITING_PARTS                                | TARGET REDESIGN — ADR-013; may occur before repair starts |
+| Awaiting parts        | All blocking part requirements fully reserved; resume repair                              | IN_PROGRESS                                   | TARGET REDESIGN — employee-authorized command             |
+| In progress           | Mark fixed                                                                                | FIXED                                         | View transition method exists; confirm action/role        |
+| In progress           | Mark not fixed                                                                            | NOT_FIXED                                     | View transition method exists; confirm action/role        |
+| Fixed                 | Receive payment                                                                           | PICKED                                        | CONFIRMED in payment DAO                                  |
+| Picked                | Refund                                                                                    | REFUNDED                                      | CONFIRMED in `PickedOrderView` and `RefundDAO`            |
+| Other                 | Transfer                                                                                  | Unknown                                       | OPEN: destination and status semantics                    |
+| Any eligible state    | Cancel                                                                                    | CANCELLED                                     | OPEN: source action and permissions                       |
+| Fixed                 | Finished                                                                                  | FINISHED                                      | OPEN: meaning and actor                                   |
 
 Do not implement this table as a final state machine until the remaining screens and all button handlers have been examined.
 

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getRefurbishedUnitDetails, getRefurbishedUnitImage } from "./refurbishedUnitApi";
+import {
+  getRefurbishedUnitDetails,
+  getRefurbishedUnitImage,
+} from "./refurbishedUnitApi";
 
 vi.mock("../auth/oidc", () => ({
   apiBaseUrl: "https://api.test",
@@ -21,11 +24,67 @@ describe("refurbishedUnitApi details and image retrieval", () => {
       acquisitionDate: "2026-12-01",
       acquisitionCost: 125.5,
       salePrice: 240,
-      attributes: [{ definitionId: 3, code: "RAM", name: "RAM", dataType: "TEXT", unitOfMeasure: null, textValue: "16", numberValue: null, booleanValue: null, dateValue: null, optionValue: null }],
-      acquisitionCostHistory: [{ id: 11, previousAmount: null, newAmount: 125.5, recordedAtUtc: "2026-12-01T10:00:00Z", employeeId: 7, reason: "Initial cost" }],
-      salePriceHistory: [{ id: 12, previousAmount: null, newAmount: 240, recordedAtUtc: "2026-12-01T10:00:00Z", employeeId: 7, reason: "Initial price" }],
-      inspections: [{ id: 13, shopId: 2, employeeId: 7, employeeName: "Alex Employee", shopName: "Dublin Central", gradeCode: "B", functionalTestStatus: "PASSED", checklistVersion: "v2", requiredItemConfigurationSnapshotJson: "[]", checklistResultsJson: "[]", knownCosmeticDefects: "", missingAccessoriesJson: "[]", inspectedAtUtc: "2026-12-02T10:00:00Z", notes: null }],
-      images: [{ id: 14, contentType: "image/webp", lengthBytes: 4096, displayOrder: 0, addedAtUtc: "2026-12-02T11:00:00Z" }],
+      attributes: [
+        {
+          definitionId: 3,
+          code: "RAM",
+          name: "RAM",
+          dataType: "TEXT",
+          unitOfMeasure: null,
+          textValue: "16",
+          numberValue: null,
+          booleanValue: null,
+          dateValue: null,
+          optionValue: null,
+        },
+      ],
+      acquisitionCostHistory: [
+        {
+          id: 11,
+          previousAmount: null,
+          newAmount: 125.5,
+          recordedAtUtc: "2026-12-01T10:00:00Z",
+          employeeId: 7,
+          reason: "Initial cost",
+        },
+      ],
+      salePriceHistory: [
+        {
+          id: 12,
+          previousAmount: null,
+          newAmount: 240,
+          recordedAtUtc: "2026-12-01T10:00:00Z",
+          employeeId: 7,
+          reason: "Initial price",
+        },
+      ],
+      inspections: [
+        {
+          id: 13,
+          shopId: 2,
+          employeeId: 7,
+          employeeName: "Alex Employee",
+          shopName: "Dublin Central",
+          gradeCode: "B",
+          functionalTestStatus: "PASSED",
+          checklistVersion: "v2",
+          requiredItemConfigurationSnapshotJson: "[]",
+          checklistResultsJson: "[]",
+          knownCosmeticDefects: "",
+          missingAccessoriesJson: "[]",
+          inspectedAtUtc: "2026-12-02T10:00:00Z",
+          notes: null,
+        },
+      ],
+      images: [
+        {
+          id: 14,
+          contentType: "image/webp",
+          lengthBytes: 4096,
+          displayOrder: 0,
+          addedAtUtc: "2026-12-02T11:00:00Z",
+        },
+      ],
     };
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify(payload), {
@@ -58,29 +117,32 @@ describe("refurbishedUnitApi details and image retrieval", () => {
   it.each([
     ["processed", false, "?representation=processed"],
     ["original", true, "?representation=original"],
-  ])("requests the %s image representation with fresh employee credentials", async (_label, original, query) => {
-    const image = new Blob(["image-bytes"], { type: "image/webp" });
-    fetchMock.mockResolvedValueOnce(new Response(image, { status: 200 }));
+  ])(
+    "requests the %s image representation with fresh employee credentials",
+    async (_label, original, query) => {
+      const image = new Blob(["image-bytes"], { type: "image/webp" });
+      fetchMock.mockResolvedValueOnce(new Response(image, { status: 200 }));
 
-    const result = await getRefurbishedUnitImage("42", 14, original, {
-      employeeCode: "EMP007",
-      password: "fresh-password",
-    });
+      const result = await getRefurbishedUnitImage("42", 14, original, {
+        employeeCode: "EMP007",
+        password: "fresh-password",
+      });
 
-    expect(fetchMock).toHaveBeenCalledWith(
-      `https://api.test/api/v1/refurbished-units/42/images/14${query}`,
-      {
-        headers: {
-          Accept: "image/jpeg, image/png, image/webp",
-          Authorization: "Bearer shop-access-token",
-          "X-Employee-Code": "EMP007",
-          "X-Employee-Password": "fresh-password",
+      expect(fetchMock).toHaveBeenCalledWith(
+        `https://api.test/api/v1/refurbished-units/42/images/14${query}`,
+        {
+          headers: {
+            Accept: "image/jpeg, image/png, image/webp",
+            Authorization: "Bearer shop-access-token",
+            "X-Employee-Code": "EMP007",
+            "X-Employee-Password": "fresh-password",
+          },
         },
-      },
-    );
-    expect(result.type).toBe("image/webp");
-    expect(result.size).toBe(image.size);
-  });
+      );
+      expect(result.type).toBe("image/webp");
+      expect(result.size).toBe(image.size);
+    },
+  );
 
   it("surfaces the API problem code when details are not found", async () => {
     fetchMock.mockResolvedValueOnce(
@@ -90,7 +152,10 @@ describe("refurbishedUnitApi details and image retrieval", () => {
           detail: "The RefurbishedUnit was not found in the active Company.",
           code: "refurbished_unit_not_found",
         }),
-        { status: 404, headers: { "Content-Type": "application/problem+json" } },
+        {
+          status: 404,
+          headers: { "Content-Type": "application/problem+json" },
+        },
       ),
     );
 

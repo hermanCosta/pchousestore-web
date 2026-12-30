@@ -18,7 +18,10 @@ export default function RefurbishedInspectionHistory({
   }
 
   return (
-    <ol className="refurbished-inspection-history" aria-label="Inspection records">
+    <ol
+      className="refurbished-inspection-history"
+      aria-label="Inspection records"
+    >
       {inspections.map((inspection) => (
         <li key={inspection.id} className="refurbished-inspection-record">
           <article aria-label={`Inspection ${inspection.id}`}>
@@ -35,7 +38,8 @@ export default function RefurbishedInspectionHistory({
               <div>
                 <dt>Responsible employee</dt>
                 <dd>
-                  {inspection.employeeName === `Employee #${inspection.employeeId}`
+                  {inspection.employeeName ===
+                  `Employee #${inspection.employeeId}`
                     ? inspection.employeeName
                     : `${inspection.employeeName} (#${inspection.employeeId})`}
                 </dd>
@@ -58,9 +62,13 @@ export default function RefurbishedInspectionHistory({
               {inspection.knownCosmeticDefects || "None recorded"}
             </p>
             <ChecklistSnapshot inspection={inspection} />
-            <MissingAccessoriesSnapshot value={inspection.missingAccessoriesJson} />
+            <MissingAccessoriesSnapshot
+              value={inspection.missingAccessoriesJson}
+            />
             {inspection.notes && (
-              <p><strong>Inspection notes:</strong> {inspection.notes}</p>
+              <p>
+                <strong>Inspection notes:</strong> {inspection.notes}
+              </p>
             )}
           </article>
         </li>
@@ -70,7 +78,9 @@ export default function RefurbishedInspectionHistory({
 }
 
 function ChecklistSnapshot({ inspection }: { inspection: Inspection }) {
-  const configuration = parseSnapshot(inspection.requiredItemConfigurationSnapshotJson);
+  const configuration = parseSnapshot(
+    inspection.requiredItemConfigurationSnapshotJson,
+  );
   const results = parseSnapshot(inspection.checklistResultsJson);
 
   if (!configuration || !results) {
@@ -86,7 +96,9 @@ function ChecklistSnapshot({ inspection }: { inspection: Inspection }) {
   return (
     <>
       <details>
-        <summary>Checklist configuration snapshot ({configuration.length} items)</summary>
+        <summary>
+          Checklist configuration snapshot ({configuration.length} items)
+        </summary>
         {configuration.length === 0 ? (
           <p className="form-help">No checklist items in this snapshot.</p>
         ) : (
@@ -132,7 +144,11 @@ function ChecklistSnapshot({ inspection }: { inspection: Inspection }) {
                           ? "Required"
                           : "Optional"}
                       </td>
-                      <td>{formatStatus(readString(result, "result") || "UNKNOWN")}</td>
+                      <td>
+                        {formatStatus(
+                          readString(result, "result") || "UNKNOWN",
+                        )}
+                      </td>
                       <td>{readString(result, "notes") || "—"}</td>
                     </tr>
                   );
@@ -152,7 +168,8 @@ function MissingAccessoriesSnapshot({ value }: { value: string }) {
   return (
     <details>
       <summary>
-        Missing accessories snapshot{accessories ? ` (${accessories.length})` : ""}
+        Missing accessories snapshot
+        {accessories ? ` (${accessories.length})` : ""}
       </summary>
       {accessories ? (
         accessories.length === 0 ? (
@@ -161,8 +178,12 @@ function MissingAccessoriesSnapshot({ value }: { value: string }) {
           <ul>
             {accessories.map((accessory, index) => (
               <li key={readString(accessory, "name") || index}>
-                <strong>{readString(accessory, "name") || "Unnamed accessory"}</strong>
-                {readString(accessory, "notes") ? ` · ${readString(accessory, "notes")}` : ""}
+                <strong>
+                  {readString(accessory, "name") || "Unnamed accessory"}
+                </strong>
+                {readString(accessory, "notes")
+                  ? ` · ${readString(accessory, "notes")}`
+                  : ""}
               </li>
             ))}
           </ul>
@@ -180,7 +201,8 @@ function parseSnapshot(value: string): SnapshotObject[] | null {
     if (
       !Array.isArray(parsed) ||
       parsed.some(
-        (item) => typeof item !== "object" || item === null || Array.isArray(item),
+        (item) =>
+          typeof item !== "object" || item === null || Array.isArray(item),
       )
     ) {
       return null;

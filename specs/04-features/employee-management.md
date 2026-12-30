@@ -59,26 +59,26 @@ The former `TECHNICIAN` profile is retired and replaced by `EMPLOYEE`. Do not pr
 
 Any authenticated Shop session may search the Company-wide employee directory. The directory includes active and inactive employees and exposes only name, email, profile and status. Search matches name or email case-insensitively, and results are ordered alphabetically by employee name; the UI may filter by active/inactive status. Full individual employee profile details and all account mutations require the profile permissions below.
 
-| Operation | EMPLOYEE | MANAGER | ADMIN |
-|---|---:|---:|---:|
-| Search the Company employee directory (limited directory fields) | Yes, through the authenticated Shop session | Yes | Yes |
-| Read an individual employee's full administrative profile | No | Yes | Yes |
-| Create `EMPLOYEE` | No | Yes | Yes |
-| Create `MANAGER` | No | Yes | Yes |
-| Create `ADMIN` | No | No | Yes |
-| Edit employee/manager data | No | Yes | Yes |
-| Edit another `ADMIN` | No | No | Yes |
-| Edit own account data | Through self-service password change only | Yes, including self-demotion | Yes, all fields |
-| Activate/deactivate `EMPLOYEE` | No | Yes | Yes |
-| Activate/deactivate `MANAGER` | No | Yes, subject to management invariant | Yes |
-| Activate/deactivate another `ADMIN` | No | No | Yes, subject to last-active-ADMIN invariant |
-| Reset `EMPLOYEE` or `MANAGER` password | No | Yes | Yes |
-| Reset another `ADMIN` password | No | No | Yes |
-| Change another account's profile between `EMPLOYEE` and `MANAGER` | No | Yes | Yes |
-| Grant/revoke `ADMIN` on another account | No | No | Yes |
-| Change own profile from `MANAGER` to `EMPLOYEE` | N/A | Yes, subject to management invariant | N/A |
-| Promote own `EMPLOYEE` account to `MANAGER` | No | No | ADMIN may change own profile, subject to last-active-ADMIN invariant |
-| Change own `ADMIN` profile | No | No | Yes, subject to last-active-ADMIN invariant |
+| Operation                                                         |                                    EMPLOYEE |                              MANAGER |                                                                ADMIN |
+| ----------------------------------------------------------------- | ------------------------------------------: | -----------------------------------: | -------------------------------------------------------------------: |
+| Search the Company employee directory (limited directory fields)  | Yes, through the authenticated Shop session |                                  Yes |                                                                  Yes |
+| Read an individual employee's full administrative profile         |                                          No |                                  Yes |                                                                  Yes |
+| Create `EMPLOYEE`                                                 |                                          No |                                  Yes |                                                                  Yes |
+| Create `MANAGER`                                                  |                                          No |                                  Yes |                                                                  Yes |
+| Create `ADMIN`                                                    |                                          No |                                   No |                                                                  Yes |
+| Edit employee/manager data                                        |                                          No |                                  Yes |                                                                  Yes |
+| Edit another `ADMIN`                                              |                                          No |                                   No |                                                                  Yes |
+| Edit own account data                                             |   Through self-service password change only |         Yes, including self-demotion |                                                      Yes, all fields |
+| Activate/deactivate `EMPLOYEE`                                    |                                          No |                                  Yes |                                                                  Yes |
+| Activate/deactivate `MANAGER`                                     |                                          No | Yes, subject to management invariant |                                                                  Yes |
+| Activate/deactivate another `ADMIN`                               |                                          No |                                   No |                          Yes, subject to last-active-ADMIN invariant |
+| Reset `EMPLOYEE` or `MANAGER` password                            |                                          No |                                  Yes |                                                                  Yes |
+| Reset another `ADMIN` password                                    |                                          No |                                   No |                                                                  Yes |
+| Change another account's profile between `EMPLOYEE` and `MANAGER` |                                          No |                                  Yes |                                                                  Yes |
+| Grant/revoke `ADMIN` on another account                           |                                          No |                                   No |                                                                  Yes |
+| Change own profile from `MANAGER` to `EMPLOYEE`                   |                                         N/A | Yes, subject to management invariant |                                                                  N/A |
+| Promote own `EMPLOYEE` account to `MANAGER`                       |                                          No |                                   No | ADMIN may change own profile, subject to last-active-ADMIN invariant |
+| Change own `ADMIN` profile                                        |                                          No |                                   No |                          Yes, subject to last-active-ADMIN invariant |
 
 Additional rules:
 
@@ -173,6 +173,7 @@ This pattern is explicitly approved as a temporary credential only. It is predic
 Every employee-protected write/read uses the authenticated Shop bearer token plus an `employeeChallenge` object in the JSON request body. The object contains the acting employee's `employeeCode` and `password`. The backend validates the employee directly against the existing credential at the start of the operation; it does not issue or consume a separate authorization token.
 
 Example:
+
 ```json
 {
   "firstName": "Alex",
@@ -226,12 +227,12 @@ Example:
 5. Only `ADMIN` can create or grant `ADMIN`; multiple active administrators are supported.
 6. The Company cannot be left without an active `ADMIN` or without an active user with management authority.
 7. Employee name and email are required; email is unique case-insensitively within the Company; duplicate names are allowed. Email or profile edits do not force password changes.
-7a. Any authenticated user can search active and inactive employees by name or email; the limited directory shows name, email, profile and status, supports status filtering and sorts by name.
+   7a. Any authenticated user can search active and inactive employees by name or email; the limited directory shows name, email, profile and status, supports status filtering and sorts by name.
 8. Creation/reset generates the approved temporary password, displays it once, and requires a password change before protected business operations.
 9. Employee password recovery is administrative only; self-service change requires the current password.
 10. Reactivation preserves the existing credential and any pending password-change requirement.
 11. Deactivation blocks new protected operations immediately without revoking the shared ShopSession; an operation already authenticated and authorized may complete.
-11a. Reactivation is immediate, preserves credentials and any pending mandatory-password-change state, and requires no additional approval.
+    11a. Reactivation is immediate, preserves credentials and any pending mandatory-password-change state, and requires no additional approval.
 12. Each protected business operation validates the acting employee's own password afresh; no employee authentication is cached or reused.
 13. No employee action-authorization token/entity/endpoint is part of the target design.
 14. Successful protected business operations store an immutable employee-name snapshot in `notes`; failed attempts and staff-administration actions do not create such entries.

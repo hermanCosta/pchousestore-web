@@ -24,11 +24,27 @@ function inspection(
       { item_id: "screen", name: "Screen", required: false, display_order: 2 },
     ]),
     checklistResultsJson: JSON.stringify([
-      { item_id: "power", name: "Power on", required: true, display_order: 1, result: "FAIL", notes: "Does not start" },
-      { item_id: "screen", name: "Screen", required: false, display_order: 2, result: "PASS", notes: null },
+      {
+        item_id: "power",
+        name: "Power on",
+        required: true,
+        display_order: 1,
+        result: "FAIL",
+        notes: "Does not start",
+      },
+      {
+        item_id: "screen",
+        name: "Screen",
+        required: false,
+        display_order: 2,
+        result: "PASS",
+        notes: null,
+      },
     ]),
     knownCosmeticDefects: "Small scratch on lid",
-    missingAccessoriesJson: JSON.stringify([{ name: "Charger", notes: "Not supplied" }]),
+    missingAccessoriesJson: JSON.stringify([
+      { name: "Charger", notes: "Not supplied" },
+    ]),
     inspectedAtUtc: "2026-12-28T10:15:00Z",
     notes: "Initial inspection.",
     ...overrides,
@@ -51,12 +67,36 @@ describe("RefurbishedInspectionHistory", () => {
             inspectedAtUtc: "2026-12-29T10:15:00Z",
             notes: "Re-inspection completed.",
             checklistResultsJson: JSON.stringify([
-              { item_id: "power", name: "Power on", required: true, display_order: 1, result: "PASS", notes: null },
-              { item_id: "battery", name: "Battery health", required: true, display_order: 2, result: "PASS", notes: "Within range" },
+              {
+                item_id: "power",
+                name: "Power on",
+                required: true,
+                display_order: 1,
+                result: "PASS",
+                notes: null,
+              },
+              {
+                item_id: "battery",
+                name: "Battery health",
+                required: true,
+                display_order: 2,
+                result: "PASS",
+                notes: "Within range",
+              },
             ]),
             requiredItemConfigurationSnapshotJson: JSON.stringify([
-              { item_id: "power", name: "Power on", required: true, display_order: 1 },
-              { item_id: "battery", name: "Battery health", required: true, display_order: 2 },
+              {
+                item_id: "power",
+                name: "Power on",
+                required: true,
+                display_order: 1,
+              },
+              {
+                item_id: "battery",
+                name: "Battery health",
+                required: true,
+                display_order: 2,
+              },
             ]),
             missingAccessoriesJson: "[]",
           }),
@@ -82,7 +122,9 @@ describe("RefurbishedInspectionHistory", () => {
   it("keeps checklist configuration and results readable as separate snapshots", () => {
     render(<RefurbishedInspectionHistory inspections={[inspection()]} />);
 
-    expect(screen.getByText(/Checklist configuration snapshot/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Checklist configuration snapshot/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Recorded checklist results/)).toBeInTheDocument();
     expect(screen.getAllByText("Required").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Optional").length).toBeGreaterThan(0);
@@ -109,7 +151,9 @@ describe("RefurbishedInspectionHistory", () => {
   it("does not duplicate the employee identifier in fallback attribution", () => {
     render(
       <RefurbishedInspectionHistory
-        inspections={[inspection({ employeeId: 44, employeeName: "Employee #44" })]}
+        inspections={[
+          inspection({ employeeId: 44, employeeName: "Employee #44" }),
+        ]}
       />,
     );
 
@@ -132,6 +176,8 @@ describe("RefurbishedInspectionHistory", () => {
   it("renders a clear empty state when no inspections exist", () => {
     render(<RefurbishedInspectionHistory inspections={[]} />);
     expect(screen.getByText("No inspections recorded.")).toBeInTheDocument();
-    expect(screen.queryByRole("list", { name: "Inspection records" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("list", { name: "Inspection records" }),
+    ).not.toBeInTheDocument();
   });
 });

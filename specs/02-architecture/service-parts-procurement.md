@@ -15,18 +15,18 @@ Examples include a replacement laptop battery, keyboard, screen, console compone
 
 ## 2. Core concepts
 
-| Concept | Purpose |
-|---|---|
-| `ServicePartRequirement` | Durable total demand for a product and whole-unit quantity on a specific ServiceOrder line; indicates whether the missing part blocks repair work. |
-| `ServiceProcurementRequest` | A Shop queue ticket for one ServiceOrder and one sourcing round. A ServiceOrder may have several requests created at different moments. |
-| `ServiceProcurementRequestLine` | The quantity of a requirement that must be sourced in this round, with part-number and compatibility notes. |
-| `ServiceProcurementRequestImage` | Private reference photos attached to an individual request line to help the buyer identify the correct part. |
-| `ServiceProcurementRequestEvent` | Append-only history of request creation, edits, assignments, priority changes, image actions and sourcing-round cancellation. |
-| `Supplier` | Reusable company-level list of retailers, wholesalers and online marketplaces. |
-| `SupplierPurchase` | A Shop-scoped external purchase/order, with order reference, source, purchase link, ETA and shipment tracking. |
-| `SupplierPurchaseLine` | Product and quantity ordered/received under an external purchase. |
-| `ServicePartProcurementAllocation` | Allocates a purchase-line quantity to one or more service procurement request lines. |
-| `SupplierPurchaseEvent` | Append-only timeline of order, ETA, tracking, status and receipt updates. |
+| Concept                            | Purpose                                                                                                                                            |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ServicePartRequirement`           | Durable total demand for a product and whole-unit quantity on a specific ServiceOrder line; indicates whether the missing part blocks repair work. |
+| `ServiceProcurementRequest`        | A Shop queue ticket for one ServiceOrder and one sourcing round. A ServiceOrder may have several requests created at different moments.            |
+| `ServiceProcurementRequestLine`    | The quantity of a requirement that must be sourced in this round, with part-number and compatibility notes.                                        |
+| `ServiceProcurementRequestImage`   | Private reference photos attached to an individual request line to help the buyer identify the correct part.                                       |
+| `ServiceProcurementRequestEvent`   | Append-only history of request creation, edits, assignments, priority changes, image actions and sourcing-round cancellation.                      |
+| `Supplier`                         | Reusable company-level list of retailers, wholesalers and online marketplaces.                                                                     |
+| `SupplierPurchase`                 | A Shop-scoped external purchase/order, with order reference, source, purchase link, ETA and shipment tracking.                                     |
+| `SupplierPurchaseLine`             | Product and quantity ordered/received under an external purchase.                                                                                  |
+| `ServicePartProcurementAllocation` | Allocates a purchase-line quantity to one or more service procurement request lines.                                                               |
+| `SupplierPurchaseEvent`            | Append-only timeline of order, ETA, tracking, status and receipt updates.                                                                          |
 
 `ServicePartRequirement` is the durable technical instruction to source and reserve a physical part. It is not itself a purchase attempt. `ServiceProcurementRequest` represents one operational round of sourcing. A request line references the requirement and states how much is being sourced in that round. A product `ServiceOrderItem` may have one requirement; service catalogue lines may not.
 
@@ -34,13 +34,13 @@ Examples include a replacement laptop battery, keyboard, screen, console compone
 
 Add the target status `AWAITING_PARTS` to the ServiceOrder state machine.
 
-| Current status | Event/action | Next status | Preconditions |
-|---|---|---|---|
-| `CREATED` or `IN_PROGRESS` | Booking/diagnosis identifies a blocking part that is not fully reserved | `AWAITING_PARTS` | At least one active `ServicePartRequirement` has a reserved quantity below its required quantity. This may happen before repair work starts. |
-| `AWAITING_PARTS` | All blocking requirements are fully reserved; employee resumes repair | `IN_PROGRESS` | Backend rechecks reservation quantities and consumes a fresh employee authorization. |
-| `IN_PROGRESS` | Repair completed | `FIXED` | Existing transition; parts remain reserved. |
-| `FIXED` | Full customer settlement | Remains `FIXED` until collected | All amounts due are settled and reserved parts are consumed atomically; physical handover is recorded separately as `PICKED`. |
-| `AWAITING_PARTS` | Service is cancelled | `CANCELLED` | Active reservations are released. Received purchased goods remain in Shop stock unless supplier return is separately implemented. |
+| Current status             | Event/action                                                            | Next status                     | Preconditions                                                                                                                                |
+| -------------------------- | ----------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CREATED` or `IN_PROGRESS` | Booking/diagnosis identifies a blocking part that is not fully reserved | `AWAITING_PARTS`                | At least one active `ServicePartRequirement` has a reserved quantity below its required quantity. This may happen before repair work starts. |
+| `AWAITING_PARTS`           | All blocking requirements are fully reserved; employee resumes repair   | `IN_PROGRESS`                   | Backend rechecks reservation quantities and consumes a fresh employee authorization.                                                         |
+| `IN_PROGRESS`              | Repair completed                                                        | `FIXED`                         | Existing transition; parts remain reserved.                                                                                                  |
+| `FIXED`                    | Full customer settlement                                                | Remains `FIXED` until collected | All amounts due are settled and reserved parts are consumed atomically; physical handover is recorded separately as `PICKED`.                |
+| `AWAITING_PARTS`           | Service is cancelled                                                    | `CANCELLED`                     | Active reservations are released. Received purchased goods remain in Shop stock unless supplier return is separately implemented.            |
 
 `AWAITING_PARTS` is not a synonym for a procurement-request or supplier-purchase status. A purchase can be `ORDERED` while the ServiceOrder is `AWAITING_PARTS`; a ServiceOrder can have several request rounds, multiple purchases may support one order, and one purchase can supply several service orders.
 
