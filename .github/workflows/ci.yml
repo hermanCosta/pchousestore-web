@@ -50,3 +50,78 @@ jobs:
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
+
+  migration-repair:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Repair generated migration raw SQL literals
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("src/PcHouseStore.Infrastructure/Persistence/Migrations/20261230023815_AddRefurbishedPersistence.cs")
+          content = path.read_text(encoding="utf-8-sig")
+
+          up_start = content.index("            migrationBuilder.Sql(\nCREATE OR REPLACE FUNCTION")
+          up_end = content.index("\n        }\n\n        /// <inheritdoc />\n        protected override void Down", up_start)
+          up_sql = '''            migrationBuilder.Sql("""
+                CREATE OR REPLACE FUNCTION validate_refurbished_inspection_checklist_items()
+                RETURNS trigger
+                LANGUAGE plpgsql
+                AS $$
+                BEGIN
+                    IF jsonb_typeof(NEW.items_json) <> 'array' OR jsonb_array_length(NEW.items_json) = 0 THEN
+                        RAISE EXCEPTION 'Inspection checklist must contain at least one item'
+                            USING ERRCODE = '23514';
+                    END IF;
+                    IF EXISTS (
+                        SELECT 1 FROM jsonb_array_elements(NEW.items_json) AS item(value)
+                        WHERE length(btrim(COALESCE(item.value ->> 'item_id', ''))) = 0
+                           OR length(btrim(COALESCE(item.value ->> 'name', ''))) = 0
+                           OR COALESCE(item.value ->> 'required', '') NOT IN ('true', 'false')
+                           OR COALESCE(item.value ->> 'display_order', '') !~ '^[0-9]+$'
+                    ) THEN
+                        RAISE EXCEPTION 'Inspection checklist item definition is invalid'
+                            USING ERRCODE = '23514';
+                    END IF;
+                    IF EXISTS (
+                        SELECT 1 FROM jsonb_array_elements(NEW.items_json) AS item(value)
+                        GROUP BY item.value ->> 'item_id'
+                        HAVING count(*) > 1
+                    ) THEN
+                        RAISE EXCEPTION 'Inspection checklist item identifiers must be unique'
+                            USING ERRCODE = '23514';
+                    END IF;
+                    RETURN NEW;
+                END;
+                $$;
+                CREATE TRIGGER trg_validate_refurbished_inspection_checklist_items
+                BEFORE INSERT OR UPDATE OF items_json ON refurbished_inspection_checklist
+                FOR EACH ROW
+                EXECUTE FUNCTION validate_refurbished_inspection_checklist_items();
+                """);
+          '''
+          content = content[:up_start] + up_sql + content[up_end:]
+
+          down_start = content.index("            migrationBuilder.Sql(\nDROP TRIGGER")
+          down_end = content.index("            migrationBuilder.DropTable(", down_start)
+          down_sql = '''            migrationBuilder.Sql("""
+                DROP TRIGGER IF EXISTS trg_validate_refurbished_inspection_checklist_items ON refurbished_inspection_checklist;
+                DROP FUNCTION IF EXISTS validate_refurbished_inspection_checklist_items();
+                """);
+          '''
+          content = content[:down_start] + down_sql + content[down_end:]
+          path.write_text(content, encoding="utf-8")
+          PY
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/PcHouseStore.Infrastructure/Persistence/Migrations/20261230023815_AddRefurbishedPersistence.cs
+          git diff --cached --check
+          git commit -m "fix(data): repair refurbished migration SQL literals"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
