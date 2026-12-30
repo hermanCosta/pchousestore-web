@@ -312,7 +312,10 @@ public sealed class AddSerializedStockTransferPersistence : Migration
 
                 SELECT EXISTS (
                     SELECT 1 FROM stock_transfer_line
-                    WHERE transfer_id = NEW.stock_transfer_line_id
+                    WHERE transfer_id = (
+                        SELECT transfer_id FROM stock_transfer_line
+                        WHERE id = NEW.stock_transfer_line_id AND company_id = NEW.company_id
+                      )
                       AND company_id = NEW.company_id
                       AND quantity_received < quantity_dispatched
                 ) INTO quantity_outstanding;
@@ -382,6 +385,8 @@ public sealed class AddSerializedStockTransferPersistence : Migration
 
             DROP TRIGGER IF EXISTS trg_stock_transfer_unit_discrepancy_guard
                 ON stock_transfer_unit_discrepancy;
+            DROP TRIGGER IF EXISTS trg_stock_transfer_status_after_quantity_receipt ON inventory_movement;
+            DROP FUNCTION IF EXISTS reconcile_stock_transfer_status_after_quantity_receipt();
             DROP FUNCTION IF EXISTS guard_stock_transfer_unit_discrepancy();
             DROP TRIGGER IF EXISTS trg_stock_transfer_unit_line_guard
                 ON stock_transfer_unit_line;
