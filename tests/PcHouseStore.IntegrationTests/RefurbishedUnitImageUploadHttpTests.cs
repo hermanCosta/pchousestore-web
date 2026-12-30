@@ -172,7 +172,7 @@ public sealed class RefurbishedUnitImageUploadHttpTests
         Assert.Equal("private, no-store, max-age=0", response.Headers.CacheControl!.ToString());
         Assert.Equal("no-cache", response.Headers.Pragma.ToString());
         Assert.Equal("0", response.Content.Headers.Expires?.ToString());
-        var expectedEtag = $"\\"{Convert.ToHexString(queryHandler.ProcessedHash).ToLowerInvariant()}\\"";
+        var expectedEtag = $"\"{Convert.ToHexString(queryHandler.ProcessedHash).ToLowerInvariant()}\"";
         Assert.Equal(expectedEtag, response.Headers.ETag!.ToString());
         Assert.True(response.Headers.Contains("X-Content-Type-Options"));
         Assert.Equal("image/webp", response.Content.Headers.ContentType!.MediaType);
