@@ -571,29 +571,27 @@ public sealed class StockTransferReceiptPersistenceTests
             RETURNING id
             """, ("company", seed.CompanyId), ("product", productId), ("shop", seed.SourceShopId),
             ("grade", gradeId), ("created", now), ("updated", now));
-        var transferId = await Scalar("""
-            INSERT INTO stock_transfer
-                (company_id, source_shop_id, destination_shop_id, status, created_by_employee_id, created_at)
-            VALUES (@company, @source, @destination, 'DRAFT', @employee, @created)
-            RETURNING id
-            """, ("company", seed.CompanyId), ("source", seed.SourceShopId),
-            ("destination", seed.DestinationShopId), ("employee", seed.EmployeeId), ("created", now));
-        var lineId = await Scalar("""
-            INSERT INTO stock_transfer_unit_line
-                (transfer_id, company_id, source_shop_id, destination_shop_id, refurbished_unit_id)
-            VALUES (@transfer, @company, @source, @destination, @unit)
-            RETURNING id
-            """, ("transfer", transferId), ("company", seed.CompanyId), ("source", seed.SourceShopId),
-            ("destination", seed.DestinationShopId), ("unit", unitId));
         await transaction.CommitAsync();
+
+        var actor = new ValidatedEmployee(seed.EmployeeId, "Serialized Creator", "EMPLOYEE");
+        var creation = new StockTransferCreationRepository(context, TimeProvider.System);
+        var created = await creation.CreateAsync(
+            new CreateStockTransferCommand(
+                seed.DestinationShopId,
+                null,
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid(),
+                SerializedUnits: [new StockTransferSerializedUnitSelection(unitId)]),
+            seed.CompanyId, seed.SourceShopId, actor);
+        var lineId = created.SerializedUnits!.Single().Id;
 
         var dispatch = new StockTransferDispatchRepository(context, TimeProvider.System);
         await dispatch.DispatchAsync(
-            new DispatchStockTransferCommand(transferId,
+            new DispatchStockTransferCommand(created.Id,
                 new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
             seed.CompanyId, seed.SourceShopId,
             new ValidatedEmployee(seed.EmployeeId, "Serialized Dispatcher", "EMPLOYEE"));
-        return (transferId, unitId, lineId);
+        return (created.Id, unitId, lineId);
     }
 
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context, int initialQuantity)
