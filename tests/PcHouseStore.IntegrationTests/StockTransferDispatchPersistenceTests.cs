@@ -77,7 +77,7 @@ public sealed class StockTransferDispatchPersistenceTests
             var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
             await using var context = new PcHouseStoreDbContext(options);
             await context.Database.MigrateAsync();
-            var seed = await SeedAsync(context, 0);
+            var seed = await SeedAsync(context, 1);
             var productId = await CreateSerializedUnitAsync(context, seed);
             var transferId = await CreateSerializedTransferAsync(context, seed, productId);
             var repository = new StockTransferDispatchRepository(context, TimeProvider.System);
@@ -91,9 +91,9 @@ public sealed class StockTransferDispatchPersistenceTests
             Assert.Equal("IN_TRANSIT", dispatched.Status);
             Assert.Empty(dispatched.Lines);
             var unitLine = Assert.Single(dispatched.SerializedUnits!);
-            Assert.Equal(productId, await ScalarAsync(context,
+            Assert.Equal(productId, Convert.ToInt64(await ScalarAsync(context,
                 "SELECT product_catalog_item_id FROM refurbished_unit WHERE id = @unit",
-                ("unit", unitLine.RefurbishedUnitId)));
+                ("unit", unitLine.RefurbishedUnitId))));
             Assert.Equal("IN_TRANSIT", await TextAsync(context,
                 "SELECT status FROM refurbished_unit WHERE id = @unit", ("unit", unitLine.RefurbishedUnitId)));
             Assert.Equal(0, await ScalarAsync(context,
