@@ -208,6 +208,61 @@ public sealed class StockTransferReceiptPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task ReceiveAsync_IdentityMismatchIsRecordedAndBlocksAcceptanceUntilResolved()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_serialized_identity_discrepancy_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 1);
+            var transfer = await CreateAndDispatchSerializedAsync(context, seed);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Identity Inspector", "EMPLOYEE");
+            var discrepancyRepository = new StockTransferUnitDiscrepancyRepository(context, TimeProvider.System);
+
+            var discrepancy = await discrepancyRepository.RegisterAsync(
+                new RegisterStockTransferUnitDiscrepancyCommand(
+                    transfer.TransferId, transfer.LineId, "IDENTITY_MISMATCH",
+                    "observed-asset-999", null, null, null, null, null, null, null,
+                    "Physical asset code does not match the transfer record.",
+                    "Receipt blocked pending identity verification.", ["photo:identity-mismatch"],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("OPEN", discrepancy.Status);
+            Assert.Contains("refurb-000001", discrepancy.ExpectedIdentitySnapshot, StringComparison.Ordinal);
+            Assert.Contains("observed-asset-999", discrepancy.ObservedIdentitySnapshot, StringComparison.Ordinal);
+
+            var blocked = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+                new StockTransferReceiptRepository(context, TimeProvider.System).ReceiveAsync(
+                    new ReceiveStockTransferCommand(
+                        transfer.TransferId, null,
+                        new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid(), null,
+                        [new StockTransferSerializedReceiptLineSelection(
+                            transfer.LineId, "refurb-000001", "AVAILABLE")]),
+                    seed.CompanyId, seed.DestinationShopId, actor));
+
+            Assert.Equal("stock_transfer_unit_identity_mismatch", blocked.Code);
+            Assert.Equal("IN_TRANSIT", await TextAsync(context,
+                "SELECT status FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Null(await NullableTextAsync(context,
+                "SELECT current_shop_id::text FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal("OPEN", await TextAsync(context,
+                "SELECT status FROM stock_transfer_unit_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal("IN_TRANSIT", await TextAsync(context,
+                "SELECT status FROM stock_transfer WHERE id = @transfer", ("transfer", transfer.TransferId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task ReceiveAsync_RejectsReusingIdempotencyKeyWithDifferentPayload()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
