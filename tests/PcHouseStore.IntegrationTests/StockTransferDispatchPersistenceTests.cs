@@ -367,38 +367,18 @@ public sealed class StockTransferDispatchPersistenceTests
         var unitId = Convert.ToInt64(await ScalarAsync(context,
             "SELECT id FROM refurbished_unit WHERE company_id = @company AND product_catalog_item_id = @product",
             ("company", seed.CompanyId), ("product", productId)));
-        var connection = context.Database.GetDbConnection();
-        await using var transaction = await context.Database.BeginTransactionAsync();
-        await using var header = connection.CreateCommand();
-        header.Transaction = transaction.GetDbTransaction();
-        header.CommandText = """
-            INSERT INTO stock_transfer
-                (company_id, source_shop_id, destination_shop_id, status, created_by_employee_id, created_at)
-            VALUES (@company, @source, @destination, 'DRAFT', @employee, @created)
-            RETURNING id
-            """;
-        Add(header, "company", NpgsqlDbType.Bigint, seed.CompanyId);
-        Add(header, "source", NpgsqlDbType.Bigint, seed.SourceShopId);
-        Add(header, "destination", NpgsqlDbType.Bigint, seed.DestinationShopId);
-        Add(header, "employee", NpgsqlDbType.Bigint, seed.EmployeeId);
-        Add(header, "created", NpgsqlDbType.TimestampTz, DateTime.UtcNow);
-        var transferId = Convert.ToInt64(await header.ExecuteScalarAsync());
-
-        await using var line = connection.CreateCommand();
-        line.Transaction = transaction.GetDbTransaction();
-        line.CommandText = """
-            INSERT INTO stock_transfer_unit_line
-                (transfer_id, company_id, source_shop_id, destination_shop_id, refurbished_unit_id)
-            VALUES (@transfer, @company, @source, @destination, @unit)
-            """;
-        Add(line, "transfer", NpgsqlDbType.Bigint, transferId);
-        Add(line, "company", NpgsqlDbType.Bigint, seed.CompanyId);
-        Add(line, "source", NpgsqlDbType.Bigint, seed.SourceShopId);
-        Add(line, "destination", NpgsqlDbType.Bigint, seed.DestinationShopId);
-        Add(line, "unit", NpgsqlDbType.Bigint, unitId);
-        await line.ExecuteNonQueryAsync();
-        await transaction.CommitAsync();
-        return transferId;
+        var repository = new StockTransferCreationRepository(context, TimeProvider.System);
+        var created = await repository.CreateAsync(
+            new CreateStockTransferCommand(
+                seed.DestinationShopId,
+                null,
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid(),
+                SerializedUnits: [new StockTransferSerializedUnitSelection(unitId)]),
+            seed.CompanyId,
+            seed.SourceShopId,
+            new ValidatedEmployee(seed.EmployeeId, "Transfer Creator", "EMPLOYEE"));
+        return created.Id;
     }
 
     private static async Task<long> CreateTransferAsync(PcHouseStoreDbContext context, Seed seed, int quantity)
