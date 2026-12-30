@@ -149,6 +149,57 @@ public sealed class StockTransferCreationPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task CreateAsync_PersistsQuantityAndSerializedLinesInSameTransfer()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_create_mixed_{Guid.NewGuid():N}";
+        await using (var admin = new NpgsqlConnection(baseConnectionString))
+        {
+            await admin.OpenAsync();
+            await using var create = admin.CreateCommand();
+            create.CommandText = $"CREATE SCHEMA \"{schema}\"";
+            await create.ExecuteNonQueryAsync();
+        }
+
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context);
+            var unitId = await CreateSerializedUnitAsync(context, seed);
+            var repository = new StockTransferCreationRepository(context, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Verified Transfer Actor", "EMPLOYEE");
+            var created = await repository.CreateAsync(
+                new CreateStockTransferCommand(
+                    seed.DestinationShopId,
+                    [new StockTransferLineSelection(seed.FirstProductId, 4)],
+                    new EmployeeCredentialChallenge("employee", "secret"),
+                    Guid.NewGuid(),
+                    SerializedUnits: [new StockTransferSerializedUnitSelection(unitId)]),
+                seed.CompanyId,
+                seed.SourceShopId,
+                actor);
+
+            Assert.Single(created.Lines);
+            Assert.Equal(4, created.Lines[0].QuantityRequested);
+            Assert.Equal(unitId, Assert.Single(created.SerializedUnits!).RefurbishedUnitId);
+            Assert.Equal(1, await ScalarAsync(context, "SELECT COUNT(*) FROM stock_transfer"));
+            Assert.Equal(1, await ScalarAsync(context, "SELECT COUNT(*) FROM stock_transfer_line"));
+            Assert.Equal(1, await ScalarAsync(context, "SELECT COUNT(*) FROM stock_transfer_unit_line"));
+        }
+        finally
+        {
+            await using var admin = new NpgsqlConnection(baseConnectionString);
+            await admin.OpenAsync();
+            await using var drop = admin.CreateCommand();
+            drop.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task CreateAsync_RejectsUnavailableSerializedUnitWithoutPersistingTransfer()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
