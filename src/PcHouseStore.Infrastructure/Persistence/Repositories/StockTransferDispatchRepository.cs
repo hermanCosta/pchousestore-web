@@ -98,7 +98,6 @@ public sealed class StockTransferDispatchRepository(
                   ON u.id = l.refurbished_unit_id AND u.company_id = l.company_id
                 WHERE l.transfer_id = @transfer_id
                   AND l.company_id = @company_id
-                  AND l.status = 'DRAFT'
                 ORDER BY u.id
                 FOR UPDATE OF u
                 """))
@@ -113,7 +112,7 @@ public sealed class StockTransferDispatchRepository(
             }
 
             await using (var unitLineCommand = CreateCommand("""
-                SELECT l.id, l.refurbished_unit_id, u.asset_code
+                SELECT l.id, l.refurbished_unit_id, u.asset_code, l.status
                 FROM stock_transfer_unit_line l
                 JOIN refurbished_unit u
                   ON u.id = l.refurbished_unit_id AND u.company_id = l.company_id
@@ -127,6 +126,11 @@ public sealed class StockTransferDispatchRepository(
                 await using var reader = await unitLineCommand.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
+                    if (reader.GetString(3) != "DRAFT")
+                        throw new StockTransferDispatchException(
+                            "stock_transfer_unit_line_conflict",
+                            "Every serialized unit line must be DRAFT before the transfer can be dispatched.",
+                            409);
                     if (reader.GetString(2).Length == 0)
                         throw new StockTransferDispatchException(
                             "stock_transfer_unit_identity_invalid",
@@ -257,7 +261,11 @@ public sealed class StockTransferDispatchRepository(
                     await dbContext.Database.ExecuteSqlRawAsync(
                         "SELECT set_config('app.stock_transfer_transition', 'on', TRUE);",
                         cancellationToken);
-                    await completeHeader.ExecuteNonQueryAsync(cancellationToken);
+                    if (await completeHeader.ExecuteNonQueryAsync(cancellationToken) != 1)
+                        throw new StockTransferDispatchException(
+                            "stock_transfer_dispatch_conflict",
+                            "The StockTransfer header changed before serialized dispatch completed.",
+                            409);
                 }
             }
 
