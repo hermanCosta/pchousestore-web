@@ -263,8 +263,10 @@ public sealed class StockTransferDispatchPersistenceTests
     private static async Task<long> CreateSerializedUnitAsync(PcHouseStoreDbContext context, Seed seed)
     {
         var now = DateTime.UtcNow;
+        await using var transaction = await context.Database.BeginTransactionAsync();
         var connection = context.Database.GetDbConnection();
         await using var grade = connection.CreateCommand();
+        grade.Transaction = transaction.GetDbTransaction();
         grade.CommandText = """
             INSERT INTO refurbished_condition_grade (company_id, code, name, is_active)
             VALUES (@company, 'A', 'Grade A', TRUE)
@@ -274,6 +276,7 @@ public sealed class StockTransferDispatchPersistenceTests
         var gradeId = Convert.ToInt64(await grade.ExecuteScalarAsync());
 
         await using var product = connection.CreateCommand();
+        product.Transaction = transaction.GetDbTransaction();
         product.CommandText = """
             INSERT INTO catalog_item
                 (company_id, kind, name, list_price, product_category_id,
@@ -290,6 +293,7 @@ public sealed class StockTransferDispatchPersistenceTests
         var productId = Convert.ToInt64(await product.ExecuteScalarAsync());
 
         await using var unit = connection.CreateCommand();
+        unit.Transaction = transaction.GetDbTransaction();
         unit.CommandText = """
             INSERT INTO refurbished_unit
                 (company_id, product_catalog_item_id, is_serialized_unit_product, current_shop_id,
@@ -307,6 +311,7 @@ public sealed class StockTransferDispatchPersistenceTests
         Add(unit, "created", NpgsqlDbType.TimestampTz, now);
         Add(unit, "updated", NpgsqlDbType.TimestampTz, now);
         _ = await unit.ExecuteScalarAsync();
+        await transaction.CommitAsync();
         return productId;
     }
 
