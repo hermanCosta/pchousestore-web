@@ -121,7 +121,12 @@ describe("refurbishedUnitApi details and image retrieval", () => {
     "requests the %s image representation with fresh employee credentials",
     async (_label, original, query) => {
       const image = new Blob(["image-bytes"], { type: "image/webp" });
-      fetchMock.mockResolvedValueOnce(new Response(image, { status: 200 }));
+      fetchMock.mockResolvedValueOnce(
+        new Response(image, {
+          status: 200,
+          headers: { "Content-Type": "image/webp" },
+        }),
+      );
 
       const result = await getRefurbishedUnitImage("42", 14, original, {
         employeeCode: "EMP007",

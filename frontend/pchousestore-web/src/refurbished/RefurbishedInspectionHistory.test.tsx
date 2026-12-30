@@ -56,7 +56,6 @@ describe("RefurbishedInspectionHistory", () => {
     render(
       <RefurbishedInspectionHistory
         inspections={[
-          inspection(),
           inspection({
             id: 101,
             employeeId: 13,
@@ -100,6 +99,7 @@ describe("RefurbishedInspectionHistory", () => {
             ]),
             missingAccessoriesJson: "[]",
           }),
+          inspection(),
         ]}
       />,
     );
