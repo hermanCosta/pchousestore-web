@@ -236,7 +236,7 @@ public static class RefurbishedUnitEndpoints
         CancellationToken cancellationToken)
     {
         var maximumRequestBytes = RefurbishedUnitImageUploadLimits.MaximumRequestBytes;
-        if (context.Request.ContentLength is > maximumRequestBytes)
+        if (context.Request.ContentLength is long contentLength && contentLength > maximumRequestBytes)
             return Problem(context, 413, "file_too_large", "The image upload must not exceed 5 MB.");
         try
         {

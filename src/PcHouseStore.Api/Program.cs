@@ -107,7 +107,7 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("refurbished-image-upload-concurrency", context =>
         RateLimitPartition.GetConcurrencyLimiter(
             RefurbishedUnitImageUploadLimits.GetConcurrencyPartitionKey(context),
-            _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiter()));
+            _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiterOptions()));
 
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
     {

@@ -32,8 +32,8 @@ public static class RefurbishedUnitImageUploadLimits
     public static string GetConcurrencyPartitionKey(HttpContext context) =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-    public static ConcurrencyLimiter CreateConcurrencyLimiter() =>
-        new(new ConcurrencyLimiterOptions
+    public static ConcurrencyLimiterOptions CreateConcurrencyLimiterOptions() =>
+        new()
         {
             PermitLimit = 2,
             QueueLimit = 0,

@@ -11,9 +11,9 @@ public sealed class RefurbishedUnitInspectionValidatorTests
     public void Validate_AcceptsCompleteResultsWithSupportedStatuses()
     {
         var command = ValidCommand(
-            new("power", "PASS"),
-            new("display", "FAIL", "Dead pixels"),
-            new("battery", "NOT_TESTED"));
+            new RefurbishedInspectionItemResult("power", "PASS"),
+            new RefurbishedInspectionItemResult("display", "FAIL", "Dead pixels"),
+            new RefurbishedInspectionItemResult("battery", "NOT_TESTED"));
 
         var errors = _validator.Validate(command);
 
@@ -26,7 +26,7 @@ public sealed class RefurbishedUnitInspectionValidatorTests
     [InlineData("NOT_TESTED")]
     public void Validate_AcceptsCaseAndWhitespaceForSupportedStatuses(string result)
     {
-        var command = ValidCommand(new("power", result));
+        var command = ValidCommand(new RefurbishedInspectionItemResult("power", result));
 
         var errors = _validator.Validate(command);
 
@@ -39,7 +39,7 @@ public sealed class RefurbishedUnitInspectionValidatorTests
     [InlineData("")]
     public void Validate_RejectsUnsupportedResultStatuses(string result)
     {
-        var errors = _validator.Validate(ValidCommand(new("power", result)));
+        var errors = _validator.Validate(ValidCommand(new RefurbishedInspectionItemResult("power", result)));
 
         Assert.Contains(errors, error => error.Field == "Results" && error.Code == "invalid_result");
     }
@@ -48,8 +48,8 @@ public sealed class RefurbishedUnitInspectionValidatorTests
     public void Validate_RejectsDuplicateItemIdentifiers()
     {
         var errors = _validator.Validate(ValidCommand(
-            new("power", "PASS"),
-            new("power", "FAIL")));
+            new RefurbishedInspectionItemResult("power", "PASS"),
+            new RefurbishedInspectionItemResult("power", "FAIL")));
 
         Assert.Contains(errors, error => error.Code == "duplicate_item");
     }
@@ -80,7 +80,7 @@ public sealed class RefurbishedUnitInspectionValidatorTests
     public void Validate_RejectsOverlongItemNotes()
     {
         var errors = _validator.Validate(ValidCommand(
-            new("power", "PASS", new string('x', 2001))));
+            new RefurbishedInspectionItemResult("power", "PASS", new string('x', 2001))));
 
         Assert.Contains(errors, error => error.Code == "notes_too_long");
     }
@@ -88,7 +88,7 @@ public sealed class RefurbishedUnitInspectionValidatorTests
     [Fact]
     public void Validate_RejectsOverlongInspectionNotesAndCosmeticDefects()
     {
-        var command = ValidCommand(new("power", "PASS")) with
+        var command = ValidCommand(new RefurbishedInspectionItemResult("power", "PASS")) with
         {
             Notes = new string('n', 5001),
             KnownCosmeticDefects = new string('d', 5001)
@@ -103,7 +103,7 @@ public sealed class RefurbishedUnitInspectionValidatorTests
     [Fact]
     public void Validate_RejectsMissingEmployeeCredentials()
     {
-        var errors = _validator.Validate(ValidCommand(new("power", "PASS")) with
+        var errors = _validator.Validate(ValidCommand(new RefurbishedInspectionItemResult("power", "PASS")) with
         {
             EmployeeCredentials = null
         });
@@ -114,7 +114,7 @@ public sealed class RefurbishedUnitInspectionValidatorTests
     [Fact]
     public void Validate_RejectsInvalidIdentifiers()
     {
-        var errors = _validator.Validate(ValidCommand(new("power", "PASS")) with
+        var errors = _validator.Validate(ValidCommand(new RefurbishedInspectionItemResult("power", "PASS")) with
         {
             RefurbishedUnitId = 0,
             ConditionGradeId = -1
