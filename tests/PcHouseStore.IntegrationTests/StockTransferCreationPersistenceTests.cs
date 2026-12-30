@@ -248,7 +248,7 @@ public sealed class StockTransferCreationPersistenceTests
                  asset_code, brand, model, condition_grade_id, functional_test_status, status,
                  acquisition_date, acquisition_cost, sale_price, created_at, updated_at, version)
             VALUES
-                (@company, @product, TRUE, @shop, 'refurb-create-000001', 'Test Brand', 'Test Model',
+                (@company, @product, TRUE, @shop, 'refurb-000001', 'Test Brand', 'Test Model',
                  @grade, 'PASSED', 'AVAILABLE', CURRENT_DATE, 50, 100, @created, @updated, 1)
             RETURNING id
             """;
