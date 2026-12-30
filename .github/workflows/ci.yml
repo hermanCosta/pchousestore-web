@@ -52,24 +52,102 @@ jobs:
       - run: npm run build
 
   migration-diagnostic:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'chore(ci): generate and commit refurbished migration'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
       - run: dotnet tool install --global dotnet-ef --version 10.0.12
       - run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
       - run: dotnet restore PcHouseStore.sln
-      - run: dotnet ef migrations add AddRemainingRefurbishedPersistence --project src/PcHouseStore.Infrastructure --startup-project src/PcHouseStore.Api --output-dir Persistence/Migrations
+      - run: dotnet ef migrations add AddRefurbishedPersistence --project src/PcHouseStore.Infrastructure --startup-project src/PcHouseStore.Api --output-dir Persistence/Migrations
         env:
           ConnectionStrings__PcHouseStore: Host=localhost;Port=5432;Database=pchousestore_design;Username=postgres;Password=postgres
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: generated-refurbished-migration
-          path: |
-            src/PcHouseStore.Infrastructure/Persistence/Migrations/*_AddRemainingRefurbishedPersistence.cs
-            src/PcHouseStore.Infrastructure/Persistence/Migrations/*_AddRemainingRefurbishedPersistence.Designer.cs
-            src/PcHouseStore.Infrastructure/Persistence/Migrations/PcHouseStoreDbContextModelSnapshot.cs
-          if-no-files-found: warn
+      - name: Add checklist integrity trigger and project compile entries
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          migrations = Path("src/PcHouseStore.Infrastructure/Persistence/Migrations")
+          migration = next(migrations.glob("*_AddRefurbishedPersistence.cs"))
+          content = migration.read_text(encoding="utf-8-sig")
+          up_end = "        }\n\n        /// <inheritdoc />\n        protected override void Down(MigrationBuilder migrationBuilder)"
+          trigger_up = """            migrationBuilder.Sql("""
+          trigger_up += r'''
+          CREATE OR REPLACE FUNCTION validate_refurbished_inspection_checklist_items()
+          RETURNS trigger
+          LANGUAGE plpgsql
+          AS $$
+          BEGIN
+              IF jsonb_typeof(NEW.items_json) <> 'array' OR jsonb_array_length(NEW.items_json) = 0 THEN
+                  RAISE EXCEPTION 'Inspection checklist must contain at least one item'
+                      USING ERRCODE = '23514';
+              END IF;
+              IF EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(NEW.items_json) AS item(value)
+                  WHERE length(btrim(COALESCE(item.value ->> 'item_id', ''))) = 0
+                     OR length(btrim(COALESCE(item.value ->> 'name', ''))) = 0
+                     OR COALESCE(item.value ->> 'required', '') NOT IN ('true', 'false')
+                     OR COALESCE(item.value ->> 'display_order', '') !~ '^[0-9]+$'
+              ) THEN
+                  RAISE EXCEPTION 'Inspection checklist item definition is invalid'
+                      USING ERRCODE = '23514';
+              END IF;
+              IF EXISTS (
+                  SELECT 1 FROM jsonb_array_elements(NEW.items_json) AS item(value)
+                  GROUP BY item.value ->> 'item_id'
+                  HAVING count(*) > 1
+              ) THEN
+                  RAISE EXCEPTION 'Inspection checklist item identifiers must be unique'
+                      USING ERRCODE = '23514';
+              END IF;
+              RETURN NEW;
+          END;
+          $$;
+          CREATE TRIGGER trg_validate_refurbished_inspection_checklist_items
+          BEFORE INSERT OR UPDATE OF items_json ON refurbished_inspection_checklist
+          FOR EACH ROW
+          EXECUTE FUNCTION validate_refurbished_inspection_checklist_items();
+          '''
+          trigger_up += '""");\n'
+          if up_end not in content:
+              raise SystemExit("Could not locate migration Up/Down boundary")
+          content = content.replace(up_end, trigger_up + up_end, 1)
+          down_start = "        protected override void Down(MigrationBuilder migrationBuilder)\n        {\n"
+          trigger_down = """            migrationBuilder.Sql("""
+          trigger_down += r'''
+          DROP TRIGGER IF EXISTS trg_validate_refurbished_inspection_checklist_items ON refurbished_inspection_checklist;
+          DROP FUNCTION IF EXISTS validate_refurbished_inspection_checklist_items();
+          '''
+          trigger_down += '""");\n'
+          if down_start not in content:
+              raise SystemExit("Could not locate migration Down method")
+          content = content.replace(down_start, down_start + trigger_down, 1)
+          migration.write_text(content, encoding="utf-8")
+
+          csproj = Path("src/PcHouseStore.Infrastructure/PcHouseStore.Infrastructure.csproj")
+          project = csproj.read_text(encoding="utf-8-sig")
+          designer = migration.with_name(migration.stem + ".Designer.cs")
+          entries = (
+              f'    <Compile Include="Persistence/Migrations/{migration.name}" />\n'
+              f'    <Compile Include="Persistence/Migrations/{designer.name}" />\n'
+          )
+          anchor = '    <Compile Include="Persistence/Migrations/PcHouseStoreDbContextModelSnapshot.cs" />'
+          if anchor not in project:
+              raise SystemExit("Could not locate model snapshot compile entry")
+          project = project.replace(anchor, entries + anchor, 1)
+          csproj.write_text(project, encoding="utf-8")
+          PY
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/PcHouseStore.Infrastructure/Persistence/Migrations src/PcHouseStore.Infrastructure/PcHouseStore.Infrastructure.csproj
+          git diff --cached --check
+          git commit -m "fix(data): add generated refurbished persistence migration"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
