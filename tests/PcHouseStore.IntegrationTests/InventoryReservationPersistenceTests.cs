@@ -1000,8 +1000,9 @@ public sealed class InventoryReservationPersistenceTests
             var connectionString = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
             var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connectionString).Options;
             await using var context = new PcHouseStoreDbContext(options);
-            await context.Database.MigrateAsync("20261215020000_AddSalesPersistence");
+            await context.Database.MigrateAsync();
             var seed = await SeedAsync(context);
+            await context.Database.MigrateAsync("20261215020000_AddSalesPersistence");
             long reservationId;
             long reservationLineId;
 

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using PcHouseStore.Application.Refurbished.Inspections;
 using PcHouseStore.Application.Security;
 
@@ -15,9 +16,9 @@ public static class RefurbishedUnitInspectionEndpoints
     private static async Task<IResult> SubmitAsync(
         long refurbishedUnitId,
         RefurbishedUnitInspectionHttpRequest? request,
-        IRefurbishedUnitInspectionCommandHandler handler,
+        [FromServices] IRefurbishedUnitInspectionCommandHandler handler,
         HttpContext context,
-        ILoggerFactory loggerFactory,
+        [FromServices] ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         if (request is null)

@@ -25,8 +25,8 @@ public static class RefurbishedUnitEndpoints
 
     private static async Task<IResult> ListAsync(
         HttpContext context,
-        IRefurbishedUnitListQueryHandler handler,
-        ILoggerFactory loggerFactory,
+        [FromServices] IRefurbishedUnitListQueryHandler handler,
+        [FromServices] ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var query = context.Request.Query;
@@ -145,9 +145,9 @@ public static class RefurbishedUnitEndpoints
 
     private static async Task<IResult> GetDetailsAsync(
         long refurbishedUnitId,
-        IRefurbishedUnitDetailsQueryHandler handler,
+        [FromServices] IRefurbishedUnitDetailsQueryHandler handler,
         HttpContext context,
-        ILoggerFactory loggerFactory,
+        [FromServices] ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         if (refurbishedUnitId <= 0)
@@ -177,9 +177,9 @@ public static class RefurbishedUnitEndpoints
 
     private static async Task<IResult> RegisterAsync(
         RegisterRefurbishedUnitHttpRequest? request,
-        IRefurbishedUnitRegistrationCommandHandler handler,
+        [FromServices] IRefurbishedUnitRegistrationCommandHandler handler,
         HttpContext context,
-        ILoggerFactory loggerFactory,
+        [FromServices] ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         if (request is null)
@@ -232,7 +232,7 @@ public static class RefurbishedUnitEndpoints
 
     private static async Task<IResult> UploadImageAsync(
         long refurbishedUnitId, HttpContext context,
-        IRefurbishedUnitImageUploadCommandHandler handler, ILoggerFactory loggerFactory,
+        [FromServices] IRefurbishedUnitImageUploadCommandHandler handler, [FromServices] ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         var maximumRequestBytes = RefurbishedUnitImageUploadLimits.MaximumRequestBytes;
@@ -297,7 +297,7 @@ public static class RefurbishedUnitEndpoints
     }
     private static async Task<IResult> GetImageAsync(
         long refurbishedUnitId, long imageId, HttpContext context,
-        IRefurbishedUnitImageQueryHandler handler, ILoggerFactory loggerFactory,
+        [FromServices] IRefurbishedUnitImageQueryHandler handler, [FromServices] ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
         if (refurbishedUnitId <= 0 || imageId <= 0)

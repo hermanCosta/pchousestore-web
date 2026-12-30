@@ -22,6 +22,61 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.RefurbishedInspectionChecklistRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id")
+                        .HasAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("ProductCategoryId").HasColumnType("bigint").HasColumnName("product_category_id");
+                    b.Property<string>("Version").IsRequired().HasMaxLength(80).HasColumnType("character varying(80)").HasColumnName("version");
+                    b.Property<string>("ItemsJson").IsRequired().HasColumnType("jsonb").HasColumnName("items_json");
+                    b.Property<bool>("IsActive").ValueGeneratedOnAdd().HasColumnType("boolean").HasDefaultValue(true).HasColumnName("is_active");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone").HasColumnName("created_at");
+                    b.Property<DateTime>("UpdatedAt").HasColumnType("timestamp with time zone").HasColumnName("updated_at");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "CompanyId").HasName("ak_refurbished_inspection_checklist_id_company");
+                    b.HasIndex("CompanyId", "ProductCategoryId", "Version").IsUnique().HasDatabaseName("uq_refurbished_inspection_checklist_category_version");
+                    b.HasIndex("CompanyId", "ProductCategoryId").IsUnique().HasFilter("is_active = TRUE").HasDatabaseName("uq_refurbished_inspection_checklist_one_active_per_category");
+                    b.ToTable("refurbished_inspection_checklist", t =>
+                        {
+                            t.HasCheckConstraint("ck_refurbished_inspection_checklist_version", "length(btrim(version)) BETWEEN 1 AND 80");
+                            t.HasCheckConstraint("ck_refurbished_inspection_checklist_items_json", "jsonb_typeof(items_json) = 'array' AND jsonb_array_length(items_json) > 0");
+                            t.HasCheckConstraint("ck_refurbished_inspection_checklist_item_shape", "NOT jsonb_path_exists(items_json, '$[*] ? (@.item_id == null || @.name == null || @.required == null)')");
+                        });
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.RefurbishedUnitInspectionRecord", b =>
+                {
+                    b.Property<long>("Id").ValueGeneratedOnAdd().HasColumnType("bigint").HasColumnName("id")
+                        .HasAnnotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
+                    b.Property<long>("CompanyId").HasColumnType("bigint").HasColumnName("company_id");
+                    b.Property<long>("RefurbishedUnitId").HasColumnType("bigint").HasColumnName("refurbished_unit_id");
+                    b.Property<long>("ShopId").HasColumnType("bigint").HasColumnName("shop_id");
+                    b.Property<long>("EmployeeId").HasColumnType("bigint").HasColumnName("employee_id");
+                    b.Property<long>("ConditionGradeId").HasColumnType("bigint").HasColumnName("condition_grade_id");
+                    b.Property<string>("FunctionalTestStatus").IsRequired().HasMaxLength(24).HasColumnType("character varying(24)").HasColumnName("functional_test_status");
+                    b.Property<string>("ChecklistVersion").IsRequired().HasMaxLength(80).HasColumnType("character varying(80)").HasColumnName("checklist_version");
+                    b.Property<string>("RequiredItemConfigurationSnapshotJson").IsRequired().HasColumnType("jsonb").HasColumnName("required_item_configuration_snapshot_json");
+                    b.Property<string>("ChecklistResultsJson").IsRequired().HasColumnType("jsonb").HasColumnName("checklist_results_json");
+                    b.Property<string>("KnownCosmeticDefects").IsRequired().HasColumnType("text").HasColumnName("known_cosmetic_defects");
+                    b.Property<string>("MissingAccessoriesJson").IsRequired().HasColumnType("jsonb").HasColumnName("missing_accessories_json");
+                    b.Property<DateTime>("InspectedAt").HasColumnType("timestamp with time zone").HasColumnName("inspected_at");
+                    b.Property<string>("Notes").HasColumnType("text").HasColumnName("notes");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "CompanyId").HasName("ak_refurbished_unit_inspection_id_company");
+                    b.HasIndex("RefurbishedUnitId", "InspectedAt", "Id").IsDescending(false, true, true).HasDatabaseName("ix_refurbished_unit_inspection_unit_time");
+                    b.HasIndex("ShopId", "CompanyId", "InspectedAt").HasDatabaseName("ix_refurbished_unit_inspection_shop_time");
+                    b.ToTable("refurbished_unit_inspection", t =>
+                        {
+                            t.HasCheckConstraint("ck_refurbished_unit_inspection_functional_status", "functional_test_status IN ('NOT_TESTED', 'IN_PROGRESS', 'PASSED', 'FAILED')");
+                            t.HasCheckConstraint("ck_refurbished_unit_inspection_checklist_version", "length(btrim(checklist_version)) BETWEEN 1 AND 80");
+                            t.HasCheckConstraint("ck_refurbished_unit_inspection_required_items_json", "jsonb_typeof(required_item_configuration_snapshot_json) = 'array'");
+                            t.HasCheckConstraint("ck_refurbished_unit_inspection_results_json", "jsonb_typeof(checklist_results_json) = 'array'");
+                            t.HasCheckConstraint("ck_refurbished_unit_inspection_missing_accessories_json", "jsonb_typeof(missing_accessories_json) = 'array'");
+                        });
+                });
+
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", b =>
                 {
                     b.Property<string>("Id")
@@ -5602,6 +5657,32 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SystemServiceId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.RefurbishedInspectionChecklistRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.CompanyRecord", null).WithMany()
+                        .HasForeignKey("CompanyId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ProductCategoryRecord", null).WithMany()
+                        .HasForeignKey("ProductCategoryId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_refurbished_inspection_checklist_category_company").IsRequired();
+                });
+
+            modelBuilder.Entity("PcHouseStore.Infrastructure.Persistence.Entities.RefurbishedUnitInspectionRecord", b =>
+                {
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.EmployeeRecord", null).WithMany()
+                        .HasForeignKey("EmployeeId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_refurbished_unit_inspection_employee_company").IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.RefurbishedConditionGradeRecord", null).WithMany()
+                        .HasForeignKey("ConditionGradeId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_refurbished_unit_inspection_grade_company").IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.RefurbishedUnitRecord", null).WithMany()
+                        .HasForeignKey("RefurbishedUnitId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_refurbished_unit_inspection_unit_company").IsRequired();
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.ShopRecord", null).WithMany()
+                        .HasForeignKey("ShopId", "CompanyId").HasPrincipalKey("Id", "CompanyId")
+                        .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_refurbished_unit_inspection_shop_company").IsRequired();
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreApplication", b =>
