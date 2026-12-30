@@ -22,7 +22,7 @@ public static class RefurbishedUnitImageUploadLimits
             MultipartBoundaryLengthLimit = 128,
             MultipartHeadersCountLimit = 8,
             MultipartHeadersLengthLimit = 16 * 1024,
-            ValueCountLimit = 2,
+            ValueCountLimit = 3,
             KeyLengthLimit = 64,
             ValueLengthLimit = 256,
             MemoryBufferThreshold = 64 * 1024

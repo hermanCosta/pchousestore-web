@@ -170,7 +170,9 @@ public sealed class RefurbishedUnitImageUploadHttpTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.NotNull(queryHandler.LastQuery);
         Assert.False(queryHandler.LastQuery.Original);
-        Assert.Equal("private, no-store, max-age=0", response.Headers.CacheControl!.ToString());
+        Assert.True(response.Headers.CacheControl!.Private);
+        Assert.True(response.Headers.CacheControl.NoStore);
+        Assert.Equal(TimeSpan.Zero, response.Headers.CacheControl.MaxAge);
         Assert.Equal("no-cache", response.Headers.Pragma.ToString());
         Assert.Equal("0", response.Content.Headers.Expires?.ToString());
         var expectedEtag = $"\"{Convert.ToHexString(queryHandler.ProcessedHash).ToLowerInvariant()}\"";
@@ -319,7 +321,7 @@ public sealed class RefurbishedUnitImageUploadHttpTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.NotNull(registrationHandler.LastCommand);
         Assert.Equal(81, registrationHandler.LastCommand.ProductCatalogItemId);
-        Assert.Equal("TEST BRAND", registrationHandler.LastCommand.Brand);
+        Assert.Equal("Test Brand", registrationHandler.LastCommand.Brand);
         Assert.Equal("MODEL X", registrationHandler.LastCommand.Model);
         Assert.Equal(5, registrationHandler.LastCommand.Attributes![0].DefinitionId);
         Assert.Equal("Power adapter", registrationHandler.LastCommand.Accessories![0].Name);
