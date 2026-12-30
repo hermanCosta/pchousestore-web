@@ -1,4 +1,5 @@
 using System.Data;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using PcHouseStore.Application.Refurbished.Images;
 using PcHouseStore.Application.Security;
@@ -14,6 +15,21 @@ public sealed class RefurbishedUnitImageUploadRepository(PcHouseStoreDbContext d
     {
         if (!image.IsValid || image.OriginalContent is null || image.OriginalContentType is null || image.ProcessedContent is null || image.ProcessedContentType is null || image.OriginalSha256 is null || image.ProcessedSha256 is null || image.Width is null || image.Height is null)
             throw new RefurbishedUnitImageUploadException("invalid_processed_image", "The processed image payload is incomplete.", 422);
+
+        var maximumBytes = RefurbishedUnitImageUploadValidator.MaximumUploadBytes;
+        var validOriginalContentType = image.OriginalContentType is "image/jpeg" or "image/png" or "image/webp";
+        var validMetadata = image.OriginalContent.Length is > 0 && image.OriginalContent.Length <= maximumBytes
+            && image.ProcessedContent.Length is > 0 && image.ProcessedContent.Length <= maximumBytes
+            && image.OriginalSha256.Length == SHA256.HashSizeInBytes
+            && image.ProcessedSha256.Length == SHA256.HashSizeInBytes
+            && image.Width.Value > 0
+            && image.Height.Value > 0
+            && validOriginalContentType
+            && image.ProcessedContentType == "image/webp"
+            && CryptographicOperations.FixedTimeEquals(SHA256.HashData(image.OriginalContent), image.OriginalSha256)
+            && CryptographicOperations.FixedTimeEquals(SHA256.HashData(image.ProcessedContent), image.ProcessedSha256);
+        if (!validMetadata)
+            throw new RefurbishedUnitImageUploadException("invalid_processed_image", "The processed image metadata does not match its stored content.", 422);
         var companyId = shopSession.CompanyId;
         var shopId = shopSession.ShopId;
         var now = timeProvider.GetUtcNow().UtcDateTime;

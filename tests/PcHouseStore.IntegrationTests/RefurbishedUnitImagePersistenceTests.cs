@@ -10,6 +10,30 @@ namespace PcHouseStore.IntegrationTests;
 public sealed class RefurbishedUnitImagePersistenceTests
 {
     [PostgreSqlFact]
+    public async Task UploadAsync_RejectsImageHashMismatchBeforePersistingEitherRepresentation()
+    {
+        var fixture = await CreateFixtureAsync();
+        try
+        {
+            await using var context = CreateContext(fixture.ConnectionString);
+            var repository = new RefurbishedUnitImageUploadRepository(
+                context, new TestShopSession(fixture.CompanyId, fixture.ShopId), TimeProvider.System);
+            var image = Image(19) with { OriginalSha256 = new byte[32] };
+
+            var exception = await Assert.ThrowsAsync<RefurbishedUnitImageUploadException>(() =>
+                repository.UploadAsync(fixture.UnitId, image, Actor(fixture.EmployeeId)));
+
+            Assert.Equal("invalid_processed_image", exception.Code);
+            Assert.Empty(await context.StoredImages.ToListAsync());
+            Assert.Empty(await context.RefurbishedUnitImages.ToListAsync());
+        }
+        finally
+        {
+            await DropFixtureAsync(fixture);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task UploadAsync_ConcurrentUploadsCannotExceedTenImagesPerUnit()
     {
         var fixture = await CreateFixtureAsync();
