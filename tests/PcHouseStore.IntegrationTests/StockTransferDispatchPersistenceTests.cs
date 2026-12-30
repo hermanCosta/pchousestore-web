@@ -150,6 +150,52 @@ public sealed class StockTransferDispatchPersistenceTests
         }
     }
 
+    [PostgreSqlFact]
+    public async Task RegisterSerializedDiscrepancy_PersistsImmutableExpectedAndObservedSnapshotsAndReplays()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_stock_transfer_serialized_discrepancy_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 1);
+            var productId = await CreateSerializedUnitAsync(context, seed);
+            var transferId = await CreateSerializedTransferAsync(context, seed, productId);
+            var dispatched = await new StockTransferDispatchRepository(context, TimeProvider.System).DispatchAsync(
+                new DispatchStockTransferCommand(transferId, new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.SourceShopId, new ValidatedEmployee(seed.EmployeeId, "Dispatcher", "EMPLOYEE"));
+            var unitLine = Assert.Single(dispatched.SerializedUnits!);
+            var command = new RegisterStockTransferUnitDiscrepancyCommand(
+                transferId, unitLine.Id, "IDENTITY_MISMATCH", "refurb-999999", null, null, "Test Brand", "Test Model",
+                null, null, null, "Observed asset code differs", "Receiving inspection", ["photo-1"],
+                new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid());
+            var repository = new StockTransferUnitDiscrepancyRepository(context, TimeProvider.System);
+
+            var registered = await repository.RegisterAsync(command, seed.CompanyId, seed.DestinationShopId,
+                new ValidatedEmployee(seed.EmployeeId, "Reporter", "EMPLOYEE"));
+            var replay = await repository.RegisterAsync(command, seed.CompanyId, seed.DestinationShopId,
+                new ValidatedEmployee(seed.EmployeeId, "Reporter", "EMPLOYEE"));
+
+            Assert.Equal(registered.Id, replay.Id);
+            Assert.Equal("OPEN", registered.Status);
+            Assert.Contains("refurb-000001", registered.ExpectedIdentitySnapshot, StringComparison.Ordinal);
+            Assert.Contains("refurb-999999", registered.ObservedIdentitySnapshot, StringComparison.Ordinal);
+            Assert.Contains("Grade A", registered.ExpectedConditionSnapshot, StringComparison.Ordinal);
+            Assert.Equal(1, await ScalarAsync(context,
+                "SELECT COUNT(*) FROM stock_transfer_unit_discrepancy WHERE id=@id", ("id", registered.Id)));
+            Assert.Equal("OPEN", await TextAsync(context,
+                "SELECT status FROM stock_transfer_unit_discrepancy WHERE id=@id", ("id", registered.Id)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
     private static async Task CreateSchemaAsync(string connectionString, string schema)
     {
         await using var admin = new NpgsqlConnection(connectionString);
