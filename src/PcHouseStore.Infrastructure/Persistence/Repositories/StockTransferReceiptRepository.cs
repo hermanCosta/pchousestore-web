@@ -77,6 +77,8 @@ public sealed class StockTransferReceiptRepository(
                         "stock_transfer_receipt_conflict", "Only an in-transit StockTransfer can be received.", 409);
             }
 
+            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+            var occurredAt = new DateTime(utcNow.Ticks - utcNow.Ticks % 10, DateTimeKind.Utc);
             var serializedResponseLines = await ReceiveSerializedUnitsAsync(command, companyId, destinationShopId, actor, occurredAt, cancellationToken);
             if (serializedResponseLines.Count > 0)
                 await RefreshTransferStatusAsync(command.StockTransferId, companyId, destinationShopId, actor, occurredAt, cancellationToken);
@@ -145,8 +147,6 @@ public sealed class StockTransferReceiptRepository(
                         409);
             }
 
-            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
-            var occurredAt = new DateTime(utcNow.Ticks - utcNow.Ticks % 10, DateTimeKind.Utc);
             foreach (var line in lines)
             {
                 await using (var ensureInventory = CreateCommand("""
