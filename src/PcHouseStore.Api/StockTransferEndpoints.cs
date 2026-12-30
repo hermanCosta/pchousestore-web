@@ -81,6 +81,9 @@ public static class StockTransferEndpoints
             return Error(context, 400, "invalid_request", "A request body is required.");
         if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
             return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+        if (request.Lines?.Any(line => line is null) == true ||
+            request.SerializedUnits?.Any(unit => unit is null) == true)
+            return Error(context, 400, "invalid_request", "Transfer line entries cannot be null.");
 
         try
         {
