@@ -78,18 +78,16 @@ public sealed class StockTransferCreationRepository(
                     400);
 
             var productIds = orderedLines.Select(line => line.ProductCatalogItemId).ToArray();
-            var products = productIds.Length == 0
-                ? []
-                : await dbContext.CatalogItems.AsNoTracking()
-                    .Where(item => item.CompanyId == companyId && productIds.Contains(item.Id))
-                    .Select(item => new
-                    {
-                        item.Id,
-                        item.Kind,
-                        item.InventoryTrackingMode,
-                        item.IsActive
-                    })
-                    .ToListAsync(cancellationToken);
+            var products = await dbContext.CatalogItems.AsNoTracking()
+                .Where(item => item.CompanyId == companyId && productIds.Contains(item.Id))
+                .Select(item => new
+                {
+                    item.Id,
+                    item.Kind,
+                    item.InventoryTrackingMode,
+                    item.IsActive
+                })
+                .ToListAsync(cancellationToken);
 
             if (products.Count != productIds.Length)
                 throw new StockTransferCreationException(
