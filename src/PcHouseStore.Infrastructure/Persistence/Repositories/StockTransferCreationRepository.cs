@@ -492,17 +492,23 @@ public sealed class StockTransferCreationRepository(
         IReadOnlyList<StockTransferSerializedUnitSelection> serializedUnits,
         long? correctsDiscrepancyId)
     {
-        var payload = JsonSerializer.Serialize(new
+        var normalizedLines = lines.Select(line => new
         {
-            destinationShopId,
-            correctsDiscrepancyId,
-            lines = lines.Select(line => new
+            productCatalogItemId = line.ProductCatalogItemId,
+            quantity = line.Quantity
+        }).ToArray();
+        // Preserve the original hash shape for quantity-only requests so retries
+        // created before this extension remain replayable after deployment.
+        object normalizedRequest = serializedUnits.Count == 0
+            ? new { destinationShopId, correctsDiscrepancyId, lines = normalizedLines }
+            : new
             {
-                productCatalogItemId = line.ProductCatalogItemId,
-                quantity = line.Quantity
-            }).ToArray(),
-            serializedUnits = serializedUnits.Select(unit => unit.RefurbishedUnitId).ToArray()
-        }, JsonOptions);
+                destinationShopId,
+                correctsDiscrepancyId,
+                lines = normalizedLines,
+                serializedUnits = serializedUnits.Select(unit => unit.RefurbishedUnitId).ToArray()
+            };
+        var payload = JsonSerializer.Serialize(normalizedRequest, JsonOptions);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 
