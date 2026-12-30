@@ -298,6 +298,72 @@ public sealed class AddSerializedStockTransferPersistence : Migration
             CREATE TRIGGER trg_stock_transfer_unit_discrepancy_guard
                 BEFORE UPDATE OR DELETE ON stock_transfer_unit_discrepancy
                 FOR EACH ROW EXECUTE FUNCTION guard_stock_transfer_unit_discrepancy();
+
+            CREATE OR REPLACE FUNCTION reconcile_stock_transfer_status_after_quantity_receipt()
+            RETURNS trigger LANGUAGE plpgsql AS $transfer_reconcile$
+            DECLARE
+                quantity_outstanding boolean;
+                serialized_outstanding boolean;
+                has_cancellations boolean;
+            BEGIN
+                IF NEW.movement_kind <> 'TRANSFER_IN' THEN
+                    RETURN NEW;
+                END IF;
+
+                SELECT EXISTS (
+                    SELECT 1 FROM stock_transfer_line
+                    WHERE transfer_id = NEW.stock_transfer_line_id
+                      AND company_id = NEW.company_id
+                      AND quantity_received < quantity_dispatched
+                ) INTO quantity_outstanding;
+
+                SELECT EXISTS (
+                    SELECT 1 FROM stock_transfer_unit_line
+                    WHERE transfer_id = (
+                        SELECT transfer_id FROM stock_transfer_line
+                        WHERE id = NEW.stock_transfer_line_id AND company_id = NEW.company_id
+                    )
+                    AND company_id = NEW.company_id
+                    AND status = 'DISPATCHED'
+                ) INTO serialized_outstanding;
+
+                SELECT EXISTS (
+                    SELECT 1 FROM stock_transfer_unit_line
+                    WHERE transfer_id = (
+                        SELECT transfer_id FROM stock_transfer_line
+                        WHERE id = NEW.stock_transfer_line_id AND company_id = NEW.company_id
+                    )
+                    AND company_id = NEW.company_id
+                    AND status = 'CANCELLED'
+                ) INTO has_cancellations;
+
+                PERFORM set_config('app.stock_transfer_transition', 'on', TRUE);
+                UPDATE stock_transfer
+                SET status = CASE
+                        WHEN NOT quantity_outstanding AND NOT serialized_outstanding AND has_cancellations
+                            THEN 'CLOSED_WITH_CANCELLATIONS'
+                        WHEN NOT quantity_outstanding AND NOT serialized_outstanding
+                            THEN 'RECEIVED'
+                        ELSE 'PARTIALLY_RECEIVED'
+                    END,
+                    received_by_employee_id = NEW.employee_id,
+                    received_at = NEW.occurred_at,
+                    version = version + 1
+                WHERE id = (
+                    SELECT transfer_id FROM stock_transfer_line
+                    WHERE id = NEW.stock_transfer_line_id AND company_id = NEW.company_id
+                )
+                  AND company_id = NEW.company_id;
+
+                RETURN NEW;
+            END;
+            $transfer_reconcile$;
+
+            CREATE TRIGGER trg_stock_transfer_status_after_quantity_receipt
+                AFTER INSERT ON inventory_movement
+                FOR EACH ROW
+                WHEN (NEW.movement_kind = 'TRANSFER_IN')
+                EXECUTE FUNCTION reconcile_stock_transfer_status_after_quantity_receipt();
             """);
     }
 
