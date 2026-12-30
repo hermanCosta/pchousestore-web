@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Http;
 using PcHouseStore.Api;
 
@@ -55,7 +56,7 @@ public sealed class RefurbishedUnitImageUploadLimitsTests
     [Fact]
     public async Task ConcurrencyLimiter_AllowsTwoUploadsAndRejectsThirdUntilALeaseIsReleased()
     {
-        using var limiter = RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiter();
+        using var limiter = new ConcurrencyLimiter(RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiterOptions());
         using var first = await limiter.AcquireAsync(1);
         using var second = await limiter.AcquireAsync(1);
         using var rejected = await limiter.AcquireAsync(1);

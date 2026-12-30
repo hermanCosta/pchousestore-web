@@ -215,7 +215,7 @@ public sealed class RefurbishedUnitInspectionPersistenceTests
                 var repository = CreateRepository(context, fixture);
                 var exception = await Assert.ThrowsAsync<RefurbishedUnitInspectionException>(() =>
                     repository.SubmitAsync(
-                        Command(fixture.UnitId, new("power", "PASS")),
+                        Command(fixture.UnitId, new RefurbishedInspectionItemResult("power", "PASS")),
                         Actor(fixture.EmployeeId)));
 
                 Assert.Equal("active_checklist_not_found", exception.Code);

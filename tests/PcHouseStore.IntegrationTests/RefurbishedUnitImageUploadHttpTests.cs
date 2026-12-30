@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
@@ -469,7 +470,7 @@ public sealed class RefurbishedUnitImageUploadHttpTests
     }
 
     private static TestServer CreateServer(
-        StubImageUploadHandler handler,
+        IRefurbishedUnitImageUploadCommandHandler handler,
         StubImageQueryHandler? queryHandler = null,
         StubInspectionHandler? inspectionHandler = null,
         StubRegistrationHandler? registrationHandler = null)
@@ -493,7 +494,7 @@ public sealed class RefurbishedUnitImageUploadHttpTests
                     options.AddPolicy("refurbished-image-upload-concurrency", context =>
                         System.Threading.RateLimiting.RateLimitPartition.GetConcurrencyLimiter(
                             RefurbishedUnitImageUploadLimits.GetConcurrencyPartitionKey(context),
-                            _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiter()));
+                            _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiterOptions()));
                     options.OnRejected = (context, _) =>
                     {
                         context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
