@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.Stock.Transfers;
@@ -117,10 +118,10 @@ public sealed class StockTransferReceiptPersistenceTests
                             '{"condition":"AVAILABLE"}'::jsonb, '{"condition":"DAMAGED"}'::jsonb,
                             'Damage observed on arrival', @employee, now())
                     """;
-                discrepancy.Parameters.AddWithValue("transfer", transfer.TransferId);
-                discrepancy.Parameters.AddWithValue("line", transfer.LineId);
-                discrepancy.Parameters.AddWithValue("company", seed.CompanyId);
-                discrepancy.Parameters.AddWithValue("employee", seed.EmployeeId);
+                discrepancy.Parameters.Add(new NpgsqlParameter("transfer", transfer.TransferId));
+                discrepancy.Parameters.Add(new NpgsqlParameter("line", transfer.LineId));
+                discrepancy.Parameters.Add(new NpgsqlParameter("company", seed.CompanyId));
+                discrepancy.Parameters.Add(new NpgsqlParameter("employee", seed.EmployeeId));
                 await discrepancy.ExecuteNonQueryAsync();
             }
             await context.Database.CloseConnectionAsync();
