@@ -150,6 +150,64 @@ public sealed class StockTransferReceiptPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task ReceiveAsync_OnlyOneConcurrentReceiptCanAcceptTheSameSerializedUnit()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_serialized_receipt_race_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var setup = new PcHouseStoreDbContext(options);
+            await setup.Database.MigrateAsync();
+            var seed = await SeedAsync(setup, 1);
+            var transfer = await CreateAndDispatchSerializedAsync(setup, seed);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Concurrent Receiver", "EMPLOYEE");
+
+            async Task<(bool Succeeded, string? ErrorCode)> Receive()
+            {
+                await using var context = new PcHouseStoreDbContext(options);
+                var repository = new StockTransferReceiptRepository(context, TimeProvider.System);
+                try
+                {
+                    await repository.ReceiveAsync(
+                        new ReceiveStockTransferCommand(
+                            transfer.TransferId, null,
+                            new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid(), null,
+                            [new StockTransferSerializedReceiptLineSelection(
+                                transfer.LineId, "refurb-000001", "AVAILABLE")]),
+                        seed.CompanyId, seed.DestinationShopId, actor);
+                    return (true, null);
+                }
+                catch (StockTransferReceiptException exception)
+                {
+                    return (false, exception.Code);
+                }
+            }
+
+            var outcomes = await Task.WhenAll(Receive(), Receive());
+
+            Assert.Single(outcomes.Where(outcome => outcome.Succeeded));
+            Assert.Single(outcomes.Where(outcome => !outcome.Succeeded &&
+                outcome.ErrorCode == "stock_transfer_receipt_conflict"));
+            Assert.Equal("AVAILABLE", await TextAsync(setup,
+                "SELECT status FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal(seed.DestinationShopId, await ScalarAsync(setup,
+                "SELECT current_shop_id FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal("RECEIVED", await TextAsync(setup,
+                "SELECT status FROM stock_transfer_unit_line WHERE id = @line", ("line", transfer.LineId)));
+            Assert.Equal(1, await ScalarAsync(setup,
+                "SELECT COUNT(*) FROM stock_transfer WHERE id = @transfer AND status = 'RECEIVED'",
+                ("transfer", transfer.TransferId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task ReceiveAsync_RejectsReusingIdempotencyKeyWithDifferentPayload()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
