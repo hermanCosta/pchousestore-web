@@ -77,6 +77,10 @@ public sealed class StockTransferReceiptRepository(
                         "stock_transfer_receipt_conflict", "Only an in-transit StockTransfer can be received.", 409);
             }
 
+            var serializedResponseLines = await ReceiveSerializedUnitsAsync(command, companyId, destinationShopId, actor, occurredAt, cancellationToken);
+            if (serializedResponseLines.Count > 0)
+                await RefreshTransferStatusAsync(command.StockTransferId, companyId, destinationShopId, actor, occurredAt, cancellationToken);
+
             var lines = new List<ReceiptLine>();
             foreach (var selection in (command.Lines ?? []).OrderBy(line => line.StockTransferLineId))
             {
@@ -192,10 +196,6 @@ public sealed class StockTransferReceiptRepository(
                 Add(movement, "transfer_line_id", NpgsqlDbType.Bigint, line.Id);
                 await movement.ExecuteNonQueryAsync(cancellationToken);
             }
-
-            var serializedResponseLines = await ReceiveSerializedUnitsAsync(command, companyId, destinationShopId, actor, occurredAt, cancellationToken);
-            if (serializedResponseLines.Count > 0)
-                await RefreshTransferStatusAsync(command.StockTransferId, companyId, destinationShopId, actor, occurredAt, cancellationToken);
 
             var responseLines = new List<StockTransferReceivedLineDto>();
             foreach (var line in lines)
