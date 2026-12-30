@@ -90,7 +90,9 @@ public static class StockTransferEndpoints
                     new StockTransferLineSelection(line.ProductCatalogItemId, line.Quantity)).ToArray(),
                 Credentials(request.EmployeeCode, request.EmployeePassword),
                 key,
-                request.CorrectsDiscrepancyId), cancellationToken);
+                request.CorrectsDiscrepancyId,
+                request.SerializedUnits?.Select(unit =>
+                    new StockTransferSerializedUnitSelection(unit.RefurbishedUnitId)).ToArray()), cancellationToken);
             return Results.Json(result, statusCode: StatusCodes.Status201Created);
         }
         catch (StockTransferCreationException exception)
@@ -332,9 +334,11 @@ public sealed record CreateStockTransferHttpRequest(
     IReadOnlyList<CreateStockTransferLineHttpRequest>? Lines,
     string? EmployeeCode,
     string? EmployeePassword,
-    long? CorrectsDiscrepancyId = null);
+    long? CorrectsDiscrepancyId = null,
+    IReadOnlyList<CreateStockTransferSerializedUnitHttpRequest>? SerializedUnits = null);
 
 public sealed record CreateStockTransferLineHttpRequest(long ProductCatalogItemId, int Quantity);
+public sealed record CreateStockTransferSerializedUnitHttpRequest(long RefurbishedUnitId);
 
 public sealed record DispatchStockTransferHttpRequest(string? EmployeeCode, string? EmployeePassword);
 
