@@ -1,7 +1,7 @@
 # DATA-05 — RefurbishedUnit implementation progress
 
-**Status:** DATA-05 persistence, registration, inventory listing and read-only details workflows implemented in source; no EF migration generated or applied.  
-**Working branch:** `phase4/data-05-implementation`
+**Status:** DATA-05 RefurbishedUnit persistence, registration, protected inspection/re-inspection, inventory listing, read-only details and private image workflows are implemented in source. EF migration `20261230023815_AddRefurbishedPersistence` and its model snapshot are generated and committed. Application of this migration to PostgreSQL is not confirmed by this progress record.  
+**Integration baseline:** `main` at `7cff59d6e2651997b7cbc163b8527d2335ea31d9`; current follow-up branch: `phase5/stock-06-operational-ui`.
 
 ## Implemented in source
 
@@ -55,11 +55,11 @@ The following SQL files are implementation sources to be incorporated into the g
 
 - Checklist administration is explicitly outside the PcHouseStore scope. The external owner/process and the mechanism used to provision or synchronize checklist definitions into the database remain to be specified; do not add application CRUD, activation or retirement workflows.
 
-- EF migration generation, model snapshot update, PostgreSQL application and integration tests for registration, checklist snapshot and re-inspection workflows.
+- PostgreSQL application of `20261230023815_AddRefurbishedPersistence` and a verified clean-database migration run; do not infer that the migration is applied from its presence in source.
 - Deferred required-attribute completeness enforcement at transaction commit.
 - Full lifecycle/deferred integrity triggers for reservation, ownership, transfer, handover, return, restock and disposal.
 - SaleItem exact-unit relationship, sale ownership, handover and warranty.
-- Exact-unit reservation, transfer and return children. These remain follow-up work subject to their STOCK/FIN dependencies.
+- Exact-unit reservation, transfer and return children, SaleItem identity/ownership, handover and guarantee evidence. These remain follow-up work subject to their STOCK/FIN dependencies.
 - Customer-facing guarantee terms and warranty issuance remain gated by legal review.
 
 ## Checklist ownership boundary
