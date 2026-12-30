@@ -5,17 +5,24 @@ namespace PcHouseStore.Application.Stock.Transfers;
 
 public sealed record StockTransferLineSelection(long ProductCatalogItemId, int Quantity);
 
+public sealed record StockTransferSerializedUnitSelection(long RefurbishedUnitId);
+
 public sealed record CreateStockTransferCommand(
     long DestinationShopId,
     IReadOnlyList<StockTransferLineSelection>? Lines,
     EmployeeCredentialChallenge? EmployeeCredentials,
     Guid IdempotencyKey,
-    long? CorrectsDiscrepancyId = null);
+    long? CorrectsDiscrepancyId = null,
+    IReadOnlyList<StockTransferSerializedUnitSelection>? SerializedUnits = null);
 
 public sealed record StockTransferCreatedLineDto(
     long Id,
     long ProductCatalogItemId,
     int QuantityRequested);
+
+public sealed record StockTransferCreatedSerializedUnitDto(
+    long Id,
+    long RefurbishedUnitId);
 
 public sealed record StockTransferCreatedDto(
     long Id,
@@ -26,7 +33,8 @@ public sealed record StockTransferCreatedDto(
     long CreatedByEmployeeId,
     string EmployeeNameSnapshot,
     IReadOnlyList<StockTransferCreatedLineDto> Lines,
-    long? CorrectsDiscrepancyId = null);
+    long? CorrectsDiscrepancyId = null,
+    IReadOnlyList<StockTransferCreatedSerializedUnitDto>? SerializedUnits = null);
 
 public sealed class StockTransferCreationException(
     string code, string message, int statusCode, Exception? innerException = null)
@@ -62,14 +70,20 @@ public sealed class StockTransferCreationValidator
             throw Invalid("A positive destination Shop identifier is required.");
         if (command.CorrectsDiscrepancyId is <= 0)
             throw Invalid("CorrectsDiscrepancyId must be positive when supplied.");
-        if (command.CorrectsDiscrepancyId is not null && command.Lines?.Count != 1)
-            throw Invalid("A corrective StockTransfer must contain exactly one Product line.");
-        if (command.Lines is null || command.Lines.Count == 0)
-            throw Invalid("At least one Product line is required.");
-        if (command.Lines.Any(line => line.ProductCatalogItemId <= 0 || line.Quantity <= 0))
+        var lines = command.Lines ?? Array.Empty<StockTransferLineSelection>();
+        var serializedUnits = command.SerializedUnits ?? Array.Empty<StockTransferSerializedUnitSelection>();
+        if (lines.Count == 0 && serializedUnits.Count == 0)
+            throw Invalid("At least one quantity-tracked Product line or serialized unit is required.");
+        if (command.CorrectsDiscrepancyId is not null && (lines.Count != 1 || serializedUnits.Count != 0))
+            throw Invalid("A corrective StockTransfer must contain exactly one quantity-tracked Product line.");
+        if (lines.Any(line => line.ProductCatalogItemId <= 0 || line.Quantity <= 0))
             throw Invalid("Product identifiers and requested quantities must be positive whole numbers.");
-        if (command.Lines.Select(line => line.ProductCatalogItemId).Distinct().Count() != command.Lines.Count)
+        if (lines.Select(line => line.ProductCatalogItemId).Distinct().Count() != lines.Count)
             throw Invalid("A Product may appear only once in a StockTransfer.");
+        if (serializedUnits.Any(unit => unit.RefurbishedUnitId <= 0))
+            throw Invalid("Serialized unit identifiers must be positive.");
+        if (serializedUnits.Select(unit => unit.RefurbishedUnitId).Distinct().Count() != serializedUnits.Count)
+            throw Invalid("A serialized unit may appear only once in a StockTransfer.");
         if (command.EmployeeCredentials is null ||
             string.IsNullOrWhiteSpace(command.EmployeeCredentials.EmployeeCode) ||
             string.IsNullOrWhiteSpace(command.EmployeeCredentials.Password))
