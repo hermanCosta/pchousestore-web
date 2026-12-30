@@ -8,6 +8,12 @@ public interface IShopSessionContext
 
 public sealed record EmployeeCredentialChallenge(string EmployeeCode, string Password);
 public sealed record ValidatedEmployee(long EmployeeId, string EmployeeNameSnapshot, string Profile);
+public sealed class EmployeeCredentialChallengeException(string code, string message, int statusCode)
+    : Exception(message)
+{
+    public string Code { get; } = code;
+    public int StatusCode { get; } = statusCode;
+}
 
 public enum EmployeeProtectedOperation
 {
