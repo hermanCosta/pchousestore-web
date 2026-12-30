@@ -50,3 +50,26 @@ jobs:
       - run: npm run format:check
       - run: npm run test
       - run: npm run build
+
+  migration-diagnostic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet tool install --global dotnet-ef --version 10.0.12
+      - run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+      - run: dotnet restore PcHouseStore.sln
+      - run: dotnet ef migrations add AddRemainingRefurbishedPersistence --project src/PcHouseStore.Infrastructure --startup-project src/PcHouseStore.Api --output-dir Persistence/Migrations
+        env:
+          ConnectionStrings__PcHouseStore: Host=localhost;Port=5432;Database=pchousestore_design;Username=postgres;Password=postgres
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: generated-refurbished-migration
+          path: |
+            src/PcHouseStore.Infrastructure/Persistence/Migrations/*_AddRemainingRefurbishedPersistence.cs
+            src/PcHouseStore.Infrastructure/Persistence/Migrations/*_AddRemainingRefurbishedPersistence.Designer.cs
+            src/PcHouseStore.Infrastructure/Persistence/Migrations/PcHouseStoreDbContextModelSnapshot.cs
+          if-no-files-found: warn
