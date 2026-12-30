@@ -112,6 +112,65 @@ public sealed class StockTransferDispatchPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task DispatchAsync_OnlyOneTransferCanDispatchTheSameSerializedUnitConcurrently()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_serialized_dispatch_race_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var setup = new PcHouseStoreDbContext(options);
+            await setup.Database.MigrateAsync();
+            var seed = await SeedAsync(setup, 1);
+            var productId = await CreateSerializedUnitAsync(setup, seed);
+            var firstTransferId = await CreateSerializedTransferAsync(setup, seed, productId);
+            var secondTransferId = await CreateSerializedTransferAsync(setup, seed, productId);
+
+            async Task<(bool Succeeded, string? ErrorCode)> Dispatch(long transferId)
+            {
+                await using var context = new PcHouseStoreDbContext(options);
+                var repository = new StockTransferDispatchRepository(context, TimeProvider.System);
+                try
+                {
+                    await repository.DispatchAsync(
+                        new DispatchStockTransferCommand(
+                            transferId, new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                        seed.CompanyId, seed.SourceShopId,
+                        new ValidatedEmployee(seed.EmployeeId, "Concurrent Dispatcher", "EMPLOYEE"));
+                    return (true, null);
+                }
+                catch (StockTransferDispatchException exception)
+                {
+                    return (false, exception.Code);
+                }
+            }
+
+            var outcomes = await Task.WhenAll(
+                Dispatch(firstTransferId),
+                Dispatch(secondTransferId));
+
+            Assert.Single(outcomes.Where(outcome => outcome.Succeeded));
+            Assert.Single(outcomes.Where(outcome => !outcome.Succeeded &&
+                outcome.ErrorCode == "stock_transfer_unit_unavailable"));
+            Assert.Equal("IN_TRANSIT", await TextAsync(setup,
+                "SELECT status FROM refurbished_unit WHERE product_catalog_item_id = @product",
+                ("product", productId)));
+            Assert.Equal(1, await ScalarAsync(setup,
+                "SELECT COUNT(*) FROM stock_transfer_unit_line l JOIN stock_transfer t ON t.id = l.transfer_id WHERE l.refurbished_unit_id = (SELECT id FROM refurbished_unit WHERE product_catalog_item_id = @product) AND t.status = 'IN_TRANSIT'",
+                ("product", productId)));
+            Assert.Equal(1, await ScalarAsync(setup,
+                "SELECT COUNT(*) FROM stock_transfer_unit_line l JOIN stock_transfer t ON t.id = l.transfer_id WHERE l.refurbished_unit_id = (SELECT id FROM refurbished_unit WHERE product_catalog_item_id = @product) AND t.status = 'DRAFT'",
+                ("product", productId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task DispatchAsync_RejectsInsufficientUnreservedStockWithoutAnyMovement()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
