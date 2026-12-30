@@ -54,6 +54,7 @@
     <ProjectReference Include="..\PcHouseStore.Application\PcHouseStore.Application.csproj" />
     <ProjectReference Include="..\PcHouseStore.Infrastructure\PcHouseStore.Infrastructure.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
 </Project>
