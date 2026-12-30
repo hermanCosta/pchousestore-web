@@ -280,7 +280,7 @@ public sealed class StockTransferCreationRepository(
         var unitIds = units.Select(unit => unit.RefurbishedUnitId).ToArray();
         await using var command = CreateCommand("""
             SELECT u.id, u.status, u.current_shop_id, c.is_active,
-                   c.is_serialized_unit_product
+                   u.is_serialized_unit_product
             FROM refurbished_unit u
             JOIN catalog_item c
               ON c.id = u.product_catalog_item_id
