@@ -103,6 +103,7 @@ public sealed class StockTransferReceiptPersistenceTests
             Assert.Equal("DISPATCHED", await TextAsync(context,
                 "SELECT status FROM stock_transfer_unit_line WHERE id = @line", ("line", transfer.LineId)));
 
+            await context.Database.OpenConnectionAsync();
             await using (var discrepancy = context.Database.GetDbConnection().CreateCommand())
             {
                 discrepancy.CommandText = """
@@ -122,6 +123,7 @@ public sealed class StockTransferReceiptPersistenceTests
                 discrepancy.Parameters.AddWithValue("employee", seed.EmployeeId);
                 await discrepancy.ExecuteNonQueryAsync();
             }
+            await context.Database.CloseConnectionAsync();
 
             var received = await repository.ReceiveAsync(
                 new ReceiveStockTransferCommand(transfer.TransferId, null,
