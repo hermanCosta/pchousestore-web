@@ -169,7 +169,8 @@ public static class StockTransferEndpoints
                     new StockTransferReceiptLineSelection(line.StockTransferLineId, line.QuantityReceived)).ToArray(),
                 Credentials(request.EmployeeCode, request.EmployeePassword),
                 key,
-                request.DiscrepancyIdsToResolve), cancellationToken);
+                request.DiscrepancyIdsToResolve,
+                request.SerializedLines?.Select(line => new StockTransferSerializedReceiptLineSelection(line.StockTransferUnitLineId, line.ObservedAssetCode, line.ReceivedCondition)).ToArray()), cancellationToken);
             return Results.Ok(result);
         }
         catch (StockTransferReceiptException exception)
@@ -303,9 +304,11 @@ public sealed record ReceiveStockTransferHttpRequest(
     IReadOnlyList<ReceiveStockTransferLineHttpRequest>? Lines,
     string? EmployeeCode,
     string? EmployeePassword,
-    IReadOnlyList<long>? DiscrepancyIdsToResolve = null);
+    IReadOnlyList<long>? DiscrepancyIdsToResolve = null,
+    IReadOnlyList<ReceiveStockTransferSerializedLineHttpRequest>? SerializedLines = null);
 
 public sealed record ReceiveStockTransferLineHttpRequest(long StockTransferLineId, int QuantityReceived);
+public sealed record ReceiveStockTransferSerializedLineHttpRequest(long StockTransferUnitLineId, string? ObservedAssetCode, string? ReceivedCondition);
 
 public sealed record RegisterStockTransferDiscrepancyHttpRequest(
     long? StockTransferLineId,
