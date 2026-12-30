@@ -536,42 +536,45 @@ public sealed class StockTransferReceiptPersistenceTests
         PcHouseStoreDbContext context, Seed seed)
     {
         var connection = context.Database.GetDbConnection();
-        await using var transaction = await context.Database.BeginTransactionAsync();
-        async Task<long> Scalar(string sql, params (string Name, object Value)[] values)
+        long unitId;
         {
-            await using var command = connection.CreateCommand();
-            command.Transaction = transaction.GetDbTransaction();
-            command.CommandText = sql;
-            foreach (var (name, value) in values)
-                command.Parameters.Add(new NpgsqlParameter(name, value));
-            return Convert.ToInt64(await command.ExecuteScalarAsync());
-        }
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            async Task<long> Scalar(string sql, params (string Name, object Value)[] values)
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction.GetDbTransaction();
+                command.CommandText = sql;
+                foreach (var (name, value) in values)
+                    command.Parameters.Add(new NpgsqlParameter(name, value));
+                return Convert.ToInt64(await command.ExecuteScalarAsync());
+            }
 
-        var now = DateTime.UtcNow;
-        var gradeId = await Scalar("""
-            INSERT INTO refurbished_condition_grade (company_id, code, name, is_active)
-            VALUES (@company, 'A', 'Grade A', TRUE) RETURNING id
-            """, ("company", seed.CompanyId));
-        var productId = await Scalar("""
-            INSERT INTO catalog_item
-                (company_id, kind, name, list_price, product_category_id,
-                 inventory_tracking_mode, is_active, created_at, updated_at)
-            SELECT @company, 'PRODUCT', 'Serialized Receipt Unit', 100, id,
-                   'SERIALIZED_UNIT', TRUE, @created, @updated
-            FROM product_category WHERE company_id = @company AND code = 'TRANSFER'
-            RETURNING id
-            """, ("company", seed.CompanyId), ("created", now), ("updated", now));
-        var unitId = await Scalar("""
-            INSERT INTO refurbished_unit
-                (company_id, product_catalog_item_id, is_serialized_unit_product, current_shop_id,
-                 asset_code, brand, model, condition_grade_id, functional_test_status, status,
-                 acquisition_date, acquisition_cost, sale_price, created_at, updated_at, version)
-            VALUES (@company, @product, TRUE, @shop, 'refurb-000001', 'Test Brand', 'Test Model',
-                    @grade, 'PASSED', 'AVAILABLE', CURRENT_DATE, 50, 100, @created, @updated, 1)
-            RETURNING id
-            """, ("company", seed.CompanyId), ("product", productId), ("shop", seed.SourceShopId),
-            ("grade", gradeId), ("created", now), ("updated", now));
-        await transaction.CommitAsync();
+            var now = DateTime.UtcNow;
+            var gradeId = await Scalar("""
+                INSERT INTO refurbished_condition_grade (company_id, code, name, is_active)
+                VALUES (@company, 'A', 'Grade A', TRUE) RETURNING id
+                """, ("company", seed.CompanyId));
+            var productId = await Scalar("""
+                INSERT INTO catalog_item
+                    (company_id, kind, name, list_price, product_category_id,
+                     inventory_tracking_mode, is_active, created_at, updated_at)
+                SELECT @company, 'PRODUCT', 'Serialized Receipt Unit', 100, id,
+                       'SERIALIZED_UNIT', TRUE, @created, @updated
+                FROM product_category WHERE company_id = @company AND code = 'TRANSFER'
+                RETURNING id
+                """, ("company", seed.CompanyId), ("created", now), ("updated", now));
+            unitId = await Scalar("""
+                INSERT INTO refurbished_unit
+                    (company_id, product_catalog_item_id, is_serialized_unit_product, current_shop_id,
+                     asset_code, brand, model, condition_grade_id, functional_test_status, status,
+                     acquisition_date, acquisition_cost, sale_price, created_at, updated_at, version)
+                VALUES (@company, @product, TRUE, @shop, 'refurb-000001', 'Test Brand', 'Test Model',
+                        @grade, 'PASSED', 'AVAILABLE', CURRENT_DATE, 50, 100, @created, @updated, 1)
+                RETURNING id
+                """, ("company", seed.CompanyId), ("product", productId), ("shop", seed.SourceShopId),
+                ("grade", gradeId), ("created", now), ("updated", now));
+            await transaction.CommitAsync();
+        }
 
         var actor = new ValidatedEmployee(seed.EmployeeId, "Serialized Creator", "EMPLOYEE");
         var creation = new StockTransferCreationRepository(context, TimeProvider.System);
