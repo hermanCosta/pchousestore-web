@@ -66,7 +66,7 @@ public sealed class RefurbishedUnitImagePersistenceTests
             var outcomes = await Task.WhenAll(AttemptUploadAsync(20), AttemptUploadAsync(21));
 
             Assert.Single(outcomes, exception => exception is null);
-            var rejected = Assert.Single(outcomes.Where(exception => exception is not null));
+            var rejected = Assert.Single(outcomes, exception => exception is not null);
             var uploadException = Assert.IsType<RefurbishedUnitImageUploadException>(rejected);
             Assert.Equal("image_limit_reached", uploadException.Code);
 

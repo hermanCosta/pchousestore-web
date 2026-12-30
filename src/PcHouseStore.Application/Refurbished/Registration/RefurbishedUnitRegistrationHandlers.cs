@@ -61,10 +61,14 @@ public sealed class RefurbishedUnitRegistrationCommandHandler(
 
         var normalized = command with
         {
-            Brand = command.Brand.Trim(), Model = command.Model.Trim(),
-            ManufacturerName = NormalizeIdentity(command.ManufacturerName), SerialNumber = NormalizeIdentity(command.SerialNumber),
-            AcquisitionSource = NormalizeOptional(command.AcquisitionSource), AcquisitionReference = NormalizeOptional(command.AcquisitionReference),
-            AcquisitionNotes = NormalizeOptional(command.AcquisitionNotes), Description = NormalizeOptional(command.Description),
+            Brand = command.Brand.Trim(),
+            Model = command.Model.Trim(),
+            ManufacturerName = NormalizeIdentity(command.ManufacturerName),
+            SerialNumber = NormalizeIdentity(command.SerialNumber),
+            AcquisitionSource = NormalizeOptional(command.AcquisitionSource),
+            AcquisitionReference = NormalizeOptional(command.AcquisitionReference),
+            AcquisitionNotes = NormalizeOptional(command.AcquisitionNotes),
+            Description = NormalizeOptional(command.Description),
             KnownCosmeticDefects = NormalizeOptional(command.KnownCosmeticDefects),
             Attributes = command.Attributes?.Select(x => x with { TextValue = NormalizeOptional(x.TextValue), OptionValue = NormalizeOptional(x.OptionValue) }).ToArray(),
             Accessories = command.Accessories?.Select(x => x with { Name = x.Name.Trim(), Status = x.Status.Trim().ToUpperInvariant(), Notes = NormalizeOptional(x.Notes) }).ToArray()
