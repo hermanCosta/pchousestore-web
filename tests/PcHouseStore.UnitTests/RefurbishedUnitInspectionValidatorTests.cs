@@ -57,7 +57,7 @@ public sealed class RefurbishedUnitInspectionValidatorTests
     [Fact]
     public void Validate_RejectsMissingOrBlankItemIdentifiers()
     {
-        var errors = _validator.Validate(ValidCommand(new(" ", "PASS")));
+        var errors = _validator.Validate(ValidCommand(new RefurbishedInspectionItemResult(" ", "PASS")));
 
         Assert.Contains(errors, error => error.Code == "invalid_item_id");
     }
