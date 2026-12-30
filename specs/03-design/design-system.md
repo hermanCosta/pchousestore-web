@@ -98,7 +98,6 @@ The website source does not provide an authoritative typeface specification. Use
 - Owner approval of category seed list and the initial TECHNICIAN action matrix.
 - Final responsive treatment for very narrow devices, dashboard KPIs and component library.
 
-
 ## Print and document visual system
 
 - Customer documents use a consistent PC House header with the approved provisional logo, legal/business identity, active Shop address/contact and document number.

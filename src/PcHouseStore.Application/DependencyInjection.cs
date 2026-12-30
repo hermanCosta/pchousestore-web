@@ -27,6 +27,11 @@ using PcHouseStore.Application.Finance.Refunds;
 using PcHouseStore.Application.Stock.Returns;
 using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Application.Finance.Reconciliation;
+using PcHouseStore.Application.Refurbished.Registration;
+using PcHouseStore.Application.Refurbished.Listing;
+using PcHouseStore.Application.Refurbished.Details;
+using PcHouseStore.Application.Refurbished.Inspections;
+using PcHouseStore.Application.Refurbished.Images;
 
 namespace PcHouseStore.Application;
 
@@ -55,6 +60,16 @@ public static class DependencyInjection
         services.TryAddSingleton<PaymentRefundValidator>();
         services.TryAddScoped<IPaymentRefundCommandHandler, PaymentRefundCommandHandler>();
         services.TryAddScoped<IFinancialReconciliationCommandHandler, FinancialReconciliationCommandHandler>();
+        services.TryAddSingleton<IRefurbishedUnitRegistrationValidator, RefurbishedUnitRegistrationValidator>();
+        services.TryAddScoped<IRefurbishedUnitRegistrationCommandHandler, RefurbishedUnitRegistrationCommandHandler>();
+        services.TryAddSingleton<IRefurbishedUnitListQueryValidator, RefurbishedUnitListQueryValidator>();
+        services.TryAddScoped<IRefurbishedUnitListQueryHandler, RefurbishedUnitListQueryHandler>();
+        services.TryAddScoped<IRefurbishedUnitDetailsQueryHandler, RefurbishedUnitDetailsQueryHandler>();
+        services.TryAddSingleton<RefurbishedUnitInspectionValidator>();
+        services.TryAddSingleton<IRefurbishedUnitImageUploadValidator, RefurbishedUnitImageUploadValidator>();
+        services.TryAddScoped<IRefurbishedUnitImageUploadCommandHandler, RefurbishedUnitImageUploadCommandHandler>();
+        services.TryAddScoped<IRefurbishedUnitImageQueryHandler, RefurbishedUnitImageQueryHandler>();
+        services.TryAddScoped<IRefurbishedUnitInspectionCommandHandler, RefurbishedUnitInspectionCommandHandler>();
         services.TryAddSingleton<ISaleListQueryValidator, SaleListQueryValidator>();
         services.TryAddScoped<ISaleListQueryHandler, SaleListQueryHandler>();
         services.TryAddScoped<ISaleDetailsQueryHandler, SaleDetailsQueryHandler>();
@@ -78,6 +93,7 @@ public static class DependencyInjection
         services.TryAddScoped<IStockTransferReceiptCommandHandler, StockTransferReceiptCommandHandler>();
         services.TryAddSingleton<StockTransferDiscrepancyValidator>();
         services.TryAddScoped<IStockTransferDiscrepancyCommandHandler, StockTransferDiscrepancyCommandHandler>();
+        services.TryAddScoped<IStockTransferDiscrepancyResolutionCommandHandler, StockTransferDiscrepancyResolutionCommandHandler>();
         services.TryAddScoped<IServiceOrderStartWorkCommandHandler, ServiceOrderStartWorkCommandHandler>();
         services.TryAddScoped<IServiceOrderDiagnosisCommandHandler, ServiceOrderDiagnosisCommandHandler>();
         services.TryAddScoped<IServiceOrderMarkNotFixedCommandHandler, MarkServiceOrderNotFixedCommandHandler>();

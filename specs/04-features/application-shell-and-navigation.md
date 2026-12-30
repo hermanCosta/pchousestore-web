@@ -7,6 +7,7 @@
 ## 1. Objective
 
 Provide a consistent PC House back-office shell with:
+
 - the PC House brand and active Shop identity in the first header row;
 - a Settings hamburger on the right of that row;
 - operational navigation in a separate second row;
@@ -18,11 +19,11 @@ The shell must retain the existing Shop-session authentication boundary. It must
 
 The product owner confirmed the implemented header reorganisation and successful frontend build on 2026-11-26. The current implementation is in:
 
-| File | Responsibility |
-|---|---|
-| `frontend/pchousestore-web/src/app/App.tsx` | Shop session loading, brand/header composition, Settings menu, primary navigation and existing screen selection. |
-| `frontend/pchousestore-web/src/styles.css` | Header, menu and primary-navigation presentation. |
-| `frontend/pchousestore-web/src/auth/oidc.ts` | Shop OIDC client and access-token retrieval. |
+| File                                         | Responsibility                                                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `frontend/pchousestore-web/src/app/App.tsx`  | Shop session loading, brand/header composition, Settings menu, primary navigation and existing screen selection. |
+| `frontend/pchousestore-web/src/styles.css`   | Header, menu and primary-navigation presentation.                                                                |
+| `frontend/pchousestore-web/src/auth/oidc.ts` | Shop OIDC client and access-token retrieval.                                                                     |
 
 The first row contains the PC House logo mark on the left, with the brand name and tagline immediately to its right. On the right side, the active Shop name and Shop address are displayed together in one identity block, followed by the hamburger trigger at the far right. The second row contains the operational navigation. The previous search bar is not part of this shell.
 
@@ -44,13 +45,14 @@ The Shop name is sourced from the authenticated session response (`ShopSession.s
 
 The menu contains the following groups and entries:
 
-| Group | Entries |
-|---|---|
-| SHOP | Shop profile; Shop access credential |
+| Group             | Entries                                                                 |
+| ----------------- | ----------------------------------------------------------------------- |
+| SHOP              | Shop profile; Shop access credential                                    |
 | EMPLOYEE SETTINGS | Change my password; Load employees; Create employee; Employee directory |
-| SESSION | Sign out |
+| SESSION           | Sign out                                                                |
 
 Rules:
+
 - Shop profile displays the active Shop's available details.
 - Shop access credential retains its existing workflow and authorization behavior.
 - Employee administration retains its existing screens and authorization behavior.
@@ -62,14 +64,15 @@ Rules:
 
 The second row is a separate navigation landmark labelled **Main navigation** and contains:
 
-| Label | Existing destination |
-|---|---|
-| Customers | `customer-directory` |
-| Products & Services | `catalog-items` |
-| Categories | `product-categories` |
-| Fault catalogue | `fault-catalogue` |
+| Label               | Existing destination |
+| ------------------- | -------------------- |
+| Customers           | `customer-directory` |
+| Products & Services | `catalog-items`      |
+| Categories          | `product-categories` |
+| Fault catalogue     | `fault-catalogue`    |
 
 Rules:
+
 - Each item opens its existing screen without changing its business behavior.
 - The selected destination is visibly marked active and exposes `aria-current="page"`.
 - Navigation does not reset the active Shop session.
@@ -81,6 +84,7 @@ Rules:
 No backend/API change is required for the shell layout.
 
 The shell uses the existing authenticated Shop session:
+
 - `shopName` — active Shop name displayed in the header.
 - `shopAddress`, `shopPhone` and `companyEmail` — remain available to the Shop profile screen.
 

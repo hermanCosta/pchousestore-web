@@ -2,27 +2,27 @@
 
 **Status:** DISCOVERY — mappings below are what the Java annotations currently say, not final target cardinalities. The target organizational model is one Company with multiple Shops; operational records are Shop-scoped and employee identity is captured per protected action.
 
-| Entity | Current Java mapping | Candidate interpretation to validate |
-|---|---|---|
-| Customer → Person | ManyToOne | Confirm if a person can have more than one customer account |
-| Customer → Company | ManyToOne | Likely many customers belong to one company |
-| Employee → Person | ManyToOne | Confirm uniqueness of person-to-employee |
-| ProductService → Company | OneToOne | Likely ManyToOne: one company has many catalog items |
-| Sale → Customer/Employee/Company | ManyToOne | Conceptually likely many transactions per customer, employee and company |
-| ServiceOrder → Customer/Device/Employee/Company | OneToOne | Likely many orders per customer/device/employee/company; verify constraints |
-| SalePayment → Employee/Sale | OneToOne | Payment history and combined tender suggest many payment rows per sale and many rows per employee |
-| ServiceOrderPayment → Employee | OneToOne | Likely many payment rows per employee |
-| ServiceOrderPayment → ServiceOrder | ManyToOne | Already allows several payments per order |
-| DailyClosing → Employee | OneToOne | Likely one employee can close many business dates |
-| Refund → Company/Employee | OneToOne | Likely many refunds per company and employee |
-| Refund → Sale/ServiceOrder | ManyToOne | Verify that one refund target is exclusive and whether partial refunds are possible |
-| Deposit → Sale/ServiceOrder/Employee/payment | ManyToOne | Enforce exactly one parent sale or service order |
-| OrderNote → Sale/ServiceOrder/Employee | ManyToOne | Enforce exactly one parent transaction |
-| SaleProdServ → Sale/ProductService | ManyToOne | Associative line-item pattern |
-| ServiceOrderProdServ → ServiceOrder/ProductService | ManyToOne | Associative line-item pattern |
-| ServiceOrderFault → ServiceOrder/Fault | ManyToOne | Associative fault pattern |
-| Refurb → Company | ManyToOne | One company has many refurbished items |
-| RefurbSale → Sale/Refurb | ManyToOne | Associative sale line-item pattern |
+| Entity                                             | Current Java mapping | Candidate interpretation to validate                                                              |
+| -------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------- |
+| Customer → Person                                  | ManyToOne            | Confirm if a person can have more than one customer account                                       |
+| Customer → Company                                 | ManyToOne            | Likely many customers belong to one company                                                       |
+| Employee → Person                                  | ManyToOne            | Confirm uniqueness of person-to-employee                                                          |
+| ProductService → Company                           | OneToOne             | Likely ManyToOne: one company has many catalog items                                              |
+| Sale → Customer/Employee/Company                   | ManyToOne            | Conceptually likely many transactions per customer, employee and company                          |
+| ServiceOrder → Customer/Device/Employee/Company    | OneToOne             | Likely many orders per customer/device/employee/company; verify constraints                       |
+| SalePayment → Employee/Sale                        | OneToOne             | Payment history and combined tender suggest many payment rows per sale and many rows per employee |
+| ServiceOrderPayment → Employee                     | OneToOne             | Likely many payment rows per employee                                                             |
+| ServiceOrderPayment → ServiceOrder                 | ManyToOne            | Already allows several payments per order                                                         |
+| DailyClosing → Employee                            | OneToOne             | Likely one employee can close many business dates                                                 |
+| Refund → Company/Employee                          | OneToOne             | Likely many refunds per company and employee                                                      |
+| Refund → Sale/ServiceOrder                         | ManyToOne            | Verify that one refund target is exclusive and whether partial refunds are possible               |
+| Deposit → Sale/ServiceOrder/Employee/payment       | ManyToOne            | Enforce exactly one parent sale or service order                                                  |
+| OrderNote → Sale/ServiceOrder/Employee             | ManyToOne            | Enforce exactly one parent transaction                                                            |
+| SaleProdServ → Sale/ProductService                 | ManyToOne            | Associative line-item pattern                                                                     |
+| ServiceOrderProdServ → ServiceOrder/ProductService | ManyToOne            | Associative line-item pattern                                                                     |
+| ServiceOrderFault → ServiceOrder/Fault             | ManyToOne            | Associative fault pattern                                                                         |
+| Refurb → Company                                   | ManyToOne            | One company has many refurbished items                                                            |
+| RefurbSale → Sale/Refurb                           | ManyToOne            | Associative sale line-item pattern                                                                |
 
 ## Validation source material
 

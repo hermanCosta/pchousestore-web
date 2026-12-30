@@ -72,7 +72,11 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.StockTransferDispatch or
             EmployeeProtectedOperation.StockTransferReceive or
             EmployeeProtectedOperation.StockTransferDiscrepancyRegister or
-            EmployeeProtectedOperation.StockTransferDiscrepancyResolve))
+            EmployeeProtectedOperation.StockTransferDiscrepancyResolve or
+            EmployeeProtectedOperation.RefurbishedUnitRegister or
+            EmployeeProtectedOperation.RefurbishedUnitInspect or
+            EmployeeProtectedOperation.RefurbishedUnitImageUpload or
+            EmployeeProtectedOperation.RefurbishedUnitImageView))
             throw new ArgumentOutOfRangeException(nameof(operation));
 
         var context = httpContextAccessor.HttpContext;
@@ -143,6 +147,10 @@ public sealed class EmployeeManagementHistoryNoteValidator(
             EmployeeProtectedOperation.StockTransferReceive => StockTransferReceivePermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.StockTransferDiscrepancyRegister => StockTransferDiscrepancyRegisterPermission.IsAllowedProfile(profile),
             EmployeeProtectedOperation.StockTransferDiscrepancyResolve => StockTransferDiscrepancyResolvePermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.RefurbishedUnitRegister => RefurbishedUnitRegisterPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.RefurbishedUnitInspect => RefurbishedUnitInspectPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.RefurbishedUnitImageUpload => RefurbishedUnitImageUploadPermission.IsAllowedProfile(profile),
+            EmployeeProtectedOperation.RefurbishedUnitImageView => RefurbishedUnitImageViewPermission.IsAllowedProfile(profile),
             _ => false
         };
         if (!allowed)

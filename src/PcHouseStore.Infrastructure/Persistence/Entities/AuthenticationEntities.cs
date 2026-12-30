@@ -75,6 +75,7 @@ public sealed class CatalogItemRecord
     public long? ProductCategoryId { get; set; }
     public string? InventoryTrackingMode { get; set; }
     public bool IsQuantityTrackedProduct { get; private set; }
+    public bool IsSerializedUnitProduct { get; private set; }
     public string? ServiceDescription { get; set; }
     public bool RequiresBadSectorCount { get; set; }
     public bool IsActive { get; set; }

@@ -104,21 +104,30 @@ builder.Services.AddScoped<IPasswordHasher<EmployeeRecord>, PasswordHasher<Emplo
 builder.Services.AddHostedService<OidcClientRegistration>();
 builder.Services.AddRateLimiter(options =>
 {
+    options.AddPolicy("refurbished-image-upload-concurrency", context =>
+        RateLimitPartition.GetConcurrencyLimiter(
+            RefurbishedUnitImageUploadLimits.GetConcurrencyPartitionKey(context),
+            _ => RefurbishedUnitImageUploadLimits.CreateConcurrencyLimiterOptions()));
+
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
     {
         var path = context.Request.Path.Value ?? string.Empty;
         var isEmployeeChallengeEndpoint =
             path.StartsWith("/api/v1/employees", StringComparison.OrdinalIgnoreCase) ||
             path.EndsWith("/access-credential", StringComparison.OrdinalIgnoreCase);
+        var isRefurbishedImageEndpoint =
+            path.Contains("/api/v1/refurbished-units/", StringComparison.OrdinalIgnoreCase) &&
+            path.Contains("/images", StringComparison.OrdinalIgnoreCase);
         if (!path.StartsWith("/connect/", StringComparison.OrdinalIgnoreCase) &&
             !path.StartsWith("/account/login", StringComparison.OrdinalIgnoreCase) &&
-            !isEmployeeChallengeEndpoint)
+            !isEmployeeChallengeEndpoint &&
+            !isRefurbishedImageEndpoint)
             return RateLimitPartition.GetNoLimiter("non-authentication");
 
         var key = $"{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}:{path}";
         return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 10,
+            PermitLimit = isRefurbishedImageEndpoint ? 30 : 10,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
             AutoReplenishment = true
@@ -428,6 +437,8 @@ app.MapPaymentRefundEndpoints();
 app.MapFinancialReconciliationEndpoints();
 app.MapStockReturnEndpoints();
 app.MapStockTransferEndpoints();
+app.MapRefurbishedUnitEndpoints();
+app.MapRefurbishedUnitInspectionEndpoints();
 
 app.MapGet("/connect/logout", async (HttpContext context, PcHouseStoreDbContext db) =>
 {

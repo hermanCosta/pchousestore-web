@@ -25,11 +25,11 @@ For serialized refurbished products, inventory is the set of physical `Refurbish
 
 ## 3. Reservation lifecycle
 
-| Action | State effect | Stock effect |
-|---|---|---|
-| Reserve | Create `InventoryReservation` and line(s) | Increase reserved counter or set exact unit to RESERVED; on-hand unchanged |
-| Cancel/release | Reservation/line becomes RELEASED | Decrease reserved counter or return unit to AVAILABLE; on-hand unchanged |
-| Consume | Reservation/line becomes CONSUMED | Decrease reserved and on-hand, or set serialized unit to SOLD |
+| Action         | State effect                              | Stock effect                                                               |
+| -------------- | ----------------------------------------- | -------------------------------------------------------------------------- |
+| Reserve        | Create `InventoryReservation` and line(s) | Increase reserved counter or set exact unit to RESERVED; on-hand unchanged |
+| Cancel/release | Reservation/line becomes RELEASED         | Decrease reserved counter or return unit to AVAILABLE; on-hand unchanged   |
+| Consume        | Reservation/line becomes CONSUMED         | Decrease reserved and on-hand, or set serialized unit to SOLD              |
 
 Reservations are explicit and optional. Creating a Sale or ServiceOrder does not silently reserve every product line. The UI should expose Reserve and Release Reservation actions with the employee challenge required by the session/security model.
 
@@ -112,12 +112,12 @@ Dispatch is an employee-authorized action in the source Shop session. Receipt is
 
 Every discrepancy action requires fresh direct employee credential validation, including active status and Company membership. The backend resolves the acting employee and enforces the following approved permissions:
 
-| Discrepancy action | EMPLOYEE | MANAGER | ADMIN |
-|---|---:|---:|---:|
-| Register a discrepancy | Yes | Yes | Yes |
-| Add reason, notes and evidence | Yes | Yes | Yes |
-| Record a later physical receipt against the outstanding quantity | Yes | Yes | Yes |
-| Resolve a discrepancy administratively (including exceptional closure where justified) | No | Yes | Yes |
+| Discrepancy action                                                                     | EMPLOYEE | MANAGER | ADMIN |
+| -------------------------------------------------------------------------------------- | -------: | ------: | ----: |
+| Register a discrepancy                                                                 |      Yes |     Yes |   Yes |
+| Add reason, notes and evidence                                                         |      Yes |     Yes |   Yes |
+| Record a later physical receipt against the outstanding quantity                       |      Yes |     Yes |   Yes |
+| Resolve a discrepancy administratively (including exceptional closure where justified) |       No |     Yes |   Yes |
 
 Registration records the observed facts; it does not authorize a write-off, alter dispatched quantities or close the transfer. A later physical receipt is processed through the normal receipt command and can accept only verified, acceptable quantities within the dispatched outstanding quantity.
 
@@ -169,17 +169,17 @@ A serialized unit has only one active state at a time. Reservation, dispatch, sa
 
 `ProductAttributeDefinition` defines fields by category. Example definitions:
 
-| Category | Possible technical attributes |
-|---|---|
-| PC / Notebook | Processor, RAM, GPU, SSD/HDD capacity, screen size, operating system |
-| Console | Generation/model, storage capacity, included controller count, included accessories |
-| TV / Monitor | Screen size, resolution, panel technology, refresh rate, smart platform |
+| Category      | Possible technical attributes                                                       |
+| ------------- | ----------------------------------------------------------------------------------- |
+| PC / Notebook | Processor, RAM, GPU, SSD/HDD capacity, screen size, operating system                |
+| Console       | Generation/model, storage capacity, included controller count, included accessories |
+| TV / Monitor  | Screen size, resolution, panel technology, refresh rate, smart platform             |
 
 `RefurbishedUnitAttributeValue` stores one typed value per definition. New category attributes can be added through configuration/data, without creating a new SQL column or product-specific table. The value type must match the definition (`TEXT`, `NUMBER`, `BOOLEAN`, `DATE` or `OPTION`). Numeric attributes may carry a unit such as GB, GHz, inches or Hz.
 
 ### Refurbished-unit commercial guarantee
 
-Every refurbished unit sold by the Company carries a 12-month commercial guarantee beginning on the actual customer handover/collection date recorded by the system. The guarantee record is linked to the exact physical `RefurbishedUnit` and its `SaleItem`; it stores the start/end dates and a snapshot of the terms shown to the customer. The commercial guarantee is additional to Irish statutory consumer rights and must never be described as limiting or replacing them. Irish consumer guidance states that statutory rights apply regardless of a guarantee/warranty and apply to second-hand goods as well. The 12-month term is only the additional commercial guarantee promised by this product owner; it is not a cap on statutory remedies. See the [CCPC guidance on guarantees and warranties](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/guarantees-and-warranties) and [rights when buying goods](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/your-rights-when-buying-goods/).  A proposed standard coverage/exclusion baseline is included in [Refurbished Condition Grades and Customer Complaint Workflow](refurbished-condition-and-complaints.md); final customer-facing terms still require owner/legal review. Before launch, verify the Irish/EU consumer-information display requirements for in-store and online refurbished sales; CCPC guidance reports a standard consumer-rights notice requirement effective 27 September 2026. See [CCPC guarantees and warranties](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/guarantees-and-warranties), [CCPC rights when buying goods](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/your-rights-when-buying-goods/) and [CCPC business guidance for sellers](https://www.ccpc.ie/information-for-businesses/selling-goods-and-services/selling-products).
+Every refurbished unit sold by the Company carries a 12-month commercial guarantee beginning on the actual customer handover/collection date recorded by the system. The guarantee record is linked to the exact physical `RefurbishedUnit` and its `SaleItem`; it stores the start/end dates and a snapshot of the terms shown to the customer. The commercial guarantee is additional to Irish statutory consumer rights and must never be described as limiting or replacing them. Irish consumer guidance states that statutory rights apply regardless of a guarantee/warranty and apply to second-hand goods as well. The 12-month term is only the additional commercial guarantee promised by this product owner; it is not a cap on statutory remedies. See the [CCPC guidance on guarantees and warranties](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/guarantees-and-warranties) and [rights when buying goods](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/your-rights-when-buying-goods/). A proposed standard coverage/exclusion baseline is included in [Refurbished Condition Grades and Customer Complaint Workflow](refurbished-condition-and-complaints.md); final customer-facing terms still require owner/legal review. Before launch, verify the Irish/EU consumer-information display requirements for in-store and online refurbished sales; CCPC guidance reports a standard consumer-rights notice requirement effective 27 September 2026. See [CCPC guarantees and warranties](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/guarantees-and-warranties), [CCPC rights when buying goods](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/your-rights-when-buying-goods/) and [CCPC business guidance for sellers](https://www.ccpc.ie/information-for-businesses/selling-goods-and-services/selling-products).
 
 ## 9. Required validation and idempotency
 
@@ -200,11 +200,9 @@ Every refurbished unit sold by the Company carries a 12-month commercial guarant
 4. Returned goods enter pending inspection outside sellable stock; only an explicit RESTOCK disposition credits inventory. Serialized units remain quarantined until inspection passes and restock is approved.
 5. `CREDIT_SALE` handover-before-full-payment remains disabled pending Irish legal/regulatory review; the initial enabled mode is `LAYAWAY`.
 
-
 ## 11. Legacy evidence reconciliation
 
 See [Legacy Stock and ServiceOrder Reconciliation](legacy-stock-service-order-reconciliation.md) for the source-level comparison with `hermanCosta/pchousestoremvn`. The legacy application stores a manually editable product quantity and provides a low-stock listing, but the reviewed source does not establish a stock ledger, reservation lifecycle or automatic ServiceOrder/Sale stock deduction. The target has no minimum-stock field or reorder threshold: `qty` represents physical on-hand stock (`quantity_on_hand`), while reservations are tracked separately. The target stock ledger, explicit reservations, settlement consumption and independent pickup/refund/cancellation flows are approved redesign behavior, not legacy parity. Import legacy physical quantities only after a separate data-validation decision.
-
 
 ## ServiceOrder Pickup stock rules (2026-11-20)
 
@@ -215,12 +213,12 @@ See [Legacy Stock and ServiceOrder Reconciliation](legacy-stock-service-order-re
 - The stock disposition, movements, reservation updates, ServiceOrder state, immutable event and Note share one transaction. A rollback leaves no partial effects.
 - Require fresh employee code/password authorization, explicit confirmation, an idempotency key and concurrency protection. A repeated committed key returns its original result; a concurrent distinct command loses with a conflict. No direct undo/cancel is offered; corrections require a separate auditable stock operation.
 
-
 ## 12. Approved quantity-stock physical foundation (2026-12-12)
 
 The quantity-tracked foundation is implemented and CI-validated. It uses the existing `catalog_item` table as the Product identity. Product attributes remain on `catalog_item`; no separate `product` table is introduced. Migration `20261213010000_AddQuantityTrackedShopInventory` adds the persisted insert-trigger-maintained eligibility discriminator, ShopInventory and InventoryMovement. The physical candidate keys, discriminator columns, tenant-safe composite foreign keys, movement ledger, append-only enforcement, deferred balance-reconciliation trigger and PostgreSQL validation scenarios are specified in [Relational Database Model](database-model.md), section DATA-05 — Quantity-tracked Shop inventory physical foundation.
 
 This physical foundation remains quantity-tracked `ShopInventory` for `PRODUCT/QUANTITY` and its append-only `InventoryMovement` ledger. Subsequent additive migrations now provide ServiceOrder and Sale reservation source links, plus Sale/SaleItem references for full-settlement consumption movements. A new ShopInventory starts at zero; every initial or subsequent on-hand quantity must be represented by a same-transaction movement. No legacy quantity import is authorized.
+
 ## 13. STOCK-02 — explicit reservation persistence
 
 <escape>STOCK-02</escape> is implemented and CI-validated by migrations `20261213020000_AddServiceOrderInventoryReservations` and `20261215030000_ExtendInventoryReservationsToSales`. It persists one shared quantity-tracked reservation aggregate for ServiceOrder/ServiceOrderItem and Sale/SaleItem sources. Do not add a second reservation subsystem or polymorphic source identifiers. Serialized refurbished units remain outside aggregate ShopInventory reservations.
@@ -248,11 +246,9 @@ Manual entries are persisted in `manual_part_to_buy` and are independent of stoc
 
 The physical key, trigger, index and PostgreSQL validation design is in Relational Database Model, section STOCK-02 — explicit ServiceOrder reservation persistence.
 
-
 ## 14. FIN-01 — Sale settlement stock consumption
 
 Sale stock deduction is performed only when the shared FIN-01 ledger shows that the Sale balance reaches zero. Partial payments do not consume stock. The Stock-owned consumer locks active Sale reservation lines and ShopInventory rows, consumes active reservations first, then consumes the remaining unreserved SaleItem quantity. It runs inside the same PostgreSQL transaction as the final PaymentTransaction and SaleEvent. Each negative `SALE_CONSUMPTION` InventoryMovement references its concrete Sale and SaleItem; reserved movements additionally reference their reservation line. The deferred reservation-consumption trigger reconciles consumed reservation quantities against both ServiceOrder and Sale consumption movements. Quantity-tracked stock may become negative by the approved owner policy; serialized refurbished units are excluded and must use their own exact-unit lifecycle. Migrations: `20261216010000_AddSaleSettlementConsumptionMovement` and `20261216020000_AddSaleInventoryMovementSource`.
-
 
 ### Product classification
 
@@ -278,17 +274,17 @@ A serialized unit has only one active state at a time. Reservation, dispatch, sa
 
 `ProductAttributeDefinition` defines fields by category. Example definitions:
 
-| Category | Possible technical attributes |
-|---|---|
-| PC / Notebook | Processor, RAM, GPU, SSD/HDD capacity, screen size, operating system |
-| Console | Generation/model, storage capacity, included controller count, included accessories |
-| TV / Monitor | Screen size, resolution, panel technology, refresh rate, smart platform |
+| Category      | Possible technical attributes                                                       |
+| ------------- | ----------------------------------------------------------------------------------- |
+| PC / Notebook | Processor, RAM, GPU, SSD/HDD capacity, screen size, operating system                |
+| Console       | Generation/model, storage capacity, included controller count, included accessories |
+| TV / Monitor  | Screen size, resolution, panel technology, refresh rate, smart platform             |
 
 `RefurbishedUnitAttributeValue` stores one typed value per definition. New category attributes can be added through configuration/data, without creating a new SQL column or product-specific table. The value type must match the definition (`TEXT`, `NUMBER`, `BOOLEAN`, `DATE` or `OPTION`). Numeric attributes may carry a unit such as GB, GHz, inches or Hz.
 
 ### Refurbished-unit commercial guarantee
 
-Every refurbished unit sold by the Company carries a 12-month commercial guarantee beginning on the actual customer handover/collection date recorded by the system. The guarantee record is linked to the exact physical `RefurbishedUnit` and its `SaleItem`; it stores the start/end dates and a snapshot of the terms shown to the customer. The commercial guarantee is additional to Irish statutory consumer rights and must never be described as limiting or replacing them. Irish consumer guidance states that statutory rights apply regardless of a guarantee/warranty and apply to second-hand goods as well. The 12-month term is only the additional commercial guarantee promised by this product owner; it is not a cap on statutory remedies. See the [CCPC guidance on guarantees and warranties](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/guarantees-and-warranties) and [rights when buying goods](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/your-rights-when-buying-goods/).  A proposed standard coverage/exclusion baseline is included in [Refurbished Condition Grades and Customer Complaint Workflow](refurbished-condition-and-complaints.md); final customer-facing terms still require owner/legal review. Before launch, verify the Irish/EU consumer-information display requirements for in-store and online refurbished sales; CCPC guidance reports a standard consumer-rights notice requirement effective 27 September 2026. See [CCPC guarantees and warranties](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/guarantees-and-warranties), [CCPC rights when buying goods](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/your-rights-when-buying-goods/) and [CCPC business guidance for sellers](https://www.ccpc.ie/information-for-businesses/selling-goods-and-services/selling-products).
+Every refurbished unit sold by the Company carries a 12-month commercial guarantee beginning on the actual customer handover/collection date recorded by the system. The guarantee record is linked to the exact physical `RefurbishedUnit` and its `SaleItem`; it stores the start/end dates and a snapshot of the terms shown to the customer. The commercial guarantee is additional to Irish statutory consumer rights and must never be described as limiting or replacing them. Irish consumer guidance states that statutory rights apply regardless of a guarantee/warranty and apply to second-hand goods as well. The 12-month term is only the additional commercial guarantee promised by this product owner; it is not a cap on statutory remedies. See the [CCPC guidance on guarantees and warranties](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/guarantees-and-warranties) and [rights when buying goods](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/your-rights-when-buying-goods/). A proposed standard coverage/exclusion baseline is included in [Refurbished Condition Grades and Customer Complaint Workflow](refurbished-condition-and-complaints.md); final customer-facing terms still require owner/legal review. Before launch, verify the Irish/EU consumer-information display requirements for in-store and online refurbished sales; CCPC guidance reports a standard consumer-rights notice requirement effective 27 September 2026. See [CCPC guarantees and warranties](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/guarantees-and-warranties), [CCPC rights when buying goods](https://www.ccpc.ie/consumer-advice/consumer-rights/buying-goods/your-rights-when-buying-goods/) and [CCPC business guidance for sellers](https://www.ccpc.ie/information-for-businesses/selling-goods-and-services/selling-products).
 
 ## 9. Required validation and idempotency
 
@@ -309,11 +305,9 @@ Every refurbished unit sold by the Company carries a 12-month commercial guarant
 4. Returned goods enter pending inspection outside sellable stock; only an explicit RESTOCK disposition credits inventory. Serialized units remain quarantined until inspection passes and restock is approved.
 5. `CREDIT_SALE` handover-before-full-payment remains disabled pending Irish legal/regulatory review; the initial enabled mode is `LAYAWAY`.
 
-
 ## 11. Legacy evidence reconciliation
 
 See [Legacy Stock and ServiceOrder Reconciliation](legacy-stock-service-order-reconciliation.md) for the source-level comparison with `hermanCosta/pchousestoremvn`. The legacy application stores a manually editable product quantity and provides a low-stock listing, but the reviewed source does not establish a stock ledger, reservation lifecycle or automatic ServiceOrder/Sale stock deduction. The target has no minimum-stock field or reorder threshold: `qty` represents physical on-hand stock (`quantity_on_hand`), while reservations are tracked separately. The target stock ledger, explicit reservations, settlement consumption and independent pickup/refund/cancellation flows are approved redesign behavior, not legacy parity. Import legacy physical quantities only after a separate data-validation decision.
-
 
 ## ServiceOrder Pickup stock rules (2026-11-20)
 
@@ -324,12 +318,12 @@ See [Legacy Stock and ServiceOrder Reconciliation](legacy-stock-service-order-re
 - The stock disposition, movements, reservation updates, ServiceOrder state, immutable event and Note share one transaction. A rollback leaves no partial effects.
 - Require fresh employee code/password authorization, explicit confirmation, an idempotency key and concurrency protection. A repeated committed key returns its original result; a concurrent distinct command loses with a conflict. No direct undo/cancel is offered; corrections require a separate auditable stock operation.
 
-
 ## 12. Approved quantity-stock physical foundation (2026-12-12)
 
 The quantity-tracked foundation is implemented and CI-validated. It uses the existing `catalog_item` table as the Product identity. Product attributes remain on `catalog_item`; no separate `product` table is introduced. Migration `20261213010000_AddQuantityTrackedShopInventory` adds the persisted insert-trigger-maintained eligibility discriminator, ShopInventory and InventoryMovement. The physical candidate keys, discriminator columns, tenant-safe composite foreign keys, movement ledger, append-only enforcement, deferred balance-reconciliation trigger and PostgreSQL validation scenarios are specified in [Relational Database Model](database-model.md), section DATA-05 — Quantity-tracked Shop inventory physical foundation.
 
 This physical foundation remains quantity-tracked `ShopInventory` for `PRODUCT/QUANTITY` and its append-only `InventoryMovement` ledger. Subsequent additive migrations now provide ServiceOrder and Sale reservation source links, plus Sale/SaleItem references for full-settlement consumption movements. A new ShopInventory starts at zero; every initial or subsequent on-hand quantity must be represented by a same-transaction movement. No legacy quantity import is authorized.
+
 ## 13. STOCK-02 — explicit reservation persistence
 
 <escape>STOCK-02</escape> is implemented and CI-validated by migrations `20261213020000_AddServiceOrderInventoryReservations` and `20261215030000_ExtendInventoryReservationsToSales`. It persists one shared quantity-tracked reservation aggregate for ServiceOrder/ServiceOrderItem and Sale/SaleItem sources. Do not add a second reservation subsystem or polymorphic source identifiers. Serialized refurbished units remain outside aggregate ShopInventory reservations.
@@ -356,7 +350,6 @@ Manual entries are persisted in `manual_part_to_buy` and are independent of stoc
 - Manual entries do not mutate ServiceOrder, ServiceOrderEvent or ServiceOrderHistory. They are informational reminders only; no supplier, purchase-order, delivery or procurement workflow is introduced.
 
 The physical key, trigger, index and PostgreSQL validation design is in Relational Database Model, section STOCK-02 — explicit ServiceOrder reservation persistence.
-
 
 ## 14. FIN-01 — Sale settlement stock consumption
 

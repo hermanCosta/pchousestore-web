@@ -88,7 +88,6 @@ This is a descriptive observation, not an endorsement of the same layering in th
 - Report-template discovery is complete; see [Legacy Report and Print Inventory](legacy-report-inventory.md).
 - Identify any scheduled tasks, external integrations or printer dependencies.
 
-
 ## 8. Report and print inventory
 
 **CONFIRMED:** the legacy repository includes 15 JasperReports `.jrxml` templates and 13 compiled `.jasper` files. Five report-generator methods are connected to active service-order, sale, refurbished-sale and daily-close UI workflows. A separate Swing refurbished-unit label is also implemented. Detailed template, method and caller mapping is documented in [Legacy Report and Print Inventory](legacy-report-inventory.md).

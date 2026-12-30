@@ -1,10 +1,18 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <Compile Include="DependencyInjection.cs" />
+    <Compile Include="Media/RefurbishedUnitImageProcessor.cs" />
     <Compile Include="Persistence/Configurations/AuthenticationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/CatalogueConfigurations.cs" />
     <Compile Include="Persistence/Configurations/InventoryConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitAttributeConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitAccessoryConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitHistoryConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitInspectionConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedInspectionChecklistConfigurations.cs" />
+    <Compile Include="Persistence/Configurations/RefurbishedUnitImageConfigurations.cs" />
     <Compile Include="Persistence/Configurations/StockReturnConfigurations.cs" />
     <Compile Include="Persistence/Configurations/InventoryReservationConfigurations.cs" />
     <Compile Include="Persistence/Configurations/DeviceConfigurations.cs" />
@@ -63,6 +71,8 @@
     <Compile Include="Persistence/Migrations/20261222160000_RequireStockTransferDiscrepancyResolutionReason.cs" />
     <Compile Include="Persistence/Migrations/20261222170000_AddAdministrativeStockTransferDiscrepancyResolution.cs" />
     <Compile Include="Persistence/Migrations/20261222180000_AddCorrectiveStockTransferReconciliation.cs" />
+    <Compile Include="Persistence/Migrations/20261223195743_AddSerializedCatalogEligibility.cs" />
+    <Compile Include="Persistence/Migrations/20261223195743_AddSerializedCatalogEligibility.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261217070000_AddStockReturnInventoryMovement.cs" />
     <Compile Include="Persistence/Migrations/20261217142115_AlignStockReturnInventoryMovementIndex.cs" />
     <Compile Include="Persistence/Migrations/20261217142115_AlignStockReturnInventoryMovementIndex.Designer.cs" />
@@ -79,6 +89,12 @@
     <Compile Include="Persistence/Migrations/20261213020000_AddServiceOrderInventoryReservations.cs" />
     <Compile Include="Persistence/Migrations/20261213020000_AddServiceOrderInventoryReservations.Designer.cs" />
     <Compile Include="Persistence/Entities/DeviceEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitAttributeEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitAccessoryEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitHistoryEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitInspectionEntities.cs" />
+    <Compile Include="Persistence/Entities/RefurbishedUnitImageEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderItemEntities.cs" />
     <Compile Include="Persistence/Entities/ServiceOrderFaultEntities.cs" />
@@ -109,9 +125,17 @@
     <Compile Include="Persistence/Migrations/20261124223000_AddDeviceFoundation.cs" />
     <Compile Include="Persistence/Migrations/20261124233000_AddServiceOrderFoundation.Designer.cs" />
     <Compile Include="Persistence/Migrations/20261124233000_AddServiceOrderFoundation.cs" />
+    <Compile Include="Persistence/Migrations/20261230023815_AddRefurbishedPersistence.cs" />
+    <Compile Include="Persistence/Migrations/20261230023815_AddRefurbishedPersistence.Designer.cs" />
     <Compile Include="Persistence/Migrations/PcHouseStoreDbContextModelSnapshot.cs" />
     <Compile Include="Persistence/PcHouseStoreDbContext.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderCreationRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitRegistrationRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitListRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitDetailsRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitInspectionRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitImageUploadRepository.cs" />
+    <Compile Include="Persistence/Repositories/RefurbishedUnitImageQueryRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderEditRepository.cs" />
     <Compile Include="Persistence/Repositories/SaleCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/SaleListRepository.cs" />
@@ -161,7 +185,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -169,7 +192,9 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.8.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
-    <PackageReference Include="System.Security.Cryptography.Xml" Version="10.0.14" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="SkiaSharp" Version="3.119.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.0" />
   </ItemGroup>
 
   <PropertyGroup>

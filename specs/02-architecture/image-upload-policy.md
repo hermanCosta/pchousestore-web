@@ -4,10 +4,10 @@
 
 ## 1. Supported image use cases and limits
 
-| Scope | Max images per record/line | Max file size | Aggregate limit |
-|---|---:|---:|---:|
-| Refurbished physical unit | 10 | 10 MiB each | 100 MiB per unit |
-| Customer complaint case | 10 | 10 MiB each | 100 MiB per case |
+| Scope                     | Max images per record/line | Max file size |  Aggregate limit |
+| ------------------------- | -------------------------: | ------------: | ---------------: |
+| Refurbished physical unit |                         10 |   10 MiB each | 100 MiB per unit |
+| Customer complaint case   |                         10 |   10 MiB each | 100 MiB per case |
 
 The limits are centralized in `MediaUploadPolicy` and enforced by both React and ASP.NET Core. API limits are authoritative. These are project defaults, not a universal market standard.
 

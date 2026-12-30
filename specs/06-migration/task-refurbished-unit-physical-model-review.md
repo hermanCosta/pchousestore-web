@@ -159,14 +159,14 @@ A guarantee is unique per `sale_item_id`, and its composite Company-safe FK prov
 
 ### Unit lifecycle and current Shop matrix
 
-| Status | current_shop_id | Active reservation | Open dispatched transfer | Sale/handover relationship |
-|---|---|---|---|---|
-| AVAILABLE | Required | No | No | No reserved or handed-over SaleItem; any unreserved SaleItem association must follow the approved SALES creation flow |
-| RESERVED | Required | Exactly one | No | One eligible SaleItem reservation |
-| IN_TRANSIT | Null | No | Exactly one | No handover |
-| QUARANTINED | Required | No | No | May have return provenance; not saleable |
-| SOLD | Null | No | No | One completed SaleItem/handover |
-| DISPOSED | Null after physical removal/disposal; preserve disposal Shop in immutable evidence | No | No | Terminal; no saleable ownership |
+| Status      | current_shop_id                                                                    | Active reservation | Open dispatched transfer | Sale/handover relationship                                                                                            |
+| ----------- | ---------------------------------------------------------------------------------- | ------------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| AVAILABLE   | Required                                                                           | No                 | No                       | No reserved or handed-over SaleItem; any unreserved SaleItem association must follow the approved SALES creation flow |
+| RESERVED    | Required                                                                           | Exactly one        | No                       | One eligible SaleItem reservation                                                                                     |
+| IN_TRANSIT  | Null                                                                               | No                 | Exactly one              | No handover                                                                                                           |
+| QUARANTINED | Required                                                                           | No                 | No                       | May have return provenance; not saleable                                                                              |
+| SOLD        | Null                                                                               | No                 | No                       | One completed SaleItem/handover                                                                                       |
+| DISPOSED    | Null after physical removal/disposal; preserve disposal Shop in immutable evidence | No                 | No                       | Terminal; no saleable ownership                                                                                       |
 
 The table is the intended invariant. A transfer discrepancy or return must not create an ambiguous intermediate state. If an implementation needs additional internal transition states, document them and preserve the same externally observable guarantees.
 
@@ -190,14 +190,14 @@ Use PostgreSQL 16 integration tests; EF InMemory/SQLite are not substitutes for 
 
 The following is the recommended logical decomposition to close the identified gaps. Exact physical types, indexes, candidate keys and trigger implementation remain DATA-05 work.
 
-| Candidate table / record | Purpose | Key integrity requirements |
-|---|---|---|
-| `refurbished_unit_event` | Append-only unit registration, audited correction and lifecycle evidence not already owned by another aggregate | Unit + Company scope; actor employee; UTC timestamp; event type; reason; immutable before/after payload. Do not duplicate authoritative STOCK/SALES/FIN events. |
-| `refurbished_unit_acquisition_cost_history` | Initial acquisition cost and later corrections | Unit + Company scope; previous/new EUR amount; actor; timestamp; mandatory reason for corrections; append-only. |
-| `refurbished_unit_sale_price_history` | Initial sale price and each permitted price change | Unit + Company scope; previous/new EUR amount; actor; timestamp; mandatory reason for changes; append-only. |
-| `refurbished_unit_accessory` | Current accessory inventory for one physical unit | Unit + Company scope; predefined/custom label; INCLUDED/MISSING state; auditable edits. SaleItem stores immutable sale-time accessory snapshot. |
-| `refurbished_unit_inspection` | Existing append-only inspection evidence | Preserve checklist version/configuration and typed item results; no update/delete of historical inspections. |
-| `refurbished_unit_attribute_value` | Current typed technical attributes | One value per unit/definition; type and Company/category integrity; historical SaleItem/inspection snapshots remain independent. |
+| Candidate table / record                    | Purpose                                                                                                         | Key integrity requirements                                                                                                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `refurbished_unit_event`                    | Append-only unit registration, audited correction and lifecycle evidence not already owned by another aggregate | Unit + Company scope; actor employee; UTC timestamp; event type; reason; immutable before/after payload. Do not duplicate authoritative STOCK/SALES/FIN events. |
+| `refurbished_unit_acquisition_cost_history` | Initial acquisition cost and later corrections                                                                  | Unit + Company scope; previous/new EUR amount; actor; timestamp; mandatory reason for corrections; append-only.                                                 |
+| `refurbished_unit_sale_price_history`       | Initial sale price and each permitted price change                                                              | Unit + Company scope; previous/new EUR amount; actor; timestamp; mandatory reason for changes; append-only.                                                     |
+| `refurbished_unit_accessory`                | Current accessory inventory for one physical unit                                                               | Unit + Company scope; predefined/custom label; INCLUDED/MISSING state; auditable edits. SaleItem stores immutable sale-time accessory snapshot.                 |
+| `refurbished_unit_inspection`               | Existing append-only inspection evidence                                                                        | Preserve checklist version/configuration and typed item results; no update/delete of historical inspections.                                                    |
+| `refurbished_unit_attribute_value`          | Current typed technical attributes                                                                              | One value per unit/definition; type and Company/category integrity; historical SaleItem/inspection snapshots remain independent.                                |
 
 Avoid a generic JSON-only audit table as the sole source for acquisition cost and sale price history: those are first-class operational values with explicit query and history requirements. `refurbished_unit_event` stores REF-owned registration/correction/disposal facts only. The unit timeline is a read projection across REF, STOCK and SALES records; do not add generic polymorphic aggregate IDs or duplicate authoritative aggregate events.
 
@@ -331,7 +331,6 @@ This order is provisional: actual migration dependencies must be reconciled with
 
 The decisions in §4.3 are the selected candidate design for continued technical review. They have not yet been proven by DDL execution, EF Core model validation, migration replay or PostgreSQL concurrency tests. The next review step is to verify FK insertion order, deferred constraints, trigger lock order and header-status aggregation against the actual STOCK/SALES trigger functions. Production DDL remains unauthorized until DATA-05 approval.
 
-
 ## 4.5 Trigger and transaction integration findings
 
 Review of the current PostgreSQL trigger bodies adds the following implementation constraints to §4.3:
@@ -355,7 +354,6 @@ The first draft of §4.3 Decision E suggested storing `active_sale_item_id` on `
 4. Verify that all trigger-maintained state can be reconstructed and checked by deferred constraint triggers at transaction commit.
 5. Test migrations from the current database state, not only from an empty database, and retain the current quantity-stock invariants unchanged.
 
-
 ## 4.6 Table-level contract for the selected candidate design
 
 This section defines the minimum relational contract needed before DDL authoring. Names/types are logical unless explicitly stated; numeric money values use EUR `numeric(19,2)`, operational timestamps use `timestamp with time zone`, and IDs follow the existing bigint identity convention.
@@ -363,11 +361,13 @@ This section defines the minimum relational contract needed before DDL authoring
 ### Core unit and catalogue eligibility
 
 **`catalog_item` additive fields/keys**
+
 - `is_serialized_unit_product boolean NOT NULL`, maintained by a database trigger or generated expression supported by PostgreSQL, with a check equivalent to `kind = 'PRODUCT' AND inventory_tracking_mode = 'SERIALIZED_UNIT'`.
 - Candidate key `(id, company_id, is_serialized_unit_product)`.
 - Keep `is_quantity_tracked_product` and its existing candidate key unchanged. Enforce the two flags as mutually exclusive and consistent with the tracking mode.
 
 **`refurbished_unit`**
+
 - Identity/scope: `id`, `company_id`, `product_catalog_item_id`, nullable `current_shop_id`.
 - Physical identity: `asset_code`, nullable `manufacturer_name_normalized`, nullable `serial_number_normalized`.
 - Product details: required brand/model fields; category/typed values remain in attribute-value rows.
@@ -381,6 +381,7 @@ This section defines the minimum relational contract needed before DDL authoring
 ### SaleItem ownership and guarantee
 
 **`sale_item`**
+
 - Add nullable `refurbished_unit_id`.
 - Add candidate key `(id, sale_id, company_id, catalog_item_id, refurbished_unit_id)` for exact composite references.
 - Add a composite FK from `(refurbished_unit_id, company_id, catalog_item_id)` to `refurbished_unit(id, company_id, product_catalog_item_id)`.
@@ -388,6 +389,7 @@ This section defines the minimum relational contract needed before DDL authoring
 - Do not globally unique-index `refurbished_unit_id` on SaleItem.
 
 **`refurbished_unit_sale_ownership`**
+
 - Columns: `id`, `company_id`, `refurbished_unit_id`, `sale_item_id`, `status` (ACTIVE/COMPLETED/RELEASED/RETURNED), `claimed_at`, nullable `released_at`, `released_by_employee_id`, `release_reason`, nullable `completed_at`, nullable `returned_at`, `returned_by_employee_id` and return reference/evidence.
 - Candidate key `(id, company_id)`; unique `(sale_item_id, company_id)`.
 - Composite FK to unit `(id, company_id)`; composite FK to SaleItem `(id, company_id, refurbished_unit_id)`.
@@ -395,6 +397,7 @@ This section defines the minimum relational contract needed before DDL authoring
 - Trigger requires ACTIVE claim only for an eligible OPEN Sale/SaleItem reservation, COMPLETED only for a valid handover, RELEASED only for an allowed pre-handover cancellation with no settled payment and completed reservation release, and RETURNED only for physical receipt of the exact unit through the approved StockReturn workflow. A RETURNED claim is historical and is excluded from the active/completed partial unique index; the unit remains QUARANTINED until explicit passing inspection and RESTOCK.
 
 **`refurbished_unit_warranty`**
+
 - Columns include `id`, `company_id`, `refurbished_unit_id`, `sale_item_id`, `handover_id`, `shop_id`, `warranty_type`, `duration_months`, `starts_at`, `expires_at`, immutable `terms_snapshot` and status.
 - Add unique constraints on `sale_item_id` and `handover_id`, plus composite FKs proving the SaleItem and handover both reference the same unit and Company. Do not make `refurbished_unit_id` globally unique because a returned/restocked unit may be resold and receive a new guarantee for a new SaleItem.
 - Add Company-safe Shop FK. Create atomically with handover; immutable terms and start/expiry snapshots. The start timestamp is the actual handover timestamp.
@@ -402,6 +405,7 @@ This section defines the minimum relational contract needed before DDL authoring
 ### Reservation extension
 
 **`inventory_reservation_unit_line`**
+
 - Columns: `id`, `reservation_id`, `company_id`, `shop_id`, `sale_id`, `sale_item_id`, `refurbished_unit_id`, `status` (ACTIVE/CONSUMED/RELEASED), `created_at`, optional consume/release actor/time/reason evidence.
 - This REF path is Sale-only. Do not add ServiceOrderItem ownership without an approved business requirement.
 - Composite FKs: reservation header `(id, shop_id, company_id)`; Sale `(id, shop_id, company_id)`; SaleItem `(id, sale_id, company_id, refurbished_unit_id)`; unit `(id, company_id)`; Shop and Employee as applicable.
@@ -412,6 +416,7 @@ This section defines the minimum relational contract needed before DDL authoring
 ### Transfer extension
 
 **`stock_transfer_unit_line`**
+
 - Columns: `id`, `transfer_id`, `company_id`, `source_shop_id`, `destination_shop_id`, `refurbished_unit_id`, `status` (DRAFT/DISPATCHED/RECEIVED/CANCELLED), `received_condition`, nullable discrepancy reason/evidence, and actor/time evidence only where header-level actor/time is insufficient.
 - Composite FK to transfer header `(id, source_shop_id, destination_shop_id, company_id)`; composite FKs to unit and both Shops. Add `CLOSED_WITH_CANCELLATIONS` to the parent `stock_transfer.status` check for a fully resolved transfer containing at least one post-dispatch cancelled unit line.
 - Partial unique index on `refurbished_unit_id` where status = 'DISPATCHED'. A trigger also prevents a second active transfer line during dispatch and verifies the parent header remains eligible.
@@ -421,6 +426,7 @@ This section defines the minimum relational contract needed before DDL authoring
 ### Return extension
 
 **`stock_return_unit_line`**
+
 - Columns: `id`, `stock_return_id`, `company_id`, `shop_id`, `sale_id`, `sale_item_id`, `refurbished_unit_id`, `returned_at`, `received_by_employee_id`, `reason`, `observed_condition`, `inspection_status`, `disposition`, nullable inspector/time/reason evidence.
 - Composite FKs to return header, Sale, exact SaleItem/unit pair, Shop and employees.
 - Unique `sale_item_id` for one physical return per original sold unit. A separate unique/partial invariant prevents duplicate active intake for the same unit.
@@ -440,10 +446,10 @@ This section defines the minimum relational contract needed before DDL authoring
 
 The logical outlines in `specs/02-architecture/database-model.md` currently describe nullable exact-unit columns inside quantity reservation, movement, transfer and return lines. The selected candidate design above intentionally uses separate exact-unit child tables to preserve the deployed quantity invariants. Before any migration is authored, update those logical outlines and their relationship diagrams to match this separation, and review whether the broader stock architecture document needs corresponding wording. This is a documentation reconciliation task, not a business-rule change.
 
-
 ### Transfer header closure semantics
 
 A serialized transfer may be cancelled after dispatch but before destination receipt. The existing parent status set has no state that accurately represents a transfer with a mixture of received and cancelled lines after all lines are resolved. The candidate additive status `CLOSED_WITH_CANCELLATIONS` is therefore required for a mixed/ multi-line transfer that has no outstanding dispatched lines and at least one post-dispatch cancelled serialized line. Keep:
+
 - `CANCELLED`: draft cancelled before dispatch, with no inventory/custody effect;
 - `IN_TRANSIT`: dispatched lines remain outstanding and none have been received;
 - `PARTIALLY_RECEIVED`: at least one line received and at least one line remains outstanding;
@@ -452,10 +458,10 @@ A serialized transfer may be cancelled after dispatch but before destination rec
 
 The deferred header reconciliation must prove there are no outstanding lines for either terminal state. A cancelled serialized line must retain cancellation actor/time/reason and the unit's atomic return to AVAILABLE at origin. This is a persistence status refinement needed to represent the already-approved REF-01 cancellation rule, not a new cancellation permission.
 
-
 ### Resale after physical return
 
 REF-01 explicitly permits a returned unit to pass inspection and be explicitly restocked to AVAILABLE. Therefore:
+
 - A completed ownership claim is changed to RETURNED in the same transaction that physically receives the exact unit and moves it to QUARANTINED.
 - The RETURNED claim is retained as historical SaleItem ownership evidence but is not part of the partial unique index for current ownership.
 - A new SaleItem may reference the same unit after it is AVAILABLE again, and a new ownership claim is created only when the unit is explicitly reserved for that SaleItem.
@@ -464,12 +470,12 @@ REF-01 explicitly permits a returned unit to pass inspection and be explicitly r
 
 This supersedes the earlier candidate wording that required a single lifetime guarantee per physical unit.
 
-
 ### Handover evidence and current SALES delivery boundary
 
 The current Sale persistence exposes delivery state and actor/time at the Sale header; it does not expose per-SaleItem partial-delivery state. REF-01 permits individual-unit handover only where the shared SALES workflow supports it. The current implementation does not, so the candidate v1 physical model uses the existing whole-Sale delivery command: all refurbished units on that Sale are handed over in the same transaction. Do not invent a partial-delivery command in REF-01.
 
 Add append-only `refurbished_unit_handover` evidence rows, one for each refurbished SaleItem included in the whole-Sale delivery:
+
 - Columns: `id`, `company_id`, `sale_id`, `sale_item_id`, `refurbished_unit_id`, `shop_id`, `employee_id`, `receiver_name`, `handed_over_at`, optional handover notes.
 - Unique `sale_item_id`; composite FK to SaleItem proves the exact Sale, Company and unit; composite FKs to unit, Shop and Employee prove tenant scope.
 - Insert only in the same transaction as successful Sale delivery. Each unit must be RESERVED for that SaleItem and its ownership claim ACTIVE. The transaction writes handover evidence, consumes the unit reservation, changes ownership to COMPLETED, changes the unit to SOLD/current_shop_id NULL, and creates the guarantee.
@@ -477,7 +483,6 @@ Add append-only `refurbished_unit_handover` evidence rows, one for each refurbis
 - Guarantee references the exact handover row and SaleItem; unique handover_id and unique sale_item_id. Its unit_id is not globally unique because later legitimate resale after physical return/restock creates another handover and guarantee.
 
 If SALES later adds partial delivery, it must add a first-class SaleItem delivery state/command and revise this contract; it must not infer per-unit delivery from the Sale header timestamp.
-
 
 ### SALES integration constraints confirmed from current repositories
 
@@ -489,19 +494,18 @@ The current source confirms that both Sale cancellation and Sale delivery acquir
 - **Partial handover:** current Sale aggregate exposes only OPEN/DELIVERED at header level and the delivery command marks the whole Sale delivered. No per-SaleItem partial-delivery state exists. Therefore v1 handover is whole-Sale; all refurbished units on that Sale are handed over atomically. Do not implement partial unit handover without a separate SALES capability/spec.
 - **Transfer versus Sale locking:** transfer commands lock transfer header then unit/line; Sale-bound commands lock Sale then unit. They do not acquire each other's parent header, so this is not a lock cycle. All commands lock multiple unit rows in ascending ID order and re-read unit/reservation/ownership state after acquiring locks.
 
-
 ### Serialized transfer discrepancy evidence
 
 The existing `stock_transfer_discrepancy` table is quantity-oriented: it references `stock_transfer_line` and stores expected/observed integer quantities. Do not overload it with a serialized unit line or encode an identity mismatch as a quantity discrepancy.
 
 Add `stock_transfer_unit_discrepancy`:
+
 - Columns: `id`, `transfer_id`, `stock_transfer_unit_line_id`, `company_id`, `discrepancy_type` (IDENTITY_MISMATCH/CONDITION/DAMAGED/OTHER), expected asset-code/identity snapshot, observed asset-code/identity snapshot, expected/observed condition snapshot, reason, notes/evidence, employee_id, reported_at, status (OPEN/RESOLVED), resolved_by_employee_id, resolved_at, resolution_reason.
 - Composite FK to exact unit transfer line and parent transfer; employee FKs are Company-scoped.
 - Append-only report facts. Resolution may update only resolution fields once; the trigger protects all original report evidence and prevents reopening/deletion.
 - An OPEN IDENTITY_MISMATCH blocks receipt completion. Resolution must explicitly confirm the identity or document the authorized corrective outcome before receipt can proceed; never silently replace the expected unit reference.
 - A CONDITION/DAMAGED discrepancy must be recorded before receipt. If the observed condition is not fit for ordinary sale, receipt may complete only into QUARANTINED at the destination; the discrepancy remains linked to the receipt evidence until resolved.
 - Existing quantity discrepancy records and their arithmetic/trigger behavior remain unchanged.
-
 
 ### Return/refund independence against current STOCK return repository
 
@@ -512,7 +516,6 @@ The current quantity-return creation repository requires a settled FIN-01 refund
 - Any later refund remains a separate FIN-01 command, with allocation limited to the eligible returned SaleItem amount. A refund may exist before or after physical receipt; it never changes unit status.
 - To preserve the current quantity-return behavior, enforce that a StockReturn header contains either quantity return lines or serialized unit return lines, not both. Quantity-only headers retain the current settled-refund prerequisite; serialized-only headers use the REF-01 independent physical-return rule. A deferred header constraint validates non-empty lines and the exclusive line family.
 - The optional refund FK remains a reference to the authoritative FIN-01 PaymentTransaction. No refund amount, refund tender, allocation or parallel financial state is added to StockReturnUnitLine.
-
 
 ### Asset-code allocation and lifecycle transition enforcement
 
@@ -527,26 +530,27 @@ The current quantity-return creation repository requires a settled FIN-01 refund
 
 Use a BEFORE trigger on `refurbished_unit` to validate allowed state transitions and a deferred constraint trigger to reconcile related exact-unit children at commit. Candidate allowed transitions:
 
-| From | To | Required operation/evidence |
-|---|---|---|
-| New | AVAILABLE | Initial registration assertion; required grade and provenance/pricing; no inspection row required |
-| AVAILABLE | RESERVED | Exactly one ACTIVE reservation unit line and ACTIVE ownership claim |
-| RESERVED | AVAILABLE | Valid explicit release or pre-handover Sale cancellation; no settled payment conflict |
-| RESERVED | SOLD | Exact SaleItem handover; consume reservation, complete ownership claim, insert handover and guarantee atomically |
-| AVAILABLE | IN_TRANSIT | Valid transfer dispatch; no reservation/active Sale ownership |
-| IN_TRANSIT | AVAILABLE | Valid destination receipt with acceptable condition, or approved origin-side cancellation before destination receipt |
-| IN_TRANSIT | QUARANTINED | Valid destination receipt with recorded condition discrepancy/failure |
+| From               | To          | Required operation/evidence                                                                                                  |
+| ------------------ | ----------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| New                | AVAILABLE   | Initial registration assertion; required grade and provenance/pricing; no inspection row required                            |
+| AVAILABLE          | RESERVED    | Exactly one ACTIVE reservation unit line and ACTIVE ownership claim                                                          |
+| RESERVED           | AVAILABLE   | Valid explicit release or pre-handover Sale cancellation; no settled payment conflict                                        |
+| RESERVED           | SOLD        | Exact SaleItem handover; consume reservation, complete ownership claim, insert handover and guarantee atomically             |
+| AVAILABLE          | IN_TRANSIT  | Valid transfer dispatch; no reservation/active Sale ownership                                                                |
+| IN_TRANSIT         | AVAILABLE   | Valid destination receipt with acceptable condition, or approved origin-side cancellation before destination receipt         |
+| IN_TRANSIT         | QUARANTINED | Valid destination receipt with recorded condition discrepancy/failure                                                        |
 | AVAILABLE/RESERVED | QUARANTINED | Failed subsequent inspection/complaint disposition; any active reservation must be released or otherwise resolved atomically |
-| SOLD | QUARANTINED | Exact original SaleItem/unit physical return; ownership claim becomes RETURNED |
-| QUARANTINED | AVAILABLE | Passing subsequent inspection plus explicit RESTOCK |
-| QUARANTINED | DISPOSED | Explicit disposal with reason and employee evidence |
-| DISPOSED | — | Terminal; no outgoing transition |
+| SOLD               | QUARANTINED | Exact original SaleItem/unit physical return; ownership claim becomes RETURNED                                               |
+| QUARANTINED        | AVAILABLE   | Passing subsequent inspection plus explicit RESTOCK                                                                          |
+| QUARANTINED        | DISPOSED    | Explicit disposal with reason and employee evidence                                                                          |
+| DISPOSED           | —           | Terminal; no outgoing transition                                                                                             |
 
 The trigger must reject direct application updates that bypass the owning STOCK/SALES/REF command path. Status, current_shop_id, reservation/transfer/ownership rows and evidence must reconcile at transaction end. The initial registration exception is the only path to AVAILABLE without a prior passing inspection; later failed/incomplete inspections cannot leave the unit AVAILABLE.
 
 ### PostgreSQL test matrix additions
 
 In addition to the concurrency scenarios above, cover:
+
 - asset-code allocation is sequential and unique under concurrent registration; disposed codes are never reused;
 - SaleItem may exist unreserved with no ownership claim; two concurrent reservations for the same unit yield one success;
 - whole-Sale delivery validates quantity Product movements separately from exact-unit reservations, and atomically creates handover/guarantee rows for every refurbished SaleItem;
@@ -558,3 +562,7 @@ In addition to the concurrency scenarios above, cover:
 - identity-mismatch transfer discrepancy blocks receipt; condition discrepancy is recorded and a non-saleable unit is received into QUARANTINED;
 - serialized-only physical return succeeds without a FIN refund; quantity-only return continues to require the existing refund prerequisite; mixed quantity/unit return headers are rejected;
 - header deferred reconciliation sees both quantity and exact-unit child families and rejects empty or unresolved terminal aggregates.
+
+#### Image original and processed representation contract
+
+One uploaded photo is one logical `RefurbishedUnitImage`, regardless of how many binary representations are retained. The upload pipeline must retain the exact original upload as immutable evidence and create a separately stored, server-decoded and optimized display representation. Both representations are immutable `StoredImage` records; the logical unit-image ownership record must identify both the original and processed record explicitly. The 10-photo limit counts logical unit-image ownership records, not binary representations. The processed representation is used for routine display; historical Sale, handover, guarantee and complaint evidence must resolve to the original upload version. Content type, byte length and SHA-256 are recorded independently for each representation. No public URL or polymorphic owner key is introduced. The existing single-`StoredImageId` mapping is therefore insufficient and must be extended in the EF model and a future authorized migration before upload is enabled.

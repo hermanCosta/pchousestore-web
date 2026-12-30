@@ -6,18 +6,17 @@
 
 The model supports one Company with multiple Shops, a persistent Shop session and employee authentication per protected operation. Every payment, deposit, refund, cash movement and close is scoped to the active Shop and attributed to the employee whose fresh code/password challenge is directly validated by the backend for that operation.
 
-| Requirement | Target rule | Status |
-|---|---|---|
-| Tender methods | `CASH` and `CARD` only in v1; enabled per Shop | DECIDED |
-| Service deposits | Receive at service booking; track purpose and disposition | DECIDED |
-| Weekly refurbished instalments | Plan plus dated schedule and receipts | DECIDED; fulfillment/legal mode pending |
-| Refunds | Partial and total; `MANAGER` and `ADMIN`; original tender only | DECIDED v1 baseline |
-| Currency | EUR | DECIDED baseline |
-| Cash rounding | Optional per Shop, Ireland €0.05 cash-only rounding | DECIDED baseline |
-| Approval policy | Every refund requires a fresh `MANAGER` or `ADMIN` code/password challenge; deposit forfeiture requires `MANAGER`; no second approver | DECIDED v1 baseline |
-| VAT feature | Company-level `vat_enabled` flag; initial behavior is OFF (no VAT amount is added by the application) | NO-CHARGE SOFTWARE SETTING DECIDED; legal status/reason still OPEN |
-| Reconciliation formula | Ledger-derived per Shop/day; external accounting reconciliation deferred | Operational close defined; accountant mapping deferred |
-
+| Requirement                    | Target rule                                                                                                                           | Status                                                             |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| Tender methods                 | `CASH` and `CARD` only in v1; enabled per Shop                                                                                        | DECIDED                                                            |
+| Service deposits               | Receive at service booking; track purpose and disposition                                                                             | DECIDED                                                            |
+| Weekly refurbished instalments | Plan plus dated schedule and receipts                                                                                                 | DECIDED; fulfillment/legal mode pending                            |
+| Refunds                        | Partial and total; `MANAGER` and `ADMIN`; original tender only                                                                        | DECIDED v1 baseline                                                |
+| Currency                       | EUR                                                                                                                                   | DECIDED baseline                                                   |
+| Cash rounding                  | Optional per Shop, Ireland €0.05 cash-only rounding                                                                                   | DECIDED baseline                                                   |
+| Approval policy                | Every refund requires a fresh `MANAGER` or `ADMIN` code/password challenge; deposit forfeiture requires `MANAGER`; no second approver | DECIDED v1 baseline                                                |
+| VAT feature                    | Company-level `vat_enabled` flag; initial behavior is OFF (no VAT amount is added by the application)                                 | NO-CHARGE SOFTWARE SETTING DECIDED; legal status/reason still OPEN |
+| Reconciliation formula         | Ledger-derived per Shop/day; external accounting reconciliation deferred                                                              | Operational close defined; accountant mapping deferred             |
 
 ### Financial source evidence for cross-Shop transfer (DATA-05)
 
@@ -52,7 +51,6 @@ The Product Owner approved on 2026-11-22 a read-only reconciliation capability, 
 - A mismatch blocks only the affected financial aggregate/operation and any transfer that depends on it. Unrelated Shops and aggregates continue operating. A technical `INCOMPLETE` run does not certify the scope as reconciled; sensitive operations in an unverified affected scope must fail closed until a complete check or explicit safe validation is available.
 - Reconciliation never auto-corrects balances, inserts compensating events, changes transaction status, rewrites transfer events or deletes history. Resolution must use a separately authorized business operation or controlled data-correction procedure with its own audit trail. Re-run reconciliation afterward.
 - This is internal operational reconciliation. External accounting, bank/acquirer settlement and Irish tax/accounting mapping remain separate integrations/reviews and are not claimed by a PASSED result.
-
 
 ## 2. Ireland localization and monetary precision
 
@@ -115,6 +113,7 @@ cash_refundable_remaining =
 This rule governs the maximum refundable cash/card received. Consumer-law or contractual entitlement may require a different business resolution; the application must not pay more through the original tender than was actually received.
 
 `refundable_remaining(original, allocation) = original_allocation_received_amount - sum(PENDING and SETTLED refund allocations referencing that original allocation)`; the original transaction's overall cap is the sum of its per-allocation remaining caps.
+
 ## 3. Configurable tender methods
 
 `PaymentMethod` is a catalogue seeded with exactly two active methods in v1: `CASH` and `CARD`. `ShopPaymentMethod` enables/disables these methods per branch. Other tenders (bank transfer, store credit, cheque, online payment) are out of initial scope.
@@ -128,8 +127,6 @@ For incoming CASH, `amount_tendered` and `change_amount` are required and change
 `provider_reference` is optional for CASH and may be NULL while a CARD allocation is PENDING; it is mandatory for every SETTLED CARD allocation, including refunds. Never persist card PAN, CVV, PIN, magnetic-stripe data or reusable payment credentials. The Company uses EUR only: `currency_code` remains on the transaction as a self-describing invariant and must equal `EUR`; allocations inherit that currency and do not duplicate the column.
 
 Only a transaction in `SETTLED` state contributes to the paid balance or till. For CARD, mark the transaction `SETTLED` only after confirming approval on the external terminal. `PENDING`, `FAILED`, `VOIDED` and `REVERSED` do not count as collected money.
-
-
 
 ### Payment transaction Company and Shop attribution (approved 2026-12-02)
 
@@ -179,8 +176,6 @@ The deposit status is a derived projection, not a manually advanced state machin
 - A `SECURITY` deposit is returned when its stated purpose ends, less only documented deductions accepted in the terms and permitted by law.
 - `FORFEITED` requires a fresh `MANAGER` code/password challenge, reason, terms snapshot and documented evidence/cost. This is an explicit feature-specific restriction; `ADMIN` cannot forfeit deposits. No second approver is required.
 - Deposit amount reconciliation: `available_held = settled_receipts - applied - settled_refunds - approved_forfeitures`.
-
-
 
 ### Derived deposit status and operational review flag (lifecycle review approved 2026-11-22)
 
@@ -408,10 +403,8 @@ The product-owner requested no VAT charge by the application for now: `vat_enabl
 - Central Bank of Ireland, [Rounding](https://www.centralbank.ie/consumer-hub/notes-and-coins/rounding) — voluntary €0.05 rounding for cash totals only; card/electronic transactions and unrounded VAT treatment are unaffected.
 - Central Bank of Ireland, [Short-term credit](https://www.centralbank.ie/consumer-hub/short-term-credit) — instalment sales may fall within regulated short-term credit depending on the arrangement; review classification and authorisation before enabling early handover.
 
-
 ### Irish VAT configuration reference
 
 The system includes a Company-level enable/disable flag but does not assume the Company is registered, exempt or outside scope. The applicable treatment and effective-dated rates must be reviewed against current [Irish Revenue VAT rates](https://www.revenue.ie/en/vat/vat-rates/search-vat-rates/current-vat-rates.aspx) and the Company's actual circumstances by an Irish tax professional before `setup_status` can be marked `READY`. Do not copy a current rate into constants or use `vat_enabled=false` as a legal conclusion.
-
 
 See the [consolidated product-owner decision register](product-owner-decisions.md) for confirmed choices and remaining questions.

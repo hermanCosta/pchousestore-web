@@ -80,7 +80,6 @@ The following are product-owner decisions for the new system, not claims about l
 
 The precise requirements and remaining decisions are documented in [Architecture Decision Records](../02-architecture/architecture-decisions.md), [Target Domain Model](../02-architecture/domain-model.md) and [Relational Database Model](../02-architecture/database-model.md).
 
-
 - **DECIDED — Service parts procurement:** when a required product part is unavailable or only partly available, the order can enter `AWAITING_PARTS`. Available quantities are reserved; shortages are tracked in a Shop-wide Service Parts Purchase Queue through multiple `ServiceProcurementRequest` rounds per ServiceOrder, with line-level reference images, source/order links, expected delivery dates and tracking links. Partial receipts post only actual received stock and reserve allocated quantities. When all blocking requirements are reserved, an employee explicitly resumes repair to `IN_PROGRESS`. Supplier payment/AP and supplier-return handling remain outside initial scope.
 
 See [Service Parts Procurement Workflow](../02-architecture/service-parts-procurement.md), [Service Parts Purchase Queue](../02-architecture/service-procurement-queue.md), and ADR-013/ADR-014 for the target design.

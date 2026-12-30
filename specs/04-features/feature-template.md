@@ -9,13 +9,13 @@ Describe the business outcome and explicit boundaries.
 
 ## 2. Legacy references
 
-| Type | Path | Class/method | Evidence |
-|---|---|---|---|
-| Swing View | | | |
-| Controller | | | |
-| DAO | | | |
-| Model | | | |
-| Enum/config/report | | | |
+| Type               | Path | Class/method | Evidence |
+| ------------------ | ---- | ------------ | -------- |
+| Swing View         |      |              |          |
+| Controller         |      |              |          |
+| DAO                |      |              |          |
+| Model              |      |              |          |
+| Enum/config/report |      |              |          |
 
 ## 3. Existing behavior (CONFIRMED)
 
@@ -23,9 +23,9 @@ Document only behavior directly supported by source evidence.
 
 ## 4. Business rules
 
-| ID | Rule | Evidence | Status |
-|---|---|---|---|
-| BR-01 | | | OPEN |
+| ID    | Rule | Evidence | Status |
+| ----- | ---- | -------- | ------ |
+| BR-01 |      |          | OPEN   |
 
 ## 5. Proposed redesign (REDESIGN)
 

@@ -10,6 +10,7 @@
 The review inspected the legacy Java model, enum, DAO, controller and Swing view files related to ServiceOrders, product/service catalogue, payments, refunds and Notes. Findings below describe behavior visible in those source files. A missing feature means it was not found in the inspected repository tree and code paths; it is not a claim about undocumented manual business practices.
 
 Key source files:
+
 - [OrderStatus.java](https://github.com/hermanCosta/pchousestoremvn/blob/main/src/main/java/com/pchouse/pchousestoremvn/enums/OrderStatus.java)
 - [ServiceOrder.java](https://github.com/hermanCosta/pchousestoremvn/blob/main/src/main/java/com/pchouse/pchousestoremvn/models/ServiceOrder.java)
 - [ServiceOrderProdServ.java](https://github.com/hermanCosta/pchousestoremvn/blob/main/src/main/java/com/pchouse/pchousestoremvn/models/ServiceOrderProdServ.java)
@@ -72,19 +73,19 @@ Key source files:
 
 ## 3. Reconciliation with approved target behavior
 
-| Area | Confirmed legacy behavior | Approved target behavior |
-|---|---|---|
-| Initial status | New order starts `IN_PROGRESS` | Booking starts `CREATED`; explicit Start Work moves to `IN_PROGRESS` |
-| Parts shortage | No dedicated reservation/shortage lifecycle found | `AWAITING_PARTS`, explicit partial reservation and explicit resume |
-| Stock quantity | Product quantity manually maintained in catalogue | Shop-scoped stock ledger, movements and derived availability |
-| Reservation | Not found in reviewed legacy code | Explicit employee-authorized reserve/release; receipt never auto-reserves |
-| Stock deduction | No automatic deduction found in reviewed ServiceOrder/Sale line persistence | Consume reserved parts atomically when ServiceOrder is fully settled |
-| Product/service lines | DAO supports deletion/replacement without a lifecycle lock | Editing locked after first reservation or first payment |
-| Fixed order payment | Payment DAO sets status `PICKED` | Financial settlement and physical handover are separate |
-| Not-fixed pickup | Pickup timestamp persisted; method does not explicitly set `PICKED` | Explicit `NOT_FIXED -> PICKED`; outstanding balance may remain |
-| Refund | Full-order refund action visible from Picked view; sets `REFUNDED` | Refund is a financial event, not a lifecycle status; Manager/Admin only |
-| Cancellation | Enum value exists; no operational cancellation path identified | Explicit eligible cancellation with atomic reservation release; no automatic refund |
-| Notes | Separate notes table, often written in a separate transaction | Append-only Notes/event traceability committed atomically with successful action |
+| Area                  | Confirmed legacy behavior                                                   | Approved target behavior                                                            |
+| --------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Initial status        | New order starts `IN_PROGRESS`                                              | Booking starts `CREATED`; explicit Start Work moves to `IN_PROGRESS`                |
+| Parts shortage        | No dedicated reservation/shortage lifecycle found                           | `AWAITING_PARTS`, explicit partial reservation and explicit resume                  |
+| Stock quantity        | Product quantity manually maintained in catalogue                           | Shop-scoped stock ledger, movements and derived availability                        |
+| Reservation           | Not found in reviewed legacy code                                           | Explicit employee-authorized reserve/release; receipt never auto-reserves           |
+| Stock deduction       | No automatic deduction found in reviewed ServiceOrder/Sale line persistence | Consume reserved parts atomically when ServiceOrder is fully settled                |
+| Product/service lines | DAO supports deletion/replacement without a lifecycle lock                  | Editing locked after first reservation or first payment                             |
+| Fixed order payment   | Payment DAO sets status `PICKED`                                            | Financial settlement and physical handover are separate                             |
+| Not-fixed pickup      | Pickup timestamp persisted; method does not explicitly set `PICKED`         | Explicit `NOT_FIXED -> PICKED`; outstanding balance may remain                      |
+| Refund                | Full-order refund action visible from Picked view; sets `REFUNDED`          | Refund is a financial event, not a lifecycle status; Manager/Admin only             |
+| Cancellation          | Enum value exists; no operational cancellation path identified              | Explicit eligible cancellation with atomic reservation release; no automatic refund |
+| Notes                 | Separate notes table, often written in a separate transaction               | Append-only Notes/event traceability committed atomically with successful action    |
 
 ## 4. Decisions and implementation implications
 

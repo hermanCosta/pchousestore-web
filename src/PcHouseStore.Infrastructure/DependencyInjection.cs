@@ -30,9 +30,15 @@ using PcHouseStore.Application.Finance.Refunds;
 using PcHouseStore.Application.Stock.Returns;
 using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Application.Finance.Reconciliation;
+using PcHouseStore.Application.Refurbished.Registration;
+using PcHouseStore.Application.Refurbished.Listing;
+using PcHouseStore.Application.Refurbished.Details;
+using PcHouseStore.Application.Refurbished.Inspections;
 using PcHouseStore.Infrastructure.Persistence;
 using PcHouseStore.Infrastructure.Persistence.Queries;
 using PcHouseStore.Infrastructure.Persistence.Repositories;
+using PcHouseStore.Infrastructure.Media;
+using PcHouseStore.Application.Refurbished.Images;
 
 namespace PcHouseStore.Infrastructure;
 
@@ -46,6 +52,7 @@ public static class DependencyInjection
         if (string.IsNullOrWhiteSpace(connectionString))
             throw new InvalidOperationException("ConnectionStrings:PcHouseStore is required.");
 
+        services.AddSingleton<IRefurbishedUnitImageProcessor, RefurbishedUnitImageProcessor>();
         services.AddDbContext<PcHouseStoreDbContext>(options =>
             options.UseNpgsql(connectionString).UseOpenIddict());
         services.AddDataProtection();
@@ -57,6 +64,12 @@ public static class DependencyInjection
         services.AddScoped<IServiceOrderHistoryRepository>(provider =>
             provider.GetRequiredService<ServiceOrderHistoryRepository>());
         services.AddScoped<IServiceOrderCreationRepository, ServiceOrderCreationRepository>();
+        services.AddScoped<IRefurbishedUnitRegistrationRepository, RefurbishedUnitRegistrationRepository>();
+        services.AddScoped<IRefurbishedUnitListRepository, RefurbishedUnitListRepository>();
+        services.AddScoped<IRefurbishedUnitDetailsRepository, RefurbishedUnitDetailsRepository>();
+        services.AddScoped<IRefurbishedUnitInspectionRepository, RefurbishedUnitInspectionRepository>();
+        services.AddScoped<IRefurbishedUnitImageUploadRepository, RefurbishedUnitImageUploadRepository>();
+        services.AddScoped<IRefurbishedUnitImageQueryRepository, RefurbishedUnitImageQueryRepository>();
         services.AddScoped<IServiceOrderEditRepository, ServiceOrderEditRepository>();
         services.AddScoped<ISaleCreationRepository, SaleCreationRepository>();
         services.AddScoped<IPaymentReceiptRepository, PaymentReceiptRepository>();

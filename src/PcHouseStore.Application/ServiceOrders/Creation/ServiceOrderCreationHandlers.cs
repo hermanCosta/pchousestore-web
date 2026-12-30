@@ -115,7 +115,7 @@ public sealed class ServiceOrderCreationCommandHandler(
                     EmployeeProtectedOperation.ServiceOrderCreate,
                     cancellationToken);
             }
-            catch (EmployeeCredentialChallengeException exception)
+            catch (ServiceOrderCreationEmployeeCredentialChallengeException exception)
             {
                 throw new ServiceOrderCreationException(exception.Code, exception.Message, exception.StatusCode);
             }
@@ -140,7 +140,7 @@ public sealed class ServiceOrderCreationCommandHandler(
     }
 }
 
-public sealed class EmployeeCredentialChallengeException(
+public sealed class ServiceOrderCreationEmployeeCredentialChallengeException(
     string code,
     string message,
     int statusCode) : Exception(message)

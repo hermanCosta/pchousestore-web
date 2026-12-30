@@ -92,17 +92,17 @@ Every movement requires a reason, business date, employee actor, fresh employee 
 
 ## 8. Numerical example
 
-| Component | Amount |
-|---|---:|
-| Opening float | €150.00 |
-| Settled cash receipts (sales + cash deposits, net of change) | +€425.50 |
-| Cash in | +€20.00 |
-| Cash out | -€15.00 |
-| Cash refunds/deposit refunds | -€12.50 |
-| Safe drop | -€100.00 |
-| **Expected cash** | **€468.00** |
-| Physical counted cash | €465.00 |
-| **Variance** | **-€3.00** |
+| Component                                                    |      Amount |
+| ------------------------------------------------------------ | ----------: |
+| Opening float                                                |     €150.00 |
+| Settled cash receipts (sales + cash deposits, net of change) |    +€425.50 |
+| Cash in                                                      |     +€20.00 |
+| Cash out                                                     |     -€15.00 |
+| Cash refunds/deposit refunds                                 |     -€12.50 |
+| Safe drop                                                    |    -€100.00 |
+| **Expected cash**                                            | **€468.00** |
+| Physical counted cash                                        |     €465.00 |
+| **Variance**                                                 |  **-€3.00** |
 
 Card receipts of €300.00 and bank transfers of €80.00 are listed in electronic tender totals, not the cash drawer formula.
 

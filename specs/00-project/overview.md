@@ -20,6 +20,7 @@ The current product is a Java desktop application built with Swing, Maven, Jakar
 ## 3. Target stack
 
 ### Frontend
+
 - React
 - TypeScript with strict mode
 - Vite
@@ -27,17 +28,20 @@ The current product is a Java desktop application built with Swing, Maven, Jakar
 - TanStack Query
 
 ### Backend
+
 - .NET 10
 - ASP.NET Core Web API
 - Entity Framework Core
 - FluentValidation (subject to final dependency review)
 
 ### Persistence
+
 - MySQL
 - EF Core migrations
 - Monetary precision with DECIMAL columns and C# decimal values
 
 ### Tests
+
 - xUnit
 - ASP.NET Core integration tests
 - Vitest
@@ -81,7 +85,6 @@ The proposed conceptual and relational models are DRAFT, not yet approved for pr
 - Business-critical workflows are validated before release.
 - Secrets are not stored in source code.
 
-
 ## Additional product-owner decisions (v13)
 
 - Employee passwords and Company-wide `MANAGER`/`TECHNICIAN` roles work across all Shops. Each protected operation still requires a fresh employee password challenge; the ShopSession remains employee-free.
@@ -91,6 +94,5 @@ The proposed conceptual and relational models are DRAFT, not yet approved for pr
 - Supplier purchases need no second manager approval; multiple private image uploads are supported for procurement requests and refurbished units.
 - The stock deduction trigger is full payment settlement (balance due reaches zero); quantity-tracked inventory may become negative.
 - Employee password credentials and MANAGER/TECHNICIAN roles are global across all Shops; the employee is re-authenticated for each protected operation.
-
 
 See [Product-owner decisions and remaining questions](../02-architecture/product-owner-decisions.md) for the authoritative consolidated register.

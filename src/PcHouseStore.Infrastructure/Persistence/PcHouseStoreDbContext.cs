@@ -11,6 +11,19 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
     public DbSet<PersonRecord> People => Set<PersonRecord>();
     public DbSet<CustomerRecord> Customers => Set<CustomerRecord>();
     public DbSet<DeviceRecord> Devices => Set<DeviceRecord>();
+    public DbSet<RefurbishedConditionGradeRecord> RefurbishedConditionGrades => Set<RefurbishedConditionGradeRecord>();
+    public DbSet<RefurbishedUnitAssetCodeCounterRecord> RefurbishedUnitAssetCodeCounters => Set<RefurbishedUnitAssetCodeCounterRecord>();
+    public DbSet<RefurbishedUnitRecord> RefurbishedUnits => Set<RefurbishedUnitRecord>();
+    public DbSet<ProductAttributeDefinitionRecord> ProductAttributeDefinitions => Set<ProductAttributeDefinitionRecord>();
+    public DbSet<RefurbishedUnitAttributeValueRecord> RefurbishedUnitAttributeValues => Set<RefurbishedUnitAttributeValueRecord>();
+    public DbSet<RefurbishedUnitAccessoryRecord> RefurbishedUnitAccessories => Set<RefurbishedUnitAccessoryRecord>();
+    public DbSet<RefurbishedUnitEventRecord> RefurbishedUnitEvents => Set<RefurbishedUnitEventRecord>();
+    public DbSet<RefurbishedUnitAcquisitionCostHistoryRecord> RefurbishedUnitAcquisitionCostHistory => Set<RefurbishedUnitAcquisitionCostHistoryRecord>();
+    public DbSet<RefurbishedUnitSalePriceHistoryRecord> RefurbishedUnitSalePriceHistory => Set<RefurbishedUnitSalePriceHistoryRecord>();
+    public DbSet<RefurbishedInspectionChecklistRecord> RefurbishedInspectionChecklists => Set<RefurbishedInspectionChecklistRecord>();
+    public DbSet<RefurbishedUnitInspectionRecord> RefurbishedUnitInspections => Set<RefurbishedUnitInspectionRecord>();
+    public DbSet<StoredImageRecord> StoredImages => Set<StoredImageRecord>();
+    public DbSet<RefurbishedUnitImageRecord> RefurbishedUnitImages => Set<RefurbishedUnitImageRecord>();
     public DbSet<ServiceOrderRecord> ServiceOrders => Set<ServiceOrderRecord>();
     public DbSet<ServiceOrderItemRecord> ServiceOrderItems => Set<ServiceOrderItemRecord>();
     public DbSet<ServiceOrderFaultRecord> ServiceOrderFaults => Set<ServiceOrderFaultRecord>();
@@ -110,11 +123,25 @@ public sealed class PcHouseStoreDbContext(DbContextOptions<PcHouseStoreDbContext
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
         var inventoryMovementChanged = ChangeTracker.Entries<InventoryMovementRecord>()
             .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedUnitEventChanged = ChangeTracker.Entries<RefurbishedUnitEventRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedAcquisitionCostHistoryChanged = ChangeTracker.Entries<RefurbishedUnitAcquisitionCostHistoryRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedSalePriceHistoryChanged = ChangeTracker.Entries<RefurbishedUnitSalePriceHistoryRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedInspectionChanged = ChangeTracker.Entries<RefurbishedUnitInspectionRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedUnitDeleted = ChangeTracker.Entries<RefurbishedUnitRecord>()
+            .Any(entry => entry.State == EntityState.Deleted);
+        var storedImageChanged = ChangeTracker.Entries<StoredImageRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
+        var refurbishedUnitImageChanged = ChangeTracker.Entries<RefurbishedUnitImageRecord>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted);
 
-        if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
+        if (historyChanged || eventChanged || depositApplicationChanged || depositEventChanged || transferEventChanged || transferFinancialEventChanged || inventoryMovementChanged || saleEventChanged || refurbishedUnitEventChanged || refurbishedAcquisitionCostHistoryChanged || refurbishedSalePriceHistoryChanged || refurbishedInspectionChanged || refurbishedUnitDeleted || storedImageChanged || refurbishedUnitImageChanged || dailyClosingDeleted || dailyClosingInvalidUpdate || cashCountChanged || cashMovementChanged || closingCorrectionChanged)
         {
             throw new InvalidOperationException(
-                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, ServiceDepositEvent, transfer audit/financial event InventoryMovement, SaleEvent, DailyClosingCashCount, CashMovement and DailyClosingCorrection records are append-only. DailyClosing may transition only once from OPEN to CLOSED.");
+                "ServiceOrderHistory, ServiceOrderEvent, DepositApplication, ServiceDepositEvent, transfer audit/financial event InventoryMovement, SaleEvent, RefurbishedUnitEvent, RefurbishedUnitAcquisitionCostHistory, RefurbishedUnitSalePriceHistory, RefurbishedUnitInspection and RefurbishedUnit cannot be physically deleted, StoredImage and RefurbishedUnitImage evidence are immutable, DailyClosingCashCount, CashMovement and DailyClosingCorrection records are append-only. DailyClosing may transition only once from OPEN to CLOSED.");
         }
     }
 

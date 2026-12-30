@@ -2,73 +2,72 @@
 
 **Status:** DRAFT / DISCOVERY
 
-| Area | Scenario | Expected verification |
-|---|---|---|
-| Shop scope | A session opened for Shop A requests or mutates operational records from Shop B | Access denied or not found; no cross-shop operational access |
-| Customer | Create customer with existing phone in same company | Duplicate resolution follows approved rule |
-| Catalog | Search product by name, price and note | Shared Company catalogue is visible from authorized Shops |
-| Sale | Add multiple line items and quantities | Correct line totals and sale total using decimal arithmetic |
-| Payment | Cash exact amount | No change, correct ledger values |
-| Payment | Cash overpayment | Correct change and net drawer movement |
-| Payment | Card-only | Correct card settlement total |
-| Payment | Combined card + cash | Gross sale counted exactly once; cash/card split reconciles |
-| Payment | Underpayment | Rejected unless approved deposit/installment path |
-| Refund | Sale refund by cash/card | Net totals decrease by refund amount |
-| Refund | Service-order refund by cash/card | Net totals decrease by refund amount; note linked to the order |
-| Deposits | Service booking receives part-preorder deposit | Receipt is recorded at booking; no stock deduction; held balance is visible |
-| Deposits | Apply only part of a held deposit to an order item | Service balance reduces by applied amount only; residual deposit remains held |
-| Deposits | Refund or forfeit deposit | Tender/payment and deposit-event ledgers reconcile; forfeiture requires configured approval |
-| Instalments | Weekly refurbished sale plan | Schedule totals match agreed price, due dates are weekly and receipts allocate exactly once |
-| Instalments | Pay one schedule row in multiple receipts | Paid/outstanding amounts remain correct and idempotent |
-| Instalments | Layaway unit before final payment | Exact refurbished unit remains RESERVED; no handover or stock consumption |
-| Instalments | Early handover credit-sale plan without compliance gate | Rejected; no stock/payment side effects |
-| Refunds | Partial refund followed by another partial refund | Cumulative amount never exceeds original settled receipt |
-| Refunds | Full refund after earlier partial refund | Only remaining refundable amount is paid out |
-| Refunds | Financial refund without physical return | No stock movement occurs |
-| Tender methods | Disable a tender method for a Shop | New allocations using that method are rejected; history remains reportable |
-| Ireland | Cash rounding enabled for eligible €10.22 bill | Rounds final cash total to €10.20; adjustment recorded; price/tax base unchanged |
-| Ireland | Card/bank transfer or mixed tender | No cash rounding |
-| Service order | Open with customer, device, item and fault | Persist all associations atomically |
-| Service order | Invalid status transition | Rejected with no partial update |
-| Service order | Status change plus note | Both persist or neither persists |
-| Service order | Pickup from FIXED after full settlement | Lifecycle becomes PICKED; technical outcome remains FIXED; no second stock movement or reservation mutation |
-| Service order | Pickup from FIXED with outstanding balance | Pickup succeeds; financial balance and active reservations remain unchanged |
-| Service order | Pickup from NOT_FIXED with used and unused reserved parts | Used quantity posts SERVICE_ORDER_OUT; unused reservation is released without movement; all effects are atomic |
-| Service order | Pickup from NOT_FIXED with zero parts used | All active reservations are released; no stock movement is posted |
-| Service order | Pickup from NOT_FIXED with no active reservations | Pickup succeeds without a stock-disposition step or stock writes |
-| Inventory | Reserve a whole product quantity | Reserved increases, on-hand stays unchanged, available decreases |
-| Inventory | Try fractional product quantity | Rejected by API/domain validation |
-| Inventory | Cancel/release reservation | Reserved decreases, on-hand unchanged; no inbound movement |
-| Inventory | Pay after reservation was released | Settlement is allowed; deduction posts the full quantity and may make on-hand/available negative |
-| Inventory | Settle sale with active reservation | Reservation consumed first; full quantity deducted once; negative signed balance is retained if shortage remains |
-| Inventory | Mark service order FIXED | Product reservation remains active; no stock movement |
-| Inventory | Fully settle service order while it remains FIXED, then move to PICKED | Reserved product quantities are consumed at settlement once; later PICKED causes no second movement |
-| Inventory | Partial payment on service order | No stock consumption; full balance settlement consumes reserved parts even before later pickup/collection |
-| Inventory | Cancel unpaid sale/order | Active reservations released; no stock return movement |
-| Inventory | REFUNDED/CANCELLED after consumption | Only selected product lines/quantities are restocked |
-| Inventory | Select more quantity to return than consumed net of prior returns | Rejected under concurrency-safe validation |
-| Inventory | Attempt negative availability | Allowed for quantity-tracked products; balance remains signed and deficit appears in reports; reservation counter remains non-negative |
-| Transfer | Dispatch between two Shops | Source on-hand decreases, destination unchanged, quantity is in transit |
-| Transfer | Receive full/partial transfer | Destination on-hand increases by actual quantity only; status updated |
-| Transfer | Transfer to same Shop or another Company | Rejected |
-| Transfer | Cancel after dispatch | Status-only cancellation rejected; reverse transfer required |
-| Refurbishment | Create PC/console/TV category and attributes | Category/spec fields are data-configurable without schema change |
-| Refurbishment | Register refurbished physical unit | One asset/unit code; own serial, condition, technical values and multiple private images |
-| Refurbishment | Reserve/sell/transfer/refund serialized unit | Exact physical unit identity and state are preserved; quantity always one; no negative phantom unit; 12-month commercial guarantee begins at customer handover |
-| Cash | Cash-in and cash-out | Included correctly in expected drawer balance |
-| Closing | Close a date twice | Second close rejected for correct business scope |
-| Closing | Service-order payments included | Reconciliation includes service payments |
-| Closing | Same business date across multiple Shops | Each Shop can close independently for that date; closing Shop A does not block Shop B |
-| Reports | Daily closing | Totals reconcile with transaction ledger and cash movements |
-| Security | Login failure/credential stuffing | Source/network endpoint rate limits enforced; repeated failures never lock/disable credentials or create credential-specific rejection windows |
-| Security | Sensitive operation | Actor and audit trail are recorded |
+| Area           | Scenario                                                                        | Expected verification                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Shop scope     | A session opened for Shop A requests or mutates operational records from Shop B | Access denied or not found; no cross-shop operational access                                                                                                   |
+| Customer       | Create customer with existing phone in same company                             | Duplicate resolution follows approved rule                                                                                                                     |
+| Catalog        | Search product by name, price and note                                          | Shared Company catalogue is visible from authorized Shops                                                                                                      |
+| Sale           | Add multiple line items and quantities                                          | Correct line totals and sale total using decimal arithmetic                                                                                                    |
+| Payment        | Cash exact amount                                                               | No change, correct ledger values                                                                                                                               |
+| Payment        | Cash overpayment                                                                | Correct change and net drawer movement                                                                                                                         |
+| Payment        | Card-only                                                                       | Correct card settlement total                                                                                                                                  |
+| Payment        | Combined card + cash                                                            | Gross sale counted exactly once; cash/card split reconciles                                                                                                    |
+| Payment        | Underpayment                                                                    | Rejected unless approved deposit/installment path                                                                                                              |
+| Refund         | Sale refund by cash/card                                                        | Net totals decrease by refund amount                                                                                                                           |
+| Refund         | Service-order refund by cash/card                                               | Net totals decrease by refund amount; note linked to the order                                                                                                 |
+| Deposits       | Service booking receives part-preorder deposit                                  | Receipt is recorded at booking; no stock deduction; held balance is visible                                                                                    |
+| Deposits       | Apply only part of a held deposit to an order item                              | Service balance reduces by applied amount only; residual deposit remains held                                                                                  |
+| Deposits       | Refund or forfeit deposit                                                       | Tender/payment and deposit-event ledgers reconcile; forfeiture requires configured approval                                                                    |
+| Instalments    | Weekly refurbished sale plan                                                    | Schedule totals match agreed price, due dates are weekly and receipts allocate exactly once                                                                    |
+| Instalments    | Pay one schedule row in multiple receipts                                       | Paid/outstanding amounts remain correct and idempotent                                                                                                         |
+| Instalments    | Layaway unit before final payment                                               | Exact refurbished unit remains RESERVED; no handover or stock consumption                                                                                      |
+| Instalments    | Early handover credit-sale plan without compliance gate                         | Rejected; no stock/payment side effects                                                                                                                        |
+| Refunds        | Partial refund followed by another partial refund                               | Cumulative amount never exceeds original settled receipt                                                                                                       |
+| Refunds        | Full refund after earlier partial refund                                        | Only remaining refundable amount is paid out                                                                                                                   |
+| Refunds        | Financial refund without physical return                                        | No stock movement occurs                                                                                                                                       |
+| Tender methods | Disable a tender method for a Shop                                              | New allocations using that method are rejected; history remains reportable                                                                                     |
+| Ireland        | Cash rounding enabled for eligible €10.22 bill                                  | Rounds final cash total to €10.20; adjustment recorded; price/tax base unchanged                                                                               |
+| Ireland        | Card/bank transfer or mixed tender                                              | No cash rounding                                                                                                                                               |
+| Service order  | Open with customer, device, item and fault                                      | Persist all associations atomically                                                                                                                            |
+| Service order  | Invalid status transition                                                       | Rejected with no partial update                                                                                                                                |
+| Service order  | Status change plus note                                                         | Both persist or neither persists                                                                                                                               |
+| Service order  | Pickup from FIXED after full settlement                                         | Lifecycle becomes PICKED; technical outcome remains FIXED; no second stock movement or reservation mutation                                                    |
+| Service order  | Pickup from FIXED with outstanding balance                                      | Pickup succeeds; financial balance and active reservations remain unchanged                                                                                    |
+| Service order  | Pickup from NOT_FIXED with used and unused reserved parts                       | Used quantity posts SERVICE_ORDER_OUT; unused reservation is released without movement; all effects are atomic                                                 |
+| Service order  | Pickup from NOT_FIXED with zero parts used                                      | All active reservations are released; no stock movement is posted                                                                                              |
+| Service order  | Pickup from NOT_FIXED with no active reservations                               | Pickup succeeds without a stock-disposition step or stock writes                                                                                               |
+| Inventory      | Reserve a whole product quantity                                                | Reserved increases, on-hand stays unchanged, available decreases                                                                                               |
+| Inventory      | Try fractional product quantity                                                 | Rejected by API/domain validation                                                                                                                              |
+| Inventory      | Cancel/release reservation                                                      | Reserved decreases, on-hand unchanged; no inbound movement                                                                                                     |
+| Inventory      | Pay after reservation was released                                              | Settlement is allowed; deduction posts the full quantity and may make on-hand/available negative                                                               |
+| Inventory      | Settle sale with active reservation                                             | Reservation consumed first; full quantity deducted once; negative signed balance is retained if shortage remains                                               |
+| Inventory      | Mark service order FIXED                                                        | Product reservation remains active; no stock movement                                                                                                          |
+| Inventory      | Fully settle service order while it remains FIXED, then move to PICKED          | Reserved product quantities are consumed at settlement once; later PICKED causes no second movement                                                            |
+| Inventory      | Partial payment on service order                                                | No stock consumption; full balance settlement consumes reserved parts even before later pickup/collection                                                      |
+| Inventory      | Cancel unpaid sale/order                                                        | Active reservations released; no stock return movement                                                                                                         |
+| Inventory      | REFUNDED/CANCELLED after consumption                                            | Only selected product lines/quantities are restocked                                                                                                           |
+| Inventory      | Select more quantity to return than consumed net of prior returns               | Rejected under concurrency-safe validation                                                                                                                     |
+| Inventory      | Attempt negative availability                                                   | Allowed for quantity-tracked products; balance remains signed and deficit appears in reports; reservation counter remains non-negative                         |
+| Transfer       | Dispatch between two Shops                                                      | Source on-hand decreases, destination unchanged, quantity is in transit                                                                                        |
+| Transfer       | Receive full/partial transfer                                                   | Destination on-hand increases by actual quantity only; status updated                                                                                          |
+| Transfer       | Transfer to same Shop or another Company                                        | Rejected                                                                                                                                                       |
+| Transfer       | Cancel after dispatch                                                           | Status-only cancellation rejected; reverse transfer required                                                                                                   |
+| Refurbishment  | Create PC/console/TV category and attributes                                    | Category/spec fields are data-configurable without schema change                                                                                               |
+| Refurbishment  | Register refurbished physical unit                                              | One asset/unit code; own serial, condition, technical values and multiple private images                                                                       |
+| Refurbishment  | Reserve/sell/transfer/refund serialized unit                                    | Exact physical unit identity and state are preserved; quantity always one; no negative phantom unit; 12-month commercial guarantee begins at customer handover |
+| Cash           | Cash-in and cash-out                                                            | Included correctly in expected drawer balance                                                                                                                  |
+| Closing        | Close a date twice                                                              | Second close rejected for correct business scope                                                                                                               |
+| Closing        | Service-order payments included                                                 | Reconciliation includes service payments                                                                                                                       |
+| Closing        | Same business date across multiple Shops                                        | Each Shop can close independently for that date; closing Shop A does not block Shop B                                                                          |
+| Reports        | Daily closing                                                                   | Totals reconcile with transaction ledger and cash movements                                                                                                    |
+| Security       | Login failure/credential stuffing                                               | Source/network endpoint rate limits enforced; repeated failures never lock/disable credentials or create credential-specific rejection windows                 |
+| Security       | Sensitive operation                                                             | Actor and audit trail are recorded                                                                                                                             |
 
 - **OAuth/OIDC Shop API security:** React completes Authorization Code + PKCE S256 using a registered redirect URI; wrong verifier, replayed code, wrong issuer/audience/signature, expired/not-yet-valid token or missing `shop.api` scope is rejected.
 - **Shop-only token identity:** access/ID tokens contain the Shop principal and active ShopSession context but no EmployeeId, employee code or employee role; a revoked ShopSession is rejected before token expiry.
 - **Employee challenge isolation:** a valid Shop bearer token alone cannot commit a feature-protected business operation. The backend freshly validates the acting employee's code/password, active status, Company membership and feature-specific permission for each operation; no one-use authorization token/entity/endpoint is issued, persisted, consumed or reused. Raw credentials never enter logs, request hashes, idempotency snapshots or audit payloads.
 - **OAuth prohibited flows:** Implicit and Resource Owner Password Credentials grants are unavailable; no client secret or raw token is present in the React bundle, storage, logs or analytics.
 - **Refresh-token rotation:** if refresh tokens are enabled, each successful refresh invalidates the prior token; reuse of an invalidated token revokes the token family.
-
 
 ## ServiceOrder Pickup API and transaction regression tests
 
@@ -110,7 +109,6 @@
 - **Shop authentication / employee attribution:** a Shop login creates a ShopSession with no EmployeeId; the same Company-wide employee credentials work in all Shops; profiles are `EMPLOYEE`, `MANAGER` and `ADMIN`; two employees can complete separate operations within the same ShopSession; each protected operation validates a fresh employee code/password directly against the active employee, Company membership and action permission. No employee authorization token is issued or replayed.
 - **Shop/date closing:** enforce `UNIQUE(ShopId, BusinessDate)`; the same date can be closed once in each Shop. Test concurrent attempts to close the same Shop/date (exactly one succeeds), successful closes for two different Shops on the same date, and exclusion of transactions/cash movements from other Shops.
 
-
 - **Refurbished commercial guarantee:** every sold refurbished physical unit receives exactly one 12-calendar-month commercial guarantee starting at recorded customer handover; reservation, booking, quote and deposit timestamps do not start the term. The customer-facing terms never imply that statutory Irish consumer rights are limited or replaced.
 - **VAT feature switch:** Company-level `vat_enabled` is switchable on/off; default false and setup `NOT_REVIEWED`; disabled flag is not interpreted as a legal exemption; tax calculation/document finalization requires reviewed configuration.
 
@@ -146,7 +144,6 @@
 - EUR amount persistence uses decimal arithmetic and two decimal currency precision. Cash rounding is a separate signed adjustment, voluntary/Shop-configured and only for eligible final cash amounts. VAT tests cover Company feature toggle, tax setup READY gate, effective-date selection and historical tax snapshots.
 - Cash drawer calculations include cash deposit receipts/refunds; electronic tender and provider payout/fees are reconciled separately.
 
-
 ## New decision-specific tests — v11
 
 - One Company-wide Employee record/password can authorize actions in every Shop; no per-Shop employee duplicate is created.
@@ -167,7 +164,6 @@
 - `vat_enabled` can be toggled at Company level. The default is false and tax setup remains `NOT_REVIEWED` until configured and reviewed. No production tax document can be finalized with `NOT_REVIEWED`; changing the flag does not rewrite historical tax snapshots.
 - Every sold refurbished physical unit receives a 12-month commercial guarantee starting on actual handover. Customer terms do not present this guarantee as replacing or limiting Irish statutory rights.
 
-
 ## Product-owner confirmation tests — v13
 
 - Employee authorization resolves a Company-wide employee using the configured employee identifier plus password; password-only lookup must not attribute an action to an ambiguous employee.
@@ -175,7 +171,6 @@
 - `EMPLOYEE`/`MANAGER`/`ADMIN` profile names are recognized globally; enforce the approved feature-specific action permissions and do not infer permissions from UI visibility.
 - Each sold refurbished unit snapshots a 12-calendar-month commercial guarantee from actual handover; customer wording and receipts must not imply that the guarantee replaces Irish statutory rights.
 - VAT enable/disable is a Company-scoped feature flag; `NOT_REVIEWED` is distinct from disabled, and neither state is treated as a legal conclusion.
-
 
 ## Reports and document printing
 
@@ -191,7 +186,6 @@
 - Reprinting a voided/corrected document shows the correct copy/void status and cannot mutate the original snapshot.
 - VAT-off rendering omits tax calculation and does not assert legal exemption; VAT-on rendering requires a valid effective-dated tax snapshot.
 - PDF generation uses `Europe/Dublin`, `en-IE` formatting and EUR currency.
-
 
 ## Approved cash-closing policy tests
 

@@ -1,17 +1,17 @@
 /* PC House web theme — visually approximated from pchouse.ie, not official brand tokens. */
 :root {
-  --pc-navy-900: #21466F;
-  --pc-navy-800: #28547F;
-  --pc-blue-600: #1688C9;
-  --pc-blue-500: #239DD8;
-  --pc-cyan-400: #27B8E8;
-  --pc-orange-500: #EA842B;
+  --pc-navy-900: #21466f;
+  --pc-navy-800: #28547f;
+  --pc-blue-600: #1688c9;
+  --pc-blue-500: #239dd8;
+  --pc-cyan-400: #27b8e8;
+  --pc-orange-500: #ea842b;
 
-  --pc-surface-0: #FFFFFF;
-  --pc-surface-50: #F5F7FA;
-  --pc-border: #DCE3EA;
+  --pc-surface-0: #ffffff;
+  --pc-surface-50: #f5f7fa;
+  --pc-border: #dce3ea;
   --pc-text-900: #243447;
-  --pc-text-600: #5D6B79;
+  --pc-text-600: #5d6b79;
 
   --app-primary: var(--pc-blue-600);
   --app-primary-hover: var(--pc-navy-800);

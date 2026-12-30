@@ -248,20 +248,20 @@ The Central Bank of Ireland confirms that cash rounding is voluntary, applies on
 
 ## Decision register
 
-| ID | Decision | Selected value | Status |
-|---|---|---|---|
-| ADR-001 | Organizational model | One Company, multiple Shops | DECIDED |
-| ADR-002 | Persistent session / transaction actor | Shop session; Company-wide employee password and roles across all Shops; fresh employee password for each protected action | DECIDED |
-| ADR-003 | Stock control | Product only; integer quantities; balance per Shop; negative quantity balance allowed | DECIDED |
-| ADR-004 | Payment structure | PaymentTransaction + PaymentAllocation | DECIDED |
-| ADR-005 | Closing uniqueness | One close per Shop/business date | DECIDED |
-| ADR-006 | Reservation and stock posting | Explicit optional reservation; consume when Sale/ServiceOrder balance reaches zero; negative quantity balance allowed; selected return lines | DECIDED |
-| ADR-007 | Transfer between Shops | Explicit dispatch/in-transit/receipt workflow | DECIDED |
-| ADR-008 | Refurbished product modelling | Extensible categories, typed specs, serialized units, private images, 12-month commercial guarantee from handover | DECIDED |
-| ADR-009 | Ireland monetary baseline | EUR, Europe/Dublin, decimal currency, optional cash-only €0.05 rounding | DECIDED |
-| ADR-010 | Service deposits | Record at booking; purpose and held/applied/refunded/forfeited lifecycle | DECIDED |
-| ADR-011 | Refurbished-sale instalments | Weekly schedule; layaway default; credit-sale handover gated by Irish compliance review | DECIDED WITH LEGAL GATE |
-| ADR-012 | Refunds | Partial or total, linked to original transaction and capped by refundable balance; permission superseded by ADR-038 | DECIDED / PARTIALLY SUPERSEDED |
+| ID      | Decision                               | Selected value                                                                                                                               | Status                         |
+| ------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| ADR-001 | Organizational model                   | One Company, multiple Shops                                                                                                                  | DECIDED                        |
+| ADR-002 | Persistent session / transaction actor | Shop session; Company-wide employee password and roles across all Shops; fresh employee password for each protected action                   | DECIDED                        |
+| ADR-003 | Stock control                          | Product only; integer quantities; balance per Shop; negative quantity balance allowed                                                        | DECIDED                        |
+| ADR-004 | Payment structure                      | PaymentTransaction + PaymentAllocation                                                                                                       | DECIDED                        |
+| ADR-005 | Closing uniqueness                     | One close per Shop/business date                                                                                                             | DECIDED                        |
+| ADR-006 | Reservation and stock posting          | Explicit optional reservation; consume when Sale/ServiceOrder balance reaches zero; negative quantity balance allowed; selected return lines | DECIDED                        |
+| ADR-007 | Transfer between Shops                 | Explicit dispatch/in-transit/receipt workflow                                                                                                | DECIDED                        |
+| ADR-008 | Refurbished product modelling          | Extensible categories, typed specs, serialized units, private images, 12-month commercial guarantee from handover                            | DECIDED                        |
+| ADR-009 | Ireland monetary baseline              | EUR, Europe/Dublin, decimal currency, optional cash-only €0.05 rounding                                                                      | DECIDED                        |
+| ADR-010 | Service deposits                       | Record at booking; purpose and held/applied/refunded/forfeited lifecycle                                                                     | DECIDED                        |
+| ADR-011 | Refurbished-sale instalments           | Weekly schedule; layaway default; credit-sale handover gated by Irish compliance review                                                      | DECIDED WITH LEGAL GATE        |
+| ADR-012 | Refunds                                | Partial or total, linked to original transaction and capped by refundable balance; permission superseded by ADR-038                          | DECIDED / PARTIALLY SUPERSEDED |
 
 ## Non-decisions — must not be inferred
 
@@ -301,7 +301,6 @@ The following remain open: customer/device visibility; refurbished-unit acquisit
 - A service order remains `AWAITING_PARTS` until all blocking requirements are reserved. `ServiceOrderEvent` records the state transition; `SupplierPurchaseEvent` records procurement changes.
 - Cancelled requirements release unconsumed reservations. If the purchased goods already arrived, they remain in Shop stock unless a separately approved supplier-return process is implemented.
 
-
 ## ADR-014 — Service parts purchase queue with request rounds and reference images
 
 **Status:** SUPERSEDED (2026-11-19) by Parts to Buy. The request-round, supplier-purchase, procurement-image and allocation workflow below is historical and must not be implemented. See the current Parts to Buy rules in [Product Owner Decisions](product-owner-decisions.md) and [Database Model](database-model.md).
@@ -328,7 +327,6 @@ The following remain open: customer/device visibility; refurbished-unit acquisit
 ### Still to define
 
 Image limits are specified in [Image Upload Policy](image-upload-policy.md). MANAGER/TECHNICIAN permissions are specified in [Employee Access and Roles](employee-access-and-roles.md). Buyer assignment policy and supplier quote-comparison are not required for the initial service-parts workflow; purchase approval is not required.
-
 
 ## ADR-015 — Company-wide employee password and role names across all Shops
 
@@ -400,7 +398,6 @@ Image limits are specified in [Image Upload Policy](image-upload-policy.md). MAN
 - Procurement screens do not show an approval state or block a purchase pending a second person.
 - Financial approval policies for refunds, deposit forfeiture or other explicitly configured actions remain independent and are not removed by this decision.
 
-
 ## ADR-020 — Refurbished-unit image uploads and purchase approval policy confirmed
 
 **Status:** PARTIALLY SUPERSEDED (2026-11-19). Refurbished-unit image evidence remains in scope under [Image Upload Policy](image-upload-policy.md); all service-procurement image and supplier-purchase workflow statements below are superseded by Parts to Buy. The old MySQL/object-storage details are superseded by ADR-036 and the PostgreSQL image policy.
@@ -413,7 +410,6 @@ Image limits are specified in [Image Upload Policy](image-upload-policy.md). MAN
 - Uploads are multiple-file, Shop-authorized operations with content/MIME/signature validation, server-generated storage keys and audit attribution. File size/count and retention limits remain configurable and must be set before production.
 - Creating, updating and receiving supplier purchases requires the acting employee's own password challenge and a role permission, but no separate approval from another employee.
 
-
 ## Product-owner decision update — November 2026
 
 The owner has now confirmed the following implementation choices in addition to the previous ADRs:
@@ -424,7 +420,6 @@ The owner has now confirmed the following implementation choices in addition to 
 - Refurbished units carry a 12-month commercial guarantee from customer handover, additional to Irish statutory consumer rights.
 - Supplier purchases for service parts do not need a second approval. The acting employee still authenticates each committed operation and is recorded.
 - Multiple private image uploads are supported for service procurement request lines and refurbished physical units.
-
 
 ## Product-owner confirmations — v12 (2026-11-05)
 
@@ -437,14 +432,11 @@ The owner reconfirmed and clarified the following implementation rules:
 - **Supplier purchases:** no separate manager approval is required for service-parts procurement. The employee performing the purchase/receipt still authenticates and is audited.
 - **Images:** allow multiple private image uploads for service procurement request lines and refurbished physical units.
 
-
 ## Product-owner confirmations — v13 (2026-11-05)
 
 The owner confirmed the core rules for stock settlement, cross-Shop employee authentication, VAT feature flag, 12-month refurbished commercial guarantee, no second purchase approval and multiple image uploads. The v14 decisions supersede the earlier unresolved wording: the MANAGER/TECHNICIAN baseline, A/B/C grades and complaint process, initial upload limits and daily cash-close formula are now documented. Guarantee terms, image storage retention, VAT legal status and payment-provider/accounting details remain open.
 
-
 See the [consolidated product-owner decision register](product-owner-decisions.md) for confirmed choices and remaining questions.
-
 
 ## ADR-021 — MANAGER full access and TECHNICIAN partial access
 
@@ -475,7 +467,6 @@ See [Image Upload Policy](image-upload-policy.md). Limits are configurable and c
 ## ADR-025 — VAT disabled in application until tax setup is reviewed
 
 **Decision:** The initial `CompanyTaxConfiguration` uses `vat_enabled=false`, so the application adds no VAT amount while disabled. `setup_status=NOT_REVIEWED` remains. This is not a legal exemption or determination that the Company has no VAT obligation. Before production tax-document finalization, the Company must document the correct status and either a reviewed disabled basis or a reviewed enabled tax configuration.
-
 
 ## ADR-026 — CASH/CARD-only tender and manual external-terminal capture
 
@@ -537,7 +528,6 @@ See [Image Upload Policy](image-upload-policy.md). Limits are configurable and c
 
 **Decision:** Weekly schedules remain; a missed due date changes the row to `OVERDUE`. Late fees, debt collection, schedule renegotiation and default enforcement are out of v1 scope by owner instruction. LAYAWAY is the enabled default; CREDIT_SALE remains blocked pending Irish regulatory review.
 
-
 ## ADR-032 — OAuth 2.0 / OpenID Connect for the Shop API session
 
 **Status:** OIDC/Shop identity boundary remains current; employee one-use authorization statements are superseded by [Employee Management](../04-features/employee-management.md) and [API Authentication and Token Security](api-authentication-and-token-security.md).
@@ -568,8 +558,6 @@ See [Image Upload Policy](image-upload-policy.md). Limits are configurable and c
 - ShopSession remains a domain/operational session independent from access-token lifetime and never captures the last employee who acted.
 - OpenIddict authorization/token tables are added through provider-managed EF Core migrations. Shop and Employee password hashes remain logically separate.
 - Provider package version, signing-certificate lifecycle, refresh-token enablement and ShopSession idle/absolute timeout values are implementation/deployment tasks.
-
-
 
 ## ADR-033 — Repository layout for backend and frontend
 
@@ -607,7 +595,6 @@ pchousestore-web/
 - This ADR records repository organization only. The solution and physical application/test projects are created in Phase 2 — Technical Foundation. It does not authorize starting application implementation during Phase 1.
 - Existing approved SDD v19 product and security decisions remain unchanged.
 
-
 ## ADR-034 — Simple modular monolith baseline
 
 **Status:** DECIDED at the project owner's request to settle the Phase 1 architecture baseline.
@@ -621,7 +608,6 @@ pchousestore-web/
 - **Infrastructure** owns EF Core persistence and external adapters; it depends on Application and Domain.
 - **API** owns HTTP endpoints/contracts, authentication and dependency composition; it depends on Application and Infrastructure and is the composition root.
 - The frontend calls the backend through versioned HTTP API contracts and does not reference backend projects.
-
 
 ## ADR-035 — OIDC signing-key registry in `system_services`
 
@@ -666,7 +652,6 @@ DATA-05 must review provider-specific migrations, generated columns, byte-array 
 - The architecture remains deployable as one application without introducing distributed systems infrastructure.
 - Phase 2 can create the approved solution and project structure using these rules. This ADR does not authorize implementing feature workflows before their approved specifications.
 
-
 ## ADR-037 — ServiceOrder Pickup is independent of technical outcome and payment
 
 **Status:** DECIDED — product-owner confirmation 2026-11-20.
@@ -674,6 +659,7 @@ DATA-05 must review provider-specific migrations, generated columns, byte-array 
 **Decision:** Physical Pickup is allowed from both `FIXED` and `NOT_FIXED`. It changes lifecycle status to `PICKED`, records `picked_at`, and preserves technical outcome independently. An outstanding balance or held deposit does not block Pickup; Pickup never settles, waives or refunds financial amounts.
 
 **Stock consequences:**
+
 - For `FIXED`, Pickup has no stock or reservation side effects. Active reservations remain until the normal full-settlement transaction consumes them.
 - For `NOT_FIXED`, the employee records integer used quantities for each active reservation (default zero). Used quantity is bounded by the active reserved quantity; only reserved quantities may be consumed. Consume used quantities and release the unused remainder atomically. Zero usage releases all active reservations; no active reservations skips disposition. No unreserved parts may be added.
 - The state transition, timestamp, `SERVICE_ORDER_PICKED_UP` event, append-only Note and applicable `NOT_FIXED` stock effects commit in one transaction. Require fresh employee code/password authentication, explicit confirmation, an idempotency key and concurrency protection.
@@ -688,6 +674,7 @@ DATA-05 must review provider-specific migrations, generated columns, byte-array 
 **Decision:** Payment refunds (`REFUND`) and service-deposit refunds (`DEPOSIT_REFUND`) may be executed by `MANAGER` or `ADMIN`. Each operation requires a fresh employee code/password challenge, direct validation of the employee's active Company-wide profile and the feature-specific permission. `ADMIN` is permitted for both refund operations. Deposit forfeiture remains a separate operation restricted to `MANAGER` only and also requires fresh credentials. No second approver or persisted `EmployeeActionAuthorization` is used for these standard operations.
 
 **Consequences:**
+
 - Keep payment refund and deposit refund as distinct financial operations with their existing eligibility, balance and concurrency controls.
 - Deposit forfeiture is not a refund and must not inherit the `ADMIN` permission for refunds.
 - Refunds do not create stock returns or restock inventory; physical returns remain a separate Stock operation.

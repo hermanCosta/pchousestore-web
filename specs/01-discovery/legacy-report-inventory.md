@@ -16,14 +16,14 @@
 
 ## Connected document workflows
 
-| Document | Template/class | Generator method | UI trigger |
-|---|---|---|---|
-| Service-order intake | `ServiceOrderReport.jrxml` | `generateServiceOrderReport(...)` | `CreatedServiceOrderView.btn_printActionPerformed(...)` |
-| Service payment receipt | `ServiceOrderReceiptReport.jrxml` | `generateServiceOrderReceiptReport(...)` | `FixedServiceOrderView` after successful service payment persistence in pickup flow |
-| Standard sale receipt | `SaleOrderReport.jrxml` | `generateSaleReceiptReport(...)` | `PickedSaleView.btn_printActionPerformed(...)` |
-| Refurbished sale receipt | `RefurbSaleReceiptReport.jrxml` | `generateRefurbSaleReceiptReport(...)` | `CreatedRefurbSaleView` flow and `PickedRefurbSaleView.btn_printActionPerformed(...)` |
-| Daily cash-close report | `TillCloseReport.jrxml` | `generateDailyClosingTillReport(...)` | `ClosingTillView` |
-| Refurbished unit label | `PrintRefurbLabel.java` | Standalone Swing print implementation | `CommonSetting.printReport(...)` |
+| Document                 | Template/class                    | Generator method                         | UI trigger                                                                            |
+| ------------------------ | --------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------- |
+| Service-order intake     | `ServiceOrderReport.jrxml`        | `generateServiceOrderReport(...)`        | `CreatedServiceOrderView.btn_printActionPerformed(...)`                               |
+| Service payment receipt  | `ServiceOrderReceiptReport.jrxml` | `generateServiceOrderReceiptReport(...)` | `FixedServiceOrderView` after successful service payment persistence in pickup flow   |
+| Standard sale receipt    | `SaleOrderReport.jrxml`           | `generateSaleReceiptReport(...)`         | `PickedSaleView.btn_printActionPerformed(...)`                                        |
+| Refurbished sale receipt | `RefurbSaleReceiptReport.jrxml`   | `generateRefurbSaleReceiptReport(...)`   | `CreatedRefurbSaleView` flow and `PickedRefurbSaleView.btn_printActionPerformed(...)` |
+| Daily cash-close report  | `TillCloseReport.jrxml`           | `generateDailyClosingTillReport(...)`    | `ClosingTillView`                                                                     |
+| Refurbished unit label   | `PrintRefurbLabel.java`           | Standalone Swing print implementation    | `CommonSetting.printReport(...)`                                                      |
 
 ## Source links
 
