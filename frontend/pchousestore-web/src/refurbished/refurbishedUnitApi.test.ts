@@ -120,9 +120,9 @@ describe("refurbishedUnitApi details and image retrieval", () => {
   ])(
     "requests the %s image representation with fresh employee credentials",
     async (_label, original, query) => {
-      const image = new Blob(["image-bytes"], { type: "image/webp" });
+      const imageBytes = new Uint8Array([105, 109, 97, 103, 101, 45, 98, 121, 116, 101, 115]);
       fetchMock.mockResolvedValueOnce(
-        new Response(image, {
+        new Response(imageBytes, {
           status: 200,
           headers: { "Content-Type": "image/webp" },
         }),
@@ -145,7 +145,7 @@ describe("refurbishedUnitApi details and image retrieval", () => {
         },
       );
       expect(result.type).toBe("image/webp");
-      expect(result.size).toBe(image.size);
+      expect(result.size).toBe(imageBytes.byteLength);
     },
   );
 
