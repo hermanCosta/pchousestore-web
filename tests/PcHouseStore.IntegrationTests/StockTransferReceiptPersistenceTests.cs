@@ -77,6 +77,76 @@ public sealed class StockTransferReceiptPersistenceTests
     }
 
     [PostgreSqlFact]
+    public async Task ReceiveAsync_ReceivesSerializedUnitAndQuarantinesConditionDiscrepancy()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_serialized_receipt_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 1);
+            var transfer = await CreateAndDispatchSerializedAsync(context, seed);
+            var repository = new StockTransferReceiptRepository(context, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Serialized Receiver", "EMPLOYEE");
+
+            var mismatch = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+                repository.ReceiveAsync(
+                    new ReceiveStockTransferCommand(transfer.TransferId, null,
+                        new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid(), null,
+                        [new StockTransferSerializedReceiptLineSelection(transfer.LineId, "wrong-asset-code", "AVAILABLE")]),
+                    seed.CompanyId, seed.DestinationShopId, actor));
+            Assert.Equal("stock_transfer_unit_identity_mismatch", mismatch.Code);
+            Assert.Equal("DISPATCHED", await TextAsync(context,
+                "SELECT status FROM stock_transfer_unit_line WHERE id = @line", ("line", transfer.LineId)));
+
+            await using (var discrepancy = context.Database.GetDbConnection().CreateCommand())
+            {
+                discrepancy.CommandText = """
+                    INSERT INTO stock_transfer_unit_discrepancy
+                        (transfer_id, stock_transfer_unit_line_id, company_id, discrepancy_type,
+                         expected_identity_snapshot, observed_identity_snapshot,
+                         expected_condition_snapshot, observed_condition_snapshot,
+                         reason, reported_by_employee_id, reported_at)
+                    VALUES (@transfer, @line, @company, 'CONDITION',
+                            '{"assetCode":"refurb-000001"}'::jsonb, '{"assetCode":"refurb-000001"}'::jsonb,
+                            '{"condition":"AVAILABLE"}'::jsonb, '{"condition":"DAMAGED"}'::jsonb,
+                            'Damage observed on arrival', @employee, now())
+                    """;
+                discrepancy.Parameters.AddWithValue("transfer", transfer.TransferId);
+                discrepancy.Parameters.AddWithValue("line", transfer.LineId);
+                discrepancy.Parameters.AddWithValue("company", seed.CompanyId);
+                discrepancy.Parameters.AddWithValue("employee", seed.EmployeeId);
+                await discrepancy.ExecuteNonQueryAsync();
+            }
+
+            var received = await repository.ReceiveAsync(
+                new ReceiveStockTransferCommand(transfer.TransferId, null,
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid(), null,
+                    [new StockTransferSerializedReceiptLineSelection(transfer.LineId, "refurb-000001", "AVAILABLE")]),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("RECEIVED", received.Status);
+            Assert.Equal("QUARANTINED", Assert.Single(received.SerializedLines!).ReceivedCondition);
+            Assert.Equal("QUARANTINED", await TextAsync(context,
+                "SELECT status FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal(seed.DestinationShopId, await ScalarAsync(context,
+                "SELECT current_shop_id FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal("RECEIVED", await TextAsync(context,
+                "SELECT status FROM stock_transfer_unit_line WHERE id = @line", ("line", transfer.LineId)));
+            Assert.Equal(seed.EmployeeId, await ScalarAsync(context,
+                "SELECT received_by_employee_id FROM stock_transfer_unit_line WHERE id = @line", ("line", transfer.LineId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
     public async Task ReceiveAsync_RejectsReusingIdempotencyKeyWithDifferentPayload()
     {
         var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
@@ -457,6 +527,70 @@ public sealed class StockTransferReceiptPersistenceTests
         await using var command = admin.CreateCommand();
         command.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
         await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<(long TransferId, long UnitId, long LineId)> CreateAndDispatchSerializedAsync(
+        PcHouseStoreDbContext context, Seed seed)
+    {
+        var connection = context.Database.GetDbConnection();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        async Task<long> Scalar(string sql, params (string Name, object Value)[] values)
+        {
+            await using var command = connection.CreateCommand();
+            command.Transaction = transaction.GetDbTransaction();
+            command.CommandText = sql;
+            foreach (var (name, value) in values)
+                command.Parameters.Add(new NpgsqlParameter(name, value));
+            return Convert.ToInt64(await command.ExecuteScalarAsync());
+        }
+
+        var now = DateTime.UtcNow;
+        var gradeId = await Scalar("""
+            INSERT INTO refurbished_condition_grade (company_id, code, name, is_active)
+            VALUES (@company, 'A', 'Grade A', TRUE) RETURNING id
+            """, ("company", seed.CompanyId));
+        var productId = await Scalar("""
+            INSERT INTO catalog_item
+                (company_id, kind, name, list_price, product_category_id,
+                 inventory_tracking_mode, is_active, created_at, updated_at)
+            SELECT @company, 'PRODUCT', 'Serialized Receipt Unit', 100, id,
+                   'SERIALIZED_UNIT', TRUE, @created, @updated
+            FROM product_category WHERE company_id = @company AND code = 'TRANSFER'
+            RETURNING id
+            """, ("company", seed.CompanyId), ("created", now), ("updated", now));
+        var unitId = await Scalar("""
+            INSERT INTO refurbished_unit
+                (company_id, product_catalog_item_id, is_serialized_unit_product, current_shop_id,
+                 asset_code, brand, model, condition_grade_id, functional_test_status, status,
+                 acquisition_date, acquisition_cost, sale_price, created_at, updated_at, version)
+            VALUES (@company, @product, TRUE, @shop, 'refurb-000001', 'Test Brand', 'Test Model',
+                    @grade, 'PASSED', 'AVAILABLE', CURRENT_DATE, 50, 100, @created, @updated, 1)
+            RETURNING id
+            """, ("company", seed.CompanyId), ("product", productId), ("shop", seed.SourceShopId),
+            ("grade", gradeId), ("created", now), ("updated", now));
+        var transferId = await Scalar("""
+            INSERT INTO stock_transfer
+                (company_id, source_shop_id, destination_shop_id, status, created_by_employee_id, created_at)
+            VALUES (@company, @source, @destination, 'DRAFT', @employee, @created)
+            RETURNING id
+            """, ("company", seed.CompanyId), ("source", seed.SourceShopId),
+            ("destination", seed.DestinationShopId), ("employee", seed.EmployeeId), ("created", now));
+        var lineId = await Scalar("""
+            INSERT INTO stock_transfer_unit_line
+                (transfer_id, company_id, source_shop_id, destination_shop_id, refurbished_unit_id)
+            VALUES (@transfer, @company, @source, @destination, @unit)
+            RETURNING id
+            """, ("transfer", transferId), ("company", seed.CompanyId), ("source", seed.SourceShopId),
+            ("destination", seed.DestinationShopId), ("unit", unitId));
+        await transaction.CommitAsync();
+
+        var dispatch = new StockTransferDispatchRepository(context, TimeProvider.System);
+        await dispatch.DispatchAsync(
+            new DispatchStockTransferCommand(transferId,
+                new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+            seed.CompanyId, seed.SourceShopId,
+            new ValidatedEmployee(seed.EmployeeId, "Serialized Dispatcher", "EMPLOYEE"));
+        return (transferId, unitId, lineId);
     }
 
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context, int initialQuantity)
