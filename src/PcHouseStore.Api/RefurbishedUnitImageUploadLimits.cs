@@ -38,5 +38,5 @@ public static class RefurbishedUnitImageUploadLimits
             PermitLimit = 2,
             QueueLimit = 0,
             QueueProcessingOrder = QueueProcessingOrder.OldestFirst
-        });
+        };
 }
