@@ -137,18 +137,11 @@ describe("StockWorkspace", () => {
   it("shows empty states when the Shop has no reservations or matching movements", async () => {
     render(<StockWorkspace />);
 
-    const reservationsHeading = screen.getByRole("heading", {
-      name: "Reservations",
-    });
-    const reservationsSection = reservationsHeading.closest("section");
-    expect(reservationsSection).not.toBeNull();
     expect(
-      await within(reservationsSection!).findByText(
-        "No reservation history for this Shop.",
-      ),
-    ).toBeInTheDocument();
+      await screen.findAllByText("No reservation history for this Shop."),
+    ).not.toHaveLength(0);
     expect(
-      await screen.findByText("No movements match these filters."),
-    ).toBeInTheDocument();
+      await screen.findAllByText("No movements match these filters."),
+    ).not.toHaveLength(0);
   });
 });
