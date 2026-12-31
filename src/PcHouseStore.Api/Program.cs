@@ -438,6 +438,7 @@ app.MapFinancialReconciliationEndpoints();
 app.MapStockReturnEndpoints();
 app.MapStockTransferEndpoints();
 app.MapStockInventoryEndpoints();
+app.MapStockReservationsEndpoints();
 app.MapRefurbishedUnitEndpoints();
 app.MapRefurbishedUnitInspectionEndpoints();
 

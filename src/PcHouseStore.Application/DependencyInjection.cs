@@ -85,6 +85,7 @@ public static class DependencyInjection
         services.TryAddScoped<IStockReturnInspectionCommandHandler, StockReturnInspectionCommandHandler>();
         services.TryAddScoped<IStockReturnCreationCommandHandler, StockReturnCreationCommandHandler>();
         services.TryAddSingleton<StockInventoryBalancesQueryValidator>();
+        services.TryAddScoped<IStockReservationsQueryHandler, StockReservationsQueryHandler>();
         services.TryAddScoped<IStockInventoryBalancesQueryHandler, StockInventoryBalancesQueryHandler>();
         services.TryAddSingleton<StockTransferListQueryValidator>();
         services.TryAddScoped<IStockTransferListQueryHandler, StockTransferListQueryHandler>();

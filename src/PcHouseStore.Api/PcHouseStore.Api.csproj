@@ -34,6 +34,7 @@
     <Compile Include="StockReturnEndpoints.cs" />
     <Compile Include="StockTransferEndpoints.cs" />
     <Compile Include="StockInventoryEndpoints.cs" />
+    <Compile Include="StockReservationsEndpoints.cs" />
     <Compile Include="RefurbishedUnitEndpoints.cs" />
     <Compile Include="RefurbishedUnitRegisterPermission.cs" />
     <Compile Include="RefurbishedUnitImageUploadLimits.cs" />
