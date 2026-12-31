@@ -123,7 +123,7 @@ describe("StockWorkspace", () => {
       name: /Over-reserved stock/,
     });
 
-    expect(within(negativeRow).getByText("-2")).toBeInTheDocument();
+    expect(within(negativeRow).getAllByText("-2")).toHaveLength(2);
     expect(within(overReservedRow).getByText("-2")).toBeInTheDocument();
     expect(within(overReservedRow).getByText("2")).toBeInTheDocument();
   });
