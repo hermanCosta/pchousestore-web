@@ -447,3 +447,10 @@ The employee may confirm import of the valid rows even when the preview contains
 - Automatic stock return on financial refund.
 - Customer complaint workflow implementation (specified separately).
 - Production VAT calculation or tax-rate assumptions while the Company VAT flag remains disabled pending accountant confirmation.
+
+## Scoped implementation approval — REF-01 SaleItem linkage
+
+**Approval date:** 2026-12-31  
+**Approved scope:** Implement the application and EF Core model support for an optional exact physical-unit reference from `SaleItem` to `RefurbishedUnit`, with the approved business invariant that a serialized refurbished SaleItem is a PRODUCT with quantity exactly one and the referenced unit belongs to the same Company and Product catalogue item. Preserve existing non-serialized Sale behavior.
+
+**Explicit exclusions:** This approval does not change the overall DRAFT status of this feature, approve the complete REF-01 workflow, authorize a database migration or production DDL, authorize deployment, or approve reservation/ownership, payment-plan, handover, warranty, return, transfer, or legal workflows. Database enforcement and migration remain gated by the separate DDL/design approval process. No migration is to be generated in this implementation step.
