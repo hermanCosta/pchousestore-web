@@ -148,6 +148,21 @@ public sealed class StockReservationsRepositoryTests
             context.AddRange(orderItem, inventory);
             await context.SaveChangesAsync();
 
+            inventory.QuantityOnHand = 5;
+            context.InventoryMovements.Add(new InventoryMovementRecord
+            {
+                CompanyId = company.Id,
+                ShopId = shop.Id,
+                ProductCatalogItemId = product.Id,
+                ShopInventoryId = inventory.Id,
+                QuantityDelta = 5,
+                MovementKind = "RECEIPT",
+                EmployeeId = employee.Id,
+                OccurredAt = now,
+                Reason = "Initial reservation test stock"
+            });
+            await context.SaveChangesAsync();
+
             InventoryReservationRecord reservation;
             await using (var reservationTransaction = await context.Database.BeginTransactionAsync())
             {
@@ -163,7 +178,7 @@ public sealed class StockReservationsRepositoryTests
                 context.InventoryReservations.Add(reservation);
                 await context.SaveChangesAsync();
 
-                context.InventoryReservationLines.Add(new InventoryReservationLineRecord
+                var reservationLine = new InventoryReservationLineRecord
                 {
                     CompanyId = company.Id,
                     ShopId = shop.Id,
@@ -174,11 +189,14 @@ public sealed class StockReservationsRepositoryTests
                     ShopInventoryId = inventory.Id,
                     SourceItemType = "PRODUCT",
                     QuantityRequested = 5,
-                    QuantityReserved = 4,
-                    QuantityConsumed = 2,
-                    QuantityReversed = 1,
-                    QuantityReleased = 1
-                });
+                    QuantityReserved = 4
+                };
+                context.InventoryReservationLines.Add(reservationLine);
+                await context.SaveChangesAsync();
+
+                reservationLine.QuantityConsumed = 2;
+                reservationLine.QuantityReversed = 1;
+                reservationLine.QuantityReleased = 1;
                 await context.SaveChangesAsync();
                 await reservationTransaction.CommitAsync();
             }

@@ -148,6 +148,12 @@ public sealed class StockInventoryBalancesRepositoryTests
             context.AddRange(orderItem, negativeInventory, reservedInventory, otherShopInventory);
             await context.SaveChangesAsync();
 
+            reservedInventory.QuantityOnHand = 5;
+            context.InventoryMovements.Add(Movement(
+                company.Id, shop.Id, reservedProduct.Id, reservedInventory.Id, 5,
+                "RECEIPT", employee.Id, now, "Initial reservation stock"));
+            await context.SaveChangesAsync();
+
             await using (var reservationTransaction = await context.Database.BeginTransactionAsync())
             {
                 var reservation = new InventoryReservationRecord
@@ -183,7 +189,7 @@ public sealed class StockInventoryBalancesRepositoryTests
             otherShopInventory.QuantityOnHand = 7;
             context.InventoryMovements.AddRange(
                 Movement(company.Id, shop.Id, negativeProduct.Id, negativeInventory.Id, -2, "ADJUSTMENT_OUT", employee.Id, now, "Negative stock test"),
-                Movement(company.Id, shop.Id, reservedProduct.Id, reservedInventory.Id, 3, "RECEIPT", employee.Id, now, "Reserved stock test"),
+                Movement(company.Id, shop.Id, reservedProduct.Id, reservedInventory.Id, -2, "ADJUSTMENT_OUT", employee.Id, now, "Reserved stock adjustment"),
                 Movement(company.Id, otherShop.Id, reservedProduct.Id, otherShopInventory.Id, 7, "RECEIPT", employee.Id, now, "Other Shop stock test"));
             await context.SaveChangesAsync();
 
