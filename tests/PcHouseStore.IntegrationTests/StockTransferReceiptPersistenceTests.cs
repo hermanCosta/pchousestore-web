@@ -188,9 +188,9 @@ public sealed class StockTransferReceiptPersistenceTests
 
             var outcomes = await Task.WhenAll(Receive(), Receive());
 
-            Assert.Single(outcomes.Where(outcome => outcome.Succeeded));
-            Assert.Single(outcomes.Where(outcome => !outcome.Succeeded &&
-                outcome.ErrorCode == "stock_transfer_receipt_conflict"));
+            Assert.Single(outcomes, outcome => outcome.Succeeded);
+            Assert.Single(outcomes, outcome => !outcome.Succeeded &&
+                outcome.ErrorCode == "stock_transfer_receipt_conflict");
             Assert.Equal("AVAILABLE", await TextAsync(setup,
                 "SELECT status FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
             Assert.Equal(seed.DestinationShopId, await ScalarAsync(setup,
