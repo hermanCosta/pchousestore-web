@@ -147,6 +147,8 @@
     <Compile Include="Persistence/Repositories/StockReturnInspectionRepository.cs" />
     <Compile Include="Persistence/Repositories/StockReturnCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/StockReturnDetailsRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockInventoryBalancesRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockReservationsRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferListRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferDispatchRepository.cs" />
