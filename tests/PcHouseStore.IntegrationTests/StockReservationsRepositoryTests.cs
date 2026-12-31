@@ -195,36 +195,40 @@ public sealed class StockReservationsRepositoryTests
                 await context.SaveChangesAsync();
 
                 reservationLine.QuantityConsumed = 2;
+                inventory.QuantityOnHand = 3;
+                var consumptionMovement = new InventoryMovementRecord
+                {
+                    CompanyId = company.Id,
+                    ShopId = shop.Id,
+                    ProductCatalogItemId = product.Id,
+                    ShopInventoryId = inventory.Id,
+                    InventoryReservationLineId = reservationLine.Id,
+                    QuantityDelta = -2,
+                    MovementKind = "SERVICE_CONSUMPTION",
+                    EmployeeId = employee.Id,
+                    OccurredAt = now.AddSeconds(1),
+                    Reason = "Reservation consumption"
+                };
+                context.InventoryMovements.Add(consumptionMovement);
+                await context.SaveChangesAsync();
+
                 reservationLine.QuantityReversed = 1;
                 reservationLine.QuantityReleased = 1;
                 inventory.QuantityOnHand = 4;
-                context.InventoryMovements.AddRange(
-                    new InventoryMovementRecord
-                    {
-                        CompanyId = company.Id,
-                        ShopId = shop.Id,
-                        ProductCatalogItemId = product.Id,
-                        ShopInventoryId = inventory.Id,
-                        InventoryReservationLineId = reservationLine.Id,
-                        QuantityDelta = -2,
-                        MovementKind = "SERVICE_CONSUMPTION",
-                        EmployeeId = employee.Id,
-                        OccurredAt = now.AddSeconds(1),
-                        Reason = "Reservation consumption"
-                    },
-                    new InventoryMovementRecord
-                    {
-                        CompanyId = company.Id,
-                        ShopId = shop.Id,
-                        ProductCatalogItemId = product.Id,
-                        ShopInventoryId = inventory.Id,
-                        InventoryReservationLineId = reservationLine.Id,
-                        QuantityDelta = 1,
-                        MovementKind = "SERVICE_CONSUMPTION_REVERSAL",
-                        EmployeeId = employee.Id,
-                        OccurredAt = now.AddSeconds(2),
-                        Reason = "Reservation consumption reversal"
-                    });
+                context.InventoryMovements.Add(new InventoryMovementRecord
+                {
+                    CompanyId = company.Id,
+                    ShopId = shop.Id,
+                    ProductCatalogItemId = product.Id,
+                    ShopInventoryId = inventory.Id,
+                    InventoryReservationLineId = reservationLine.Id,
+                    ReversalOfInventoryMovementId = consumptionMovement.Id,
+                    QuantityDelta = 1,
+                    MovementKind = "SERVICE_CONSUMPTION_REVERSAL",
+                    EmployeeId = employee.Id,
+                    OccurredAt = now.AddSeconds(2),
+                    Reason = "Reservation consumption reversal"
+                });
                 await context.SaveChangesAsync();
                 await reservationTransaction.CommitAsync();
             }
