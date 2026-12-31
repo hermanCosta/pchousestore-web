@@ -148,36 +148,40 @@ public sealed class StockReservationsRepositoryTests
             context.AddRange(orderItem, inventory);
             await context.SaveChangesAsync();
 
-            var reservation = new InventoryReservationRecord
+            InventoryReservationRecord reservation;
+            await using (var reservationTransaction = await context.Database.BeginTransactionAsync())
             {
-                CompanyId = company.Id,
-                ShopId = shop.Id,
-                ServiceOrderId = order.Id,
-                CreatedByEmployeeId = employee.Id,
-                CreatedAt = now,
-                Status = "PARTIALLY_CONSUMED"
-            };
-            context.InventoryReservations.Add(reservation);
-            await context.SaveChangesAsync();
+                reservation = new InventoryReservationRecord
+                {
+                    CompanyId = company.Id,
+                    ShopId = shop.Id,
+                    ServiceOrderId = order.Id,
+                    CreatedByEmployeeId = employee.Id,
+                    CreatedAt = now,
+                    Status = "ACTIVE"
+                };
+                context.InventoryReservations.Add(reservation);
+                await context.SaveChangesAsync();
 
-            inventory.QuantityReserved = 4;
-            context.InventoryReservationLines.Add(new InventoryReservationLineRecord
-            {
-                CompanyId = company.Id,
-                ShopId = shop.Id,
-                ServiceOrderId = order.Id,
-                ReservationId = reservation.Id,
-                ServiceOrderItemId = orderItem.Id,
-                ProductCatalogItemId = product.Id,
-                ShopInventoryId = inventory.Id,
-                SourceItemType = "PRODUCT",
-                QuantityRequested = 5,
-                QuantityReserved = 4,
-                QuantityConsumed = 2,
-                QuantityReversed = 1,
-                QuantityReleased = 1
-            });
-            await context.SaveChangesAsync();
+                context.InventoryReservationLines.Add(new InventoryReservationLineRecord
+                {
+                    CompanyId = company.Id,
+                    ShopId = shop.Id,
+                    ServiceOrderId = order.Id,
+                    ReservationId = reservation.Id,
+                    ServiceOrderItemId = orderItem.Id,
+                    ProductCatalogItemId = product.Id,
+                    ShopInventoryId = inventory.Id,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = 5,
+                    QuantityReserved = 4,
+                    QuantityConsumed = 2,
+                    QuantityReversed = 1,
+                    QuantityReleased = 1
+                });
+                await context.SaveChangesAsync();
+                await reservationTransaction.CommitAsync();
+            }
 
             var repository = new StockReservationsRepository(context);
             var result = await repository.ListAsync(company.Id, shop.Id);

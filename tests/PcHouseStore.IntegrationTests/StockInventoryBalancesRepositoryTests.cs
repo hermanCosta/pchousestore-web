@@ -51,6 +51,13 @@ public sealed class StockInventoryBalancesRepositoryTests
                 CreatedAt = now,
                 UpdatedAt = now
             };
+            var person = new PersonRecord
+            {
+                CompanyId = company.Id,
+                FirstName = "Balance",
+                LastName = "Customer",
+                ContactNo = "+353000000004"
+            };
             var category = new ProductCategoryRecord
             {
                 CompanyId = company.Id,
@@ -60,7 +67,7 @@ public sealed class StockInventoryBalancesRepositoryTests
                 CreatedAt = now,
                 UpdatedAt = now
             };
-            context.AddRange(shop, otherShop, employee, category);
+            context.AddRange(shop, otherShop, employee, person, category);
             await context.SaveChangesAsync();
 
             var negativeProduct = Product(company.Id, category.Id, "Negative stock", "SKU-00000001", now);
@@ -81,11 +88,95 @@ public sealed class StockInventoryBalancesRepositoryTests
             context.CatalogItems.AddRange(negativeProduct, reservedProduct, serializedProduct);
             await context.SaveChangesAsync();
 
-            var negativeInventory = Inventory(company.Id, shop.Id, negativeProduct.Id, 0, 0);
-            var reservedInventory = Inventory(company.Id, shop.Id, reservedProduct.Id, 0, 5);
-            var otherShopInventory = Inventory(company.Id, otherShop.Id, reservedProduct.Id, 0, 2);
-            context.ShopInventories.AddRange(negativeInventory, reservedInventory, otherShopInventory);
+            var customer = new CustomerRecord
+            {
+                CompanyId = company.Id,
+                PersonId = person.Id,
+                PhoneE164 = "+353000000004",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            var device = new DeviceRecord
+            {
+                CompanyId = company.Id,
+                Brand = "Test",
+                Model = "Laptop",
+                SerialNumber = "BALANCE-DEVICE",
+                IsActive = true
+            };
+            context.AddRange(customer, device);
             await context.SaveChangesAsync();
+
+            var order = new ServiceOrderRecord
+            {
+                CompanyId = company.Id,
+                OriginShopId = shop.Id,
+                ShopId = shop.Id,
+                DisplayNumber = 1,
+                CustomerId = customer.Id,
+                DeviceId = device.Id,
+                CreatedAt = now,
+                CreatedByEmployeeId = employee.Id,
+                Status = "CREATED",
+                CurrencyCode = "EUR",
+                Subtotal = 10m,
+                TaxTotal = 0m,
+                Total = 10m,
+                BalanceDue = 10m
+            };
+            context.ServiceOrders.Add(order);
+            await context.SaveChangesAsync();
+
+            var orderItem = new ServiceOrderItemRecord
+            {
+                CompanyId = company.Id,
+                ServiceOrderId = order.Id,
+                CatalogItemId = reservedProduct.Id,
+                ItemType = "PRODUCT",
+                NameSnapshot = reservedProduct.Name,
+                Quantity = 5,
+                UnitPrice = 10m,
+                Discount = 0m,
+                TaxableAmount = 50m,
+                TaxAmount = 0m,
+                LineTotal = 50m
+            };
+            var negativeInventory = Inventory(company.Id, shop.Id, negativeProduct.Id, 0, 0);
+            var reservedInventory = Inventory(company.Id, shop.Id, reservedProduct.Id, 0, 0);
+            var otherShopInventory = Inventory(company.Id, otherShop.Id, reservedProduct.Id, 0, 0);
+            context.AddRange(orderItem, negativeInventory, reservedInventory, otherShopInventory);
+            await context.SaveChangesAsync();
+
+            await using (var reservationTransaction = await context.Database.BeginTransactionAsync())
+            {
+                var reservation = new InventoryReservationRecord
+                {
+                    CompanyId = company.Id,
+                    ShopId = shop.Id,
+                    ServiceOrderId = order.Id,
+                    CreatedByEmployeeId = employee.Id,
+                    CreatedAt = now,
+                    Status = "ACTIVE"
+                };
+                context.InventoryReservations.Add(reservation);
+                await context.SaveChangesAsync();
+                context.InventoryReservationLines.Add(new InventoryReservationLineRecord
+                {
+                    CompanyId = company.Id,
+                    ShopId = shop.Id,
+                    ServiceOrderId = order.Id,
+                    ReservationId = reservation.Id,
+                    ServiceOrderItemId = orderItem.Id,
+                    ProductCatalogItemId = reservedProduct.Id,
+                    ShopInventoryId = reservedInventory.Id,
+                    SourceItemType = "PRODUCT",
+                    QuantityRequested = 5,
+                    QuantityReserved = 5
+                });
+                await context.SaveChangesAsync();
+                await reservationTransaction.CommitAsync();
+            }
 
             negativeInventory.QuantityOnHand = -2;
             reservedInventory.QuantityOnHand = 3;
