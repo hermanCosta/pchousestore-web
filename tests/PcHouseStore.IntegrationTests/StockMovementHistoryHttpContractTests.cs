@@ -1,5 +1,6 @@
 using System.Reflection;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using PcHouseStore.Api;
 using PcHouseStore.Application.Stock.Reporting;
@@ -59,7 +60,13 @@ public sealed class StockMovementHistoryHttpContractTests
 
     private static DefaultHttpContext CreateContext()
     {
-        var context = new DefaultHttpContext();
+        var context = new DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection()
+                .AddLogging()
+                .AddOptions()
+                .BuildServiceProvider(),
+        };
         context.Response.Body = new MemoryStream();
         return context;
     }
