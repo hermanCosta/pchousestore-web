@@ -56,8 +56,8 @@ public sealed class StockInventoryBalancesRepository(PcHouseStoreDbContext dbCon
                 row.QuantityOnHand,
                 row.QuantityReserved,
                 row.QuantityOnHand - row.QuantityReserved,
-                row.QuantityReserved > row.QuantityOnHand
-                    ? row.QuantityReserved - row.QuantityOnHand
+                row.QuantityReserved > Math.Max(row.QuantityOnHand, 0)
+                    ? row.QuantityReserved - Math.Max(row.QuantityOnHand, 0)
                     : 0))
             .ToListAsync(cancellationToken);
 
