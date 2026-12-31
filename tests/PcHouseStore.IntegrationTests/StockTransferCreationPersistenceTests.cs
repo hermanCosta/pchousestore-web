@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.Stock.Transfers;
@@ -325,7 +326,7 @@ public sealed class StockTransferCreationPersistenceTests
             VALUES (@company, 'A', 'Grade A', TRUE)
             RETURNING id
             """;
-        grade.Parameters.AddWithValue("company", seed.CompanyId);
+        grade.Parameters.Add(new NpgsqlParameter("company", seed.CompanyId));
         var gradeId = Convert.ToInt64(await grade.ExecuteScalarAsync());
 
         await using var product = connection.CreateCommand();
@@ -340,9 +341,9 @@ public sealed class StockTransferCreationPersistenceTests
             WHERE company_id = @company AND code = 'TRANSFER'
             RETURNING id
             """;
-        product.Parameters.AddWithValue("company", seed.CompanyId);
-        product.Parameters.AddWithValue("created", now);
-        product.Parameters.AddWithValue("updated", now);
+        product.Parameters.Add(new NpgsqlParameter("company", seed.CompanyId));
+        product.Parameters.Add(new NpgsqlParameter("created", now));
+        product.Parameters.Add(new NpgsqlParameter("updated", now));
         var productId = Convert.ToInt64(await product.ExecuteScalarAsync());
 
         await using var unit = connection.CreateCommand();
@@ -357,12 +358,12 @@ public sealed class StockTransferCreationPersistenceTests
                  @grade, 'PASSED', 'AVAILABLE', CURRENT_DATE, 50, 100, @created, @updated, 1)
             RETURNING id
             """;
-        unit.Parameters.AddWithValue("company", seed.CompanyId);
-        unit.Parameters.AddWithValue("product", productId);
-        unit.Parameters.AddWithValue("shop", seed.SourceShopId);
-        unit.Parameters.AddWithValue("grade", gradeId);
-        unit.Parameters.AddWithValue("created", now);
-        unit.Parameters.AddWithValue("updated", now);
+        unit.Parameters.Add(new NpgsqlParameter("company", seed.CompanyId));
+        unit.Parameters.Add(new NpgsqlParameter("product", productId));
+        unit.Parameters.Add(new NpgsqlParameter("shop", seed.SourceShopId));
+        unit.Parameters.Add(new NpgsqlParameter("grade", gradeId));
+        unit.Parameters.Add(new NpgsqlParameter("created", now));
+        unit.Parameters.Add(new NpgsqlParameter("updated", now));
         var unitId = Convert.ToInt64(await unit.ExecuteScalarAsync());
         await transaction.CommitAsync();
         return unitId;
