@@ -41,7 +41,7 @@ public sealed class StockTransferUnitDiscrepancyApplicationTests
     {
         var validator = new StockTransferUnitDiscrepancyValidator();
         Assert.Throws<StockTransferDiscrepancyException>(() =>
-            validator.Validate(Valid() with { DiscrepancyType = "IDENTITY_MISMATCH" }));
+            validator.Validate(Valid() with { DiscrepancyType = "IDENTITY_MISMATCH", ObservedAssetCode = null }));
         Assert.Throws<StockTransferDiscrepancyException>(() =>
             validator.Validate(Valid() with { DiscrepancyType = "CONDITION" }));
     }
