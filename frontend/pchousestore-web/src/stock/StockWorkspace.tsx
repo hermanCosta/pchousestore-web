@@ -241,6 +241,23 @@ export default function StockWorkspace() {
         </div>
         <div className="stock-filters">
           <label>
+            <span>Product</span>
+            <select
+              value={movementProductId}
+              onChange={(event) => {
+                setPage(1);
+                setMovementProductId(event.currentTarget.value);
+              }}
+            >
+              <option value="">All Products</option>
+              {balances.map((item) => (
+                <option key={item.productId} value={item.productId}>
+                  {item.productName} {item.sku ? `(${item.sku})` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             <span>Movement type</span>
             <select value={movementKind} onChange={(event) => { setPage(1); setMovementKind(event.currentTarget.value); }}>
               <option value="">All types</option>
