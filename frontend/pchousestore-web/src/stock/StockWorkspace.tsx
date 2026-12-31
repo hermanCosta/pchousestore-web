@@ -87,6 +87,7 @@ export default function StockWorkspace() {
   const [movements, setMovements] = useState<MovementPage | null>(null);
   const [balanceSearch, setBalanceSearch] = useState("");
   const [movementKind, setMovementKind] = useState("");
+  const [movementProductId, setMovementProductId] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [page, setPage] = useState(1);
@@ -102,6 +103,7 @@ export default function StockWorkspace() {
     const balancePath = `/api/v1/stock/inventory-balances${search.size ? `?${search.toString()}` : ""}`;
     const movementQuery = new URLSearchParams({ page: String(page), pageSize: "25" });
     if (movementKind) movementQuery.set("kind", movementKind);
+    if (movementProductId) movementQuery.set("productId", movementProductId);
     if (fromDate) movementQuery.set("fromDate", fromDate);
     if (toDate) movementQuery.set("toDate", toDate);
 
@@ -123,7 +125,7 @@ export default function StockWorkspace() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [balanceSearch, movementKind, fromDate, toDate, page]);
+  }, [balanceSearch, movementKind, movementProductId, fromDate, toDate, page]);
 
   return (
     <section className="stock-workspace" aria-label="Stock workspace">
@@ -259,7 +261,7 @@ export default function StockWorkspace() {
             <span>To date</span>
             <input type="date" value={toDate} onChange={(event) => { setPage(1); setToDate(event.currentTarget.value); }} />
           </label>
-          <button type="button" className="secondary" onClick={() => { setPage(1); setMovementKind(""); setFromDate(""); setToDate(""); }}>
+          <button type="button" className="secondary" onClick={() => { setPage(1); setMovementProductId(""); setMovementKind(""); setFromDate(""); setToDate(""); }}>
             Clear filters
           </button>
         </div>
