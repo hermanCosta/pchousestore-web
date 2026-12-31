@@ -67,7 +67,8 @@ const adminPageDescriptions: Record<AdminPage, string> = {
   cash: "Manage this Shop's daily cash drawer, movements and close.",
   "parts-to-buy":
     "Review uncovered service order demand and independent manual reminders for this Shop.",
-  stock: "Review quantity-tracked balances, reservations and immutable movement history for this Shop.",
+  stock:
+    "Review quantity-tracked balances, reservations and immutable movement history for this Shop.",
   "shop-profile": "Your active Shop details.",
   "shop-access-credential": "Manage this Shop's sign-in credential.",
   "employee-password-change":

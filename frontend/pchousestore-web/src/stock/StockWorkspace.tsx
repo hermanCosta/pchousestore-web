@@ -101,7 +101,10 @@ export default function StockWorkspace() {
     const search = new URLSearchParams();
     if (balanceSearch.trim()) search.set("search", balanceSearch.trim());
     const balancePath = `/api/v1/stock/inventory-balances${search.size ? `?${search.toString()}` : ""}`;
-    const movementQuery = new URLSearchParams({ page: String(page), pageSize: "25" });
+    const movementQuery = new URLSearchParams({
+      page: String(page),
+      pageSize: "25",
+    });
     if (movementKind) movementQuery.set("kind", movementKind);
     if (movementProductId) movementQuery.set("productId", movementProductId);
     if (fromDate) movementQuery.set("fromDate", fromDate);
@@ -109,8 +112,14 @@ export default function StockWorkspace() {
 
     void Promise.all([
       requestJson<{ items: Balance[] }>(balancePath, controller.signal),
-      requestJson<{ items: ReservationLine[] }>("/api/v1/stock/reservations", controller.signal),
-      requestJson<MovementPage>(`/api/v1/stock/movements?${movementQuery.toString()}`, controller.signal),
+      requestJson<{ items: ReservationLine[] }>(
+        "/api/v1/stock/reservations",
+        controller.signal,
+      ),
+      requestJson<MovementPage>(
+        `/api/v1/stock/movements?${movementQuery.toString()}`,
+        controller.signal,
+      ),
     ])
       .then(([balanceResult, reservationResult, movementResult]) => {
         setBalances(balanceResult.items);
@@ -119,7 +128,11 @@ export default function StockWorkspace() {
       })
       .catch((cause: unknown) => {
         if (cause instanceof Error && cause.name === "AbortError") return;
-        setError(cause instanceof Error ? cause.message : "Stock workspace could not be loaded.");
+        setError(
+          cause instanceof Error
+            ? cause.message
+            : "Stock workspace could not be loaded.",
+        );
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -129,7 +142,11 @@ export default function StockWorkspace() {
 
   return (
     <section className="stock-workspace" aria-label="Stock workspace">
-      {error && <p className="stock-error" role="alert">{error}</p>}
+      {error && (
+        <p className="stock-error" role="alert">
+          {error}
+        </p>
+      )}
 
       <section className="stock-panel" aria-labelledby="stock-balances-title">
         <div className="stock-panel-heading">
@@ -148,7 +165,9 @@ export default function StockWorkspace() {
           </label>
         </div>
         {loading && balances.length === 0 ? (
-          <p className="stock-empty" aria-live="polite">Loading inventory balances…</p>
+          <p className="stock-empty" aria-live="polite">
+            Loading inventory balances…
+          </p>
         ) : balances.length === 0 ? (
           <p className="stock-empty">No quantity-tracked Products found.</p>
         ) : (
@@ -172,7 +191,11 @@ export default function StockWorkspace() {
                     <td>{item.quantityOnHand}</td>
                     <td>{item.quantityReserved}</td>
                     <td>{item.quantityAvailable}</td>
-                    <td>{item.reservationDeficit > 0 ? item.reservationDeficit : "—"}</td>
+                    <td>
+                      {item.reservationDeficit > 0
+                        ? item.reservationDeficit
+                        : "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -181,16 +204,24 @@ export default function StockWorkspace() {
         )}
       </section>
 
-      <section className="stock-panel" aria-labelledby="stock-reservations-title">
+      <section
+        className="stock-panel"
+        aria-labelledby="stock-reservations-title"
+      >
         <div className="stock-panel-heading">
           <div>
             <h2 id="stock-reservations-title">Reservations</h2>
-            <p>Active and completed reservation lines, including their lifecycle quantities.</p>
+            <p>
+              Active and completed reservation lines, including their lifecycle
+              quantities.
+            </p>
           </div>
           <span className="stock-count">{reservations.length} line(s)</span>
         </div>
         {loading && reservations.length === 0 ? (
-          <p className="stock-empty" aria-live="polite">Loading reservations…</p>
+          <p className="stock-empty" aria-live="polite">
+            Loading reservations…
+          </p>
         ) : reservations.length === 0 ? (
           <p className="stock-empty">No reservation history for this Shop.</p>
         ) : (
@@ -237,7 +268,9 @@ export default function StockWorkspace() {
             <h2 id="stock-movements-title">Movement history</h2>
             <p>Immutable inventory movements, newest first.</p>
           </div>
-          <span className="stock-count">{movements?.totalCount ?? 0} movement(s)</span>
+          <span className="stock-count">
+            {movements?.totalCount ?? 0} movement(s)
+          </span>
         </div>
         <div className="stock-filters">
           <label>
@@ -259,31 +292,65 @@ export default function StockWorkspace() {
           </label>
           <label>
             <span>Movement type</span>
-            <select value={movementKind} onChange={(event) => { setPage(1); setMovementKind(event.currentTarget.value); }}>
+            <select
+              value={movementKind}
+              onChange={(event) => {
+                setPage(1);
+                setMovementKind(event.currentTarget.value);
+              }}
+            >
               <option value="">All types</option>
               <option value="RECEIPT">Receipt</option>
               <option value="ADJUSTMENT_IN">Adjustment in</option>
               <option value="ADJUSTMENT_OUT">Adjustment out</option>
               <option value="SERVICE_CONSUMPTION">Service consumption</option>
-              <option value="SERVICE_CONSUMPTION_REVERSAL">Service reversal</option>
+              <option value="SERVICE_CONSUMPTION_REVERSAL">
+                Service reversal
+              </option>
               <option value="SALE_CONSUMPTION">Sale consumption</option>
               <option value="RETURN_IN">Return in</option>
             </select>
           </label>
           <label>
             <span>From date</span>
-            <input type="date" value={fromDate} onChange={(event) => { setPage(1); setFromDate(event.currentTarget.value); }} />
+            <input
+              type="date"
+              value={fromDate}
+              onChange={(event) => {
+                setPage(1);
+                setFromDate(event.currentTarget.value);
+              }}
+            />
           </label>
           <label>
             <span>To date</span>
-            <input type="date" value={toDate} onChange={(event) => { setPage(1); setToDate(event.currentTarget.value); }} />
+            <input
+              type="date"
+              value={toDate}
+              onChange={(event) => {
+                setPage(1);
+                setToDate(event.currentTarget.value);
+              }}
+            />
           </label>
-          <button type="button" className="secondary" onClick={() => { setPage(1); setMovementProductId(""); setMovementKind(""); setFromDate(""); setToDate(""); }}>
+          <button
+            type="button"
+            className="secondary"
+            onClick={() => {
+              setPage(1);
+              setMovementProductId("");
+              setMovementKind("");
+              setFromDate("");
+              setToDate("");
+            }}
+          >
             Clear filters
           </button>
         </div>
         {loading && !movements ? (
-          <p className="stock-empty" aria-live="polite">Loading movement history…</p>
+          <p className="stock-empty" aria-live="polite">
+            Loading movement history…
+          </p>
         ) : !movements || movements.items.length === 0 ? (
           <p className="stock-empty">No movements match these filters.</p>
         ) : (
@@ -307,16 +374,24 @@ export default function StockWorkspace() {
                       <td>{formatDate(item.occurredAtUtc)}</td>
                       <td>{item.productName}</td>
                       <td>{item.movementKind}</td>
-                      <td>{item.quantityDelta > 0 ? `+${item.quantityDelta}` : item.quantityDelta}</td>
+                      <td>
+                        {item.quantityDelta > 0
+                          ? `+${item.quantityDelta}`
+                          : item.quantityDelta}
+                      </td>
                       <td>{item.employeeCode}</td>
                       <td>{item.reason}</td>
                       <td>
                         {[
                           item.saleId && `Sale ${item.saleId}`,
                           item.saleItemId && `Item ${item.saleItemId}`,
-                          item.reservationLineId && `Reservation ${item.reservationLineId}`,
-                          item.stockReturnLineId && `Return ${item.stockReturnLineId}`,
-                        ].filter(Boolean).join(" · ") || "—"}
+                          item.reservationLineId &&
+                            `Reservation ${item.reservationLineId}`,
+                          item.stockReturnLineId &&
+                            `Return ${item.stockReturnLineId}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || "—"}
                       </td>
                     </tr>
                   ))}
@@ -324,10 +399,25 @@ export default function StockWorkspace() {
               </table>
             </div>
             <div className="stock-pagination">
-              <span>Page {movements.page} · {movements.totalCount} total</span>
+              <span>
+                Page {movements.page} · {movements.totalCount} total
+              </span>
               <div>
-                <button type="button" className="secondary" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))}>Previous</button>
-                <button type="button" disabled={!movements.hasMore || loading} onClick={() => setPage((value) => value + 1)}>Next</button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={page <= 1 || loading}
+                  onClick={() => setPage((value) => Math.max(1, value - 1))}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  disabled={!movements.hasMore || loading}
+                  onClick={() => setPage((value) => value + 1)}
+                >
+                  Next
+                </button>
               </div>
             </div>
           </>
