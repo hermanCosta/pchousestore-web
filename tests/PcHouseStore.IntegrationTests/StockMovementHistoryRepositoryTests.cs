@@ -98,7 +98,7 @@ public sealed class StockMovementHistoryRepositoryTests
                 ShopId = shop.Id,
                 ProductCatalogItemId = product.Id,
                 IsQuantityTrackedProduct = true,
-                QuantityOnHand = 4,
+                QuantityOnHand = 0,
                 QuantityReserved = 0
             };
             var otherInventory = new ShopInventoryRecord
@@ -107,7 +107,7 @@ public sealed class StockMovementHistoryRepositoryTests
                 ShopId = otherShop.Id,
                 ProductCatalogItemId = product.Id,
                 IsQuantityTrackedProduct = true,
-                QuantityOnHand = 9,
+                QuantityOnHand = 0,
                 QuantityReserved = 0
             };
             context.AddRange(shopInventory, otherInventory);
@@ -149,6 +149,8 @@ public sealed class StockMovementHistoryRepositoryTests
                 OccurredAt = new DateTime(2026, 12, 21, 13, 0, 0, DateTimeKind.Utc),
                 Reason = "Other Shop delivery"
             };
+            shopInventory.QuantityOnHand = 4;
+            otherInventory.QuantityOnHand = 9;
             context.InventoryMovements.AddRange(firstMovement, secondMovement, otherShopMovement);
             await context.SaveChangesAsync();
 
