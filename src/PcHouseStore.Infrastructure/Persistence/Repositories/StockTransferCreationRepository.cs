@@ -28,9 +28,12 @@ public sealed class StockTransferCreationRepository(
         ValidatedEmployee actor,
         CancellationToken cancellationToken = default)
     {
-        var lines = command.Lines!;
-        var orderedLines = lines.OrderBy(line => line.ProductCatalogItemId).ToArray();
-        var requestHash = CalculateRequestHash(command.DestinationShopId, orderedLines, command.CorrectsDiscrepancyId);
+        var orderedLines = (command.Lines ?? Array.Empty<StockTransferLineSelection>())
+            .OrderBy(line => line.ProductCatalogItemId).ToArray();
+        var orderedSerializedUnits = (command.SerializedUnits ?? Array.Empty<StockTransferSerializedUnitSelection>())
+            .OrderBy(unit => unit.RefurbishedUnitId).ToArray();
+        var requestHash = CalculateRequestHash(
+            command.DestinationShopId, orderedLines, orderedSerializedUnits, command.CorrectsDiscrepancyId);
 
         try
         {
@@ -105,6 +108,10 @@ public sealed class StockTransferCreationRepository(
                     "StockTransfers support quantity-tracked Products only.",
                     409);
 
+            if (orderedSerializedUnits.Length > 0)
+                await ValidateSerializedUnitsAsync(
+                    orderedSerializedUnits, companyId, sourceShopId, cancellationToken);
+
             if (command.CorrectsDiscrepancyId is long discrepancyId)
             {
                 await ValidateCorrectiveDiscrepancyAsync(
@@ -127,6 +134,16 @@ public sealed class StockTransferCreationRepository(
                     lineId, line.ProductCatalogItemId, line.Quantity));
             }
 
+            var createdSerializedUnits = new List<StockTransferCreatedSerializedUnitDto>(orderedSerializedUnits.Length);
+            foreach (var unit in orderedSerializedUnits)
+            {
+                var unitLineId = await InsertTransferUnitLineAsync(
+                    transferId, companyId, sourceShopId, destinationShop.Id,
+                    unit.RefurbishedUnitId, cancellationToken);
+                createdSerializedUnits.Add(new StockTransferCreatedSerializedUnitDto(
+                    unitLineId, unit.RefurbishedUnitId));
+            }
+
             var response = new StockTransferCreatedDto(
                 transferId,
                 sourceShopId,
@@ -136,7 +153,8 @@ public sealed class StockTransferCreationRepository(
                 actor.EmployeeId,
                 actor.EmployeeNameSnapshot,
                 createdLines,
-                command.CorrectsDiscrepancyId);
+                command.CorrectsDiscrepancyId,
+                createdSerializedUnits);
 
             await CompleteIdempotencyAsync(
                 sourceShopId,
@@ -251,6 +269,78 @@ public sealed class StockTransferCreationRepository(
                 "stock_transfer_corrective_line_mismatch",
                 "A corrective transfer must contain the same Product and exact correction quantity recorded by the discrepancy.",
                 409);
+    }
+
+    private async Task ValidateSerializedUnitsAsync(
+        IReadOnlyList<StockTransferSerializedUnitSelection> units,
+        long companyId,
+        long sourceShopId,
+        CancellationToken cancellationToken)
+    {
+        var unitIds = units.Select(unit => unit.RefurbishedUnitId).ToArray();
+        await using var command = CreateCommand("""
+            SELECT u.id, u.status, u.current_shop_id, c.is_active,
+                   u.is_serialized_unit_product
+            FROM refurbished_unit u
+            JOIN catalog_item c
+              ON c.id = u.product_catalog_item_id
+             AND c.company_id = u.company_id
+            WHERE u.company_id = @company_id
+              AND u.id = ANY(@unit_ids)
+            ORDER BY u.id
+            FOR UPDATE OF u
+            """);
+        Add(command, "company_id", NpgsqlDbType.Bigint, companyId);
+        Add(command, "unit_ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint, unitIds);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var found = 0;
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            found++;
+            var status = reader.GetString(1);
+            var currentShopId = reader.IsDBNull(2) ? (long?)null : reader.GetInt64(2);
+            var catalogActive = reader.GetBoolean(3);
+            var serializedProduct = reader.GetBoolean(4);
+            if (!catalogActive || !serializedProduct)
+                throw new StockTransferCreationException(
+                    "stock_transfer_serialized_unit_not_eligible",
+                    "Every selected unit must belong to an active serialized Product.",
+                    409);
+            if (status != "AVAILABLE" || currentShopId != sourceShopId)
+                throw new StockTransferCreationException(
+                    "stock_transfer_serialized_unit_unavailable",
+                    "Every selected unit must be AVAILABLE at the source Shop.",
+                    409);
+        }
+
+        if (found != unitIds.Length)
+            throw new StockTransferCreationException(
+                "stock_transfer_serialized_unit_not_found",
+                "One or more serialized units were not found in this Company.",
+                404);
+    }
+
+    private async Task<long> InsertTransferUnitLineAsync(
+        long transferId,
+        long companyId,
+        long sourceShopId,
+        long destinationShopId,
+        long refurbishedUnitId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = CreateCommand("""
+            INSERT INTO stock_transfer_unit_line
+                (transfer_id, company_id, source_shop_id, destination_shop_id, refurbished_unit_id, status)
+            VALUES
+                (@transfer_id, @company_id, @source_shop_id, @destination_shop_id, @unit_id, 'DRAFT')
+            RETURNING id
+            """);
+        Add(command, "transfer_id", NpgsqlDbType.Bigint, transferId);
+        Add(command, "company_id", NpgsqlDbType.Bigint, companyId);
+        Add(command, "source_shop_id", NpgsqlDbType.Bigint, sourceShopId);
+        Add(command, "destination_shop_id", NpgsqlDbType.Bigint, destinationShopId);
+        Add(command, "unit_id", NpgsqlDbType.Bigint, refurbishedUnitId);
+        return Convert.ToInt64(await command.ExecuteScalarAsync(cancellationToken));
     }
 
     private async Task<long> InsertTransferLineAsync(
@@ -399,18 +489,26 @@ public sealed class StockTransferCreationRepository(
     private static string CalculateRequestHash(
         long destinationShopId,
         IReadOnlyList<StockTransferLineSelection> lines,
+        IReadOnlyList<StockTransferSerializedUnitSelection> serializedUnits,
         long? correctsDiscrepancyId)
     {
-        var payload = JsonSerializer.Serialize(new
+        var normalizedLines = lines.Select(line => new
         {
-            destinationShopId,
-            correctsDiscrepancyId,
-            lines = lines.Select(line => new
+            productCatalogItemId = line.ProductCatalogItemId,
+            quantity = line.Quantity
+        }).ToArray();
+        // Preserve the original hash shape for quantity-only requests so retries
+        // created before this extension remain replayable after deployment.
+        object normalizedRequest = serializedUnits.Count == 0
+            ? new { destinationShopId, correctsDiscrepancyId, lines = normalizedLines }
+            : new
             {
-                productCatalogItemId = line.ProductCatalogItemId,
-                quantity = line.Quantity
-            }).ToArray()
-        }, JsonOptions);
+                destinationShopId,
+                correctsDiscrepancyId,
+                lines = normalizedLines,
+                serializedUnits = serializedUnits.Select(unit => unit.RefurbishedUnitId).ToArray()
+            };
+        var payload = JsonSerializer.Serialize(normalizedRequest, JsonOptions);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
     }
 

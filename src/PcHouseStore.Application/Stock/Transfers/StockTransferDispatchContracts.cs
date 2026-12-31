@@ -13,13 +13,19 @@ public sealed record StockTransferDispatchedLineDto(
     long ProductCatalogItemId,
     int QuantityDispatched);
 
+public sealed record StockTransferDispatchedUnitLineDto(
+    long Id,
+    long RefurbishedUnitId,
+    string AssetCode);
+
 public sealed record StockTransferDispatchedDto(
     long Id,
     string Status,
     DateTime DispatchedAtUtc,
     long DispatchedByEmployeeId,
     string EmployeeNameSnapshot,
-    IReadOnlyList<StockTransferDispatchedLineDto> Lines);
+    IReadOnlyList<StockTransferDispatchedLineDto> Lines,
+    IReadOnlyList<StockTransferDispatchedUnitLineDto>? SerializedUnits = null);
 
 public sealed class StockTransferDispatchException(
     string code, string message, int statusCode, Exception? innerException = null)

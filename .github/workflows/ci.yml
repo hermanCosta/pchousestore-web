@@ -30,7 +30,7 @@ jobs:
       - run: dotnet build PcHouseStore.sln --no-restore --configuration Release
       - run: dotnet test PcHouseStore.sln --no-build --configuration Release
         env:
-          PC_HOUSESTORE_TEST_CONNECTION_STRING: Host=localhost;Port=5432;Database=pchousestore_test;Username=postgres;Password=postgres
+          PC_HOUSESTORE_TEST_CONNECTION_STRING: Host=localhost;Port=5432;Database=pchousestore_test;Username=postgres;Password=postgres;Pooling=false
       - run: dotnet format PcHouseStore.sln --verify-no-changes --no-restore
 
   frontend:

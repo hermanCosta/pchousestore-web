@@ -14,6 +14,7 @@ public static class StockTransferEndpoints
         transfers.MapPost("/{stockTransferId:long}/dispatch", DispatchAsync);
         transfers.MapPost("/{stockTransferId:long}/receive", ReceiveAsync);
         transfers.MapPost("/{stockTransferId:long}/discrepancies", RegisterDiscrepancyAsync);
+        transfers.MapPost("/{stockTransferId:long}/serialized-discrepancies", RegisterSerializedDiscrepancyAsync);
         transfers.MapPost("/{stockTransferId:long}/discrepancies/{discrepancyId:long}/resolve", ResolveDiscrepancyAsync);
         return routes;
     }
@@ -80,6 +81,9 @@ public static class StockTransferEndpoints
             return Error(context, 400, "invalid_request", "A request body is required.");
         if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
             return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+        if (request.Lines?.Any(line => line is null) == true ||
+            request.SerializedUnits?.Any(unit => unit is null) == true)
+            return Error(context, 400, "invalid_request", "Transfer line entries cannot be null.");
 
         try
         {
@@ -89,7 +93,9 @@ public static class StockTransferEndpoints
                     new StockTransferLineSelection(line.ProductCatalogItemId, line.Quantity)).ToArray(),
                 Credentials(request.EmployeeCode, request.EmployeePassword),
                 key,
-                request.CorrectsDiscrepancyId), cancellationToken);
+                request.CorrectsDiscrepancyId,
+                request.SerializedUnits?.Select(unit =>
+                    new StockTransferSerializedUnitSelection(unit.RefurbishedUnitId)).ToArray()), cancellationToken);
             return Results.Json(result, statusCode: StatusCodes.Status201Created);
         }
         catch (StockTransferCreationException exception)
@@ -169,7 +175,8 @@ public static class StockTransferEndpoints
                     new StockTransferReceiptLineSelection(line.StockTransferLineId, line.QuantityReceived)).ToArray(),
                 Credentials(request.EmployeeCode, request.EmployeePassword),
                 key,
-                request.DiscrepancyIdsToResolve), cancellationToken);
+                request.DiscrepancyIdsToResolve,
+                request.SerializedLines?.Select(line => new StockTransferSerializedReceiptLineSelection(line.StockTransferUnitLineId, line.ObservedAssetCode, line.ReceivedCondition)).ToArray()), cancellationToken);
             return Results.Ok(result);
         }
         catch (StockTransferReceiptException exception)
@@ -233,6 +240,43 @@ public static class StockTransferEndpoints
         }
     }
 
+    private static async Task<IResult> RegisterSerializedDiscrepancyAsync(
+        long stockTransferId,
+        RegisterStockTransferUnitDiscrepancyHttpRequest? request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
+        IStockTransferUnitDiscrepancyCommandHandler handler,
+        HttpContext context,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+            return Error(context, 400, "invalid_request", "A request body is required.");
+        if (!Guid.TryParse(idempotencyKey, out var key) || key == Guid.Empty)
+            return Error(context, 400, "invalid_request", "A valid UUID Idempotency-Key header is required.");
+        try
+        {
+            var result = await handler.HandleAsync(new RegisterStockTransferUnitDiscrepancyCommand(
+                stockTransferId, request.StockTransferUnitLineId, request.DiscrepancyType,
+                request.ObservedAssetCode, request.ObservedManufacturer, request.ObservedSerialNumber,
+                request.ObservedBrand, request.ObservedModel, request.ObservedConditionGradeCode,
+                request.ObservedFunctionalTestStatus, request.ObservedKnownCosmeticDefects,
+                request.Reason, request.Notes, request.Evidence,
+                Credentials(request.EmployeeCode, request.EmployeePassword), key), cancellationToken);
+            return Results.Json(result, statusCode: StatusCodes.Status201Created);
+        }
+        catch (StockTransferDiscrepancyException exception)
+        {
+            return Error(context, exception.StatusCode, exception.Code, exception.Message);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("StockTransferUnitDiscrepancy").LogError(exception,
+                "Serialized StockTransfer discrepancy registration failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Error(context, 500, "internal_error", "The serialized StockTransfer discrepancy could not be registered.");
+        }
+    }
+
     private static async Task<IResult> ResolveDiscrepancyAsync(
         long stockTransferId,
         long discrepancyId,
@@ -293,9 +337,11 @@ public sealed record CreateStockTransferHttpRequest(
     IReadOnlyList<CreateStockTransferLineHttpRequest>? Lines,
     string? EmployeeCode,
     string? EmployeePassword,
-    long? CorrectsDiscrepancyId = null);
+    long? CorrectsDiscrepancyId = null,
+    IReadOnlyList<CreateStockTransferSerializedUnitHttpRequest>? SerializedUnits = null);
 
 public sealed record CreateStockTransferLineHttpRequest(long ProductCatalogItemId, int Quantity);
+public sealed record CreateStockTransferSerializedUnitHttpRequest(long RefurbishedUnitId);
 
 public sealed record DispatchStockTransferHttpRequest(string? EmployeeCode, string? EmployeePassword);
 
@@ -303,9 +349,11 @@ public sealed record ReceiveStockTransferHttpRequest(
     IReadOnlyList<ReceiveStockTransferLineHttpRequest>? Lines,
     string? EmployeeCode,
     string? EmployeePassword,
-    IReadOnlyList<long>? DiscrepancyIdsToResolve = null);
+    IReadOnlyList<long>? DiscrepancyIdsToResolve = null,
+    IReadOnlyList<ReceiveStockTransferSerializedLineHttpRequest>? SerializedLines = null);
 
 public sealed record ReceiveStockTransferLineHttpRequest(long StockTransferLineId, int QuantityReceived);
+public sealed record ReceiveStockTransferSerializedLineHttpRequest(long StockTransferUnitLineId, string? ObservedAssetCode, string? ReceivedCondition);
 
 public sealed record RegisterStockTransferDiscrepancyHttpRequest(
     long? StockTransferLineId,
@@ -320,5 +368,22 @@ public sealed record RegisterStockTransferDiscrepancyHttpRequest(
 
 public sealed record ResolveStockTransferDiscrepancyHttpRequest(
     string? Reason,
+    string? EmployeeCode,
+    string? EmployeePassword);
+
+public sealed record RegisterStockTransferUnitDiscrepancyHttpRequest(
+    long StockTransferUnitLineId,
+    string? DiscrepancyType,
+    string? ObservedAssetCode,
+    string? ObservedManufacturer,
+    string? ObservedSerialNumber,
+    string? ObservedBrand,
+    string? ObservedModel,
+    string? ObservedConditionGradeCode,
+    string? ObservedFunctionalTestStatus,
+    string? ObservedKnownCosmeticDefects,
+    string? Reason,
+    string? Notes,
+    IReadOnlyList<string>? Evidence,
     string? EmployeeCode,
     string? EmployeePassword);

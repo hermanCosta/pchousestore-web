@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using PcHouseStore.Application.Security;
 using PcHouseStore.Application.Stock.Transfers;
@@ -69,6 +70,191 @@ public sealed class StockTransferReceiptPersistenceTests
             Assert.Equal(3, await ScalarAsync(context,
                 "SELECT COALESCE(SUM(quantity_delta), 0) FROM inventory_movement WHERE stock_transfer_line_id = @line AND movement_kind = 'TRANSFER_IN'",
                 ("line", lineId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task ReceiveAsync_ReceivesSerializedUnitAndQuarantinesConditionDiscrepancy()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_serialized_receipt_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 1);
+            var transfer = await CreateAndDispatchSerializedAsync(context, seed);
+            var repository = new StockTransferReceiptRepository(context, TimeProvider.System);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Serialized Receiver", "EMPLOYEE");
+
+            var mismatch = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+                repository.ReceiveAsync(
+                    new ReceiveStockTransferCommand(transfer.TransferId, null,
+                        new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid(), null,
+                        [new StockTransferSerializedReceiptLineSelection(transfer.LineId, "wrong-asset-code", "AVAILABLE")]),
+                    seed.CompanyId, seed.DestinationShopId, actor));
+            Assert.Equal("stock_transfer_unit_identity_mismatch", mismatch.Code);
+            Assert.Equal("DISPATCHED", await TextAsync(context,
+                "SELECT status FROM stock_transfer_unit_line WHERE id = @line", ("line", transfer.LineId)));
+
+            await context.Database.OpenConnectionAsync();
+            await using (var discrepancy = context.Database.GetDbConnection().CreateCommand())
+            {
+                discrepancy.CommandText = """
+                    INSERT INTO stock_transfer_unit_discrepancy
+                        (transfer_id, stock_transfer_unit_line_id, company_id, discrepancy_type,
+                         expected_identity_snapshot, observed_identity_snapshot,
+                         expected_condition_snapshot, observed_condition_snapshot,
+                         reason, reported_by_employee_id, reported_at)
+                    VALUES (@transfer, @line, @company, 'CONDITION',
+                            '{"assetCode":"refurb-000001"}'::jsonb, '{"assetCode":"refurb-000001"}'::jsonb,
+                            '{"condition":"AVAILABLE"}'::jsonb, '{"condition":"DAMAGED"}'::jsonb,
+                            'Damage observed on arrival', @employee, now())
+                    """;
+                discrepancy.Parameters.Add(new NpgsqlParameter("transfer", transfer.TransferId));
+                discrepancy.Parameters.Add(new NpgsqlParameter("line", transfer.LineId));
+                discrepancy.Parameters.Add(new NpgsqlParameter("company", seed.CompanyId));
+                discrepancy.Parameters.Add(new NpgsqlParameter("employee", seed.EmployeeId));
+                await discrepancy.ExecuteNonQueryAsync();
+            }
+            await context.Database.CloseConnectionAsync();
+
+            var received = await repository.ReceiveAsync(
+                new ReceiveStockTransferCommand(transfer.TransferId, null,
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid(), null,
+                    [new StockTransferSerializedReceiptLineSelection(transfer.LineId, "refurb-000001", "AVAILABLE")]),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("RECEIVED", received.Status);
+            Assert.Equal("QUARANTINED", Assert.Single(received.SerializedLines!).ReceivedCondition);
+            Assert.Equal("QUARANTINED", await TextAsync(context,
+                "SELECT status FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal(seed.DestinationShopId, await ScalarAsync(context,
+                "SELECT current_shop_id FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal("RECEIVED", await TextAsync(context,
+                "SELECT status FROM stock_transfer_unit_line WHERE id = @line", ("line", transfer.LineId)));
+            Assert.Equal(seed.EmployeeId, await ScalarAsync(context,
+                "SELECT received_by_employee_id FROM stock_transfer_unit_line WHERE id = @line", ("line", transfer.LineId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task ReceiveAsync_OnlyOneConcurrentReceiptCanAcceptTheSameSerializedUnit()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_serialized_receipt_race_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var setup = new PcHouseStoreDbContext(options);
+            await setup.Database.MigrateAsync();
+            var seed = await SeedAsync(setup, 1);
+            var transfer = await CreateAndDispatchSerializedAsync(setup, seed);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Concurrent Receiver", "EMPLOYEE");
+
+            async Task<(bool Succeeded, string? ErrorCode)> Receive()
+            {
+                await using var context = new PcHouseStoreDbContext(options);
+                var repository = new StockTransferReceiptRepository(context, TimeProvider.System);
+                try
+                {
+                    await repository.ReceiveAsync(
+                        new ReceiveStockTransferCommand(
+                            transfer.TransferId, null,
+                            new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid(), null,
+                            [new StockTransferSerializedReceiptLineSelection(
+                                transfer.LineId, "refurb-000001", "AVAILABLE")]),
+                        seed.CompanyId, seed.DestinationShopId, actor);
+                    return (true, null);
+                }
+                catch (StockTransferReceiptException exception)
+                {
+                    return (false, exception.Code);
+                }
+            }
+
+            var outcomes = await Task.WhenAll(Receive(), Receive());
+
+            Assert.Single(outcomes.Where(outcome => outcome.Succeeded));
+            Assert.Single(outcomes.Where(outcome => !outcome.Succeeded &&
+                outcome.ErrorCode == "stock_transfer_receipt_conflict"));
+            Assert.Equal("AVAILABLE", await TextAsync(setup,
+                "SELECT status FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal(seed.DestinationShopId, await ScalarAsync(setup,
+                "SELECT current_shop_id FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal("RECEIVED", await TextAsync(setup,
+                "SELECT status FROM stock_transfer_unit_line WHERE id = @line", ("line", transfer.LineId)));
+            Assert.Equal(1, await ScalarAsync(setup,
+                "SELECT COUNT(*) FROM stock_transfer WHERE id = @transfer AND status = 'RECEIVED'",
+                ("transfer", transfer.TransferId)));
+        }
+        finally
+        {
+            await DropSchemaAsync(baseConnectionString, schema);
+        }
+    }
+
+    [PostgreSqlFact]
+    public async Task ReceiveAsync_IdentityMismatchIsRecordedAndBlocksAcceptanceUntilResolved()
+    {
+        var baseConnectionString = Environment.GetEnvironmentVariable("PC_HOUSESTORE_TEST_CONNECTION_STRING")!;
+        var schema = $"pc_house_store_serialized_identity_discrepancy_{Guid.NewGuid():N}";
+        await CreateSchemaAsync(baseConnectionString, schema);
+        try
+        {
+            var connection = new NpgsqlConnectionStringBuilder(baseConnectionString) { SearchPath = schema }.ConnectionString;
+            var options = new DbContextOptionsBuilder<PcHouseStoreDbContext>().UseNpgsql(connection).Options;
+            await using var context = new PcHouseStoreDbContext(options);
+            await context.Database.MigrateAsync();
+            var seed = await SeedAsync(context, 1);
+            var transfer = await CreateAndDispatchSerializedAsync(context, seed);
+            var actor = new ValidatedEmployee(seed.EmployeeId, "Identity Inspector", "EMPLOYEE");
+            var discrepancyRepository = new StockTransferUnitDiscrepancyRepository(context, TimeProvider.System);
+
+            var discrepancy = await discrepancyRepository.RegisterAsync(
+                new RegisterStockTransferUnitDiscrepancyCommand(
+                    transfer.TransferId, transfer.LineId, "IDENTITY_MISMATCH",
+                    "observed-asset-999", null, null, null, null, null, null, null,
+                    "Physical asset code does not match the transfer record.",
+                    "Receipt blocked pending identity verification.", ["photo:identity-mismatch"],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+                seed.CompanyId, seed.DestinationShopId, actor);
+
+            Assert.Equal("OPEN", discrepancy.Status);
+            Assert.Contains("refurb-000001", discrepancy.ExpectedIdentitySnapshot, StringComparison.Ordinal);
+            Assert.Contains("observed-asset-999", discrepancy.ObservedIdentitySnapshot, StringComparison.Ordinal);
+
+            var blocked = await Assert.ThrowsAsync<StockTransferReceiptException>(() =>
+                new StockTransferReceiptRepository(context, TimeProvider.System).ReceiveAsync(
+                    new ReceiveStockTransferCommand(
+                        transfer.TransferId, null,
+                        new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid(), null,
+                        [new StockTransferSerializedReceiptLineSelection(
+                            transfer.LineId, "refurb-000001", "AVAILABLE")]),
+                    seed.CompanyId, seed.DestinationShopId, actor));
+
+            Assert.Equal("stock_transfer_unit_identity_mismatch", blocked.Code);
+            Assert.Equal("IN_TRANSIT", await TextAsync(context,
+                "SELECT status FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Null(await NullableTextAsync(context,
+                "SELECT current_shop_id::text FROM refurbished_unit WHERE id = @unit", ("unit", transfer.UnitId)));
+            Assert.Equal("OPEN", await TextAsync(context,
+                "SELECT status FROM stock_transfer_unit_discrepancy WHERE id = @id", ("id", discrepancy.Id)));
+            Assert.Equal("IN_TRANSIT", await TextAsync(context,
+                "SELECT status FROM stock_transfer WHERE id = @transfer", ("transfer", transfer.TransferId)));
         }
         finally
         {
@@ -457,6 +643,71 @@ public sealed class StockTransferReceiptPersistenceTests
         await using var command = admin.CreateCommand();
         command.CommandText = $"DROP SCHEMA IF EXISTS \"{schema}\" CASCADE";
         await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<(long TransferId, long UnitId, long LineId)> CreateAndDispatchSerializedAsync(
+        PcHouseStoreDbContext context, Seed seed)
+    {
+        var connection = context.Database.GetDbConnection();
+        long unitId;
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            async Task<long> Scalar(string sql, params (string Name, object Value)[] values)
+            {
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction.GetDbTransaction();
+                command.CommandText = sql;
+                foreach (var (name, value) in values)
+                    command.Parameters.Add(new NpgsqlParameter(name, value));
+                return Convert.ToInt64(await command.ExecuteScalarAsync());
+            }
+
+            var now = DateTime.UtcNow;
+            var gradeId = await Scalar("""
+                INSERT INTO refurbished_condition_grade (company_id, code, name, is_active)
+                VALUES (@company, 'A', 'Grade A', TRUE) RETURNING id
+                """, ("company", seed.CompanyId));
+            var productId = await Scalar("""
+                INSERT INTO catalog_item
+                    (company_id, kind, name, list_price, product_category_id,
+                     inventory_tracking_mode, is_active, created_at, updated_at)
+                SELECT @company, 'PRODUCT', 'Serialized Receipt Unit', 100, id,
+                       'SERIALIZED_UNIT', TRUE, @created, @updated
+                FROM product_category WHERE company_id = @company AND code = 'TRANSFER'
+                RETURNING id
+                """, ("company", seed.CompanyId), ("created", now), ("updated", now));
+            unitId = await Scalar("""
+                INSERT INTO refurbished_unit
+                    (company_id, product_catalog_item_id, is_serialized_unit_product, current_shop_id,
+                     asset_code, brand, model, condition_grade_id, functional_test_status, status,
+                     acquisition_date, acquisition_cost, sale_price, created_at, updated_at, version)
+                VALUES (@company, @product, TRUE, @shop, 'refurb-000001', 'Test Brand', 'Test Model',
+                        @grade, 'PASSED', 'AVAILABLE', CURRENT_DATE, 50, 100, @created, @updated, 1)
+                RETURNING id
+                """, ("company", seed.CompanyId), ("product", productId), ("shop", seed.SourceShopId),
+                ("grade", gradeId), ("created", now), ("updated", now));
+            await transaction.CommitAsync();
+        }
+
+        var actor = new ValidatedEmployee(seed.EmployeeId, "Serialized Creator", "EMPLOYEE");
+        var creation = new StockTransferCreationRepository(context, TimeProvider.System);
+        var created = await creation.CreateAsync(
+            new CreateStockTransferCommand(
+                seed.DestinationShopId,
+                null,
+                new EmployeeCredentialChallenge("employee", "secret"),
+                Guid.NewGuid(),
+                SerializedUnits: [new StockTransferSerializedUnitSelection(unitId)]),
+            seed.CompanyId, seed.SourceShopId, actor);
+        var lineId = created.SerializedUnits!.Single().Id;
+
+        var dispatch = new StockTransferDispatchRepository(context, TimeProvider.System);
+        await dispatch.DispatchAsync(
+            new DispatchStockTransferCommand(created.Id,
+                new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()),
+            seed.CompanyId, seed.SourceShopId,
+            new ValidatedEmployee(seed.EmployeeId, "Serialized Dispatcher", "EMPLOYEE"));
+        return (created.Id, unitId, lineId);
     }
 
     private static async Task<Seed> SeedAsync(PcHouseStoreDbContext context, int initialQuantity)

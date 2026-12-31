@@ -77,8 +77,14 @@ public sealed class StockTransferReceiptRepository(
                         "stock_transfer_receipt_conflict", "Only an in-transit StockTransfer can be received.", 409);
             }
 
+            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+            var occurredAt = new DateTime(utcNow.Ticks - utcNow.Ticks % 10, DateTimeKind.Utc);
+            var serializedResponseLines = await ReceiveSerializedUnitsAsync(command, companyId, destinationShopId, actor, occurredAt, cancellationToken);
+            if (serializedResponseLines.Count > 0)
+                await RefreshTransferStatusAsync(command.StockTransferId, companyId, destinationShopId, actor, occurredAt, cancellationToken);
+
             var lines = new List<ReceiptLine>();
-            foreach (var selection in command.Lines!.OrderBy(line => line.StockTransferLineId))
+            foreach (var selection in (command.Lines ?? []).OrderBy(line => line.StockTransferLineId))
             {
                 await using var lineCommand = CreateCommand("""
                     SELECT id, product_catalog_item_id, quantity_dispatched, quantity_received
@@ -141,8 +147,6 @@ public sealed class StockTransferReceiptRepository(
                         409);
             }
 
-            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
-            var occurredAt = new DateTime(utcNow.Ticks - utcNow.Ticks % 10, DateTimeKind.Utc);
             foreach (var line in lines)
             {
                 await using (var ensureInventory = CreateCommand("""
@@ -271,7 +275,7 @@ public sealed class StockTransferReceiptRepository(
             var response = new StockTransferReceivedDto(
                 command.StockTransferId, finalStatus, occurredAt, actor.EmployeeId,
                 actor.EmployeeNameSnapshot, responseLines, discrepancyIdsToResolve.Order().ToArray(),
-                resolvedCorrectiveDiscrepancyId);
+                resolvedCorrectiveDiscrepancyId, serializedResponseLines);
             await CompleteIdempotencyAsync(
                 destinationShopId, command.StockTransferId, command.IdempotencyKey,
                 JsonSerializer.Serialize(response, JsonOptions), occurredAt, cancellationToken);
@@ -305,6 +309,138 @@ public sealed class StockTransferReceiptRepository(
             dbContext.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    private async Task<IReadOnlyList<StockTransferReceivedSerializedLineDto>> ReceiveSerializedUnitsAsync(
+        ReceiveStockTransferCommand command, long companyId, long destinationShopId,
+        ValidatedEmployee actor, DateTime occurredAt, CancellationToken cancellationToken)
+    {
+        var selections = command.SerializedLines ?? [];
+        if (selections.Count == 0) return [];
+        var lineIds = selections.Select(line => line.StockTransferUnitLineId).Order().ToArray();
+        await using (var unitLocks = CreateCommand("""
+            SELECT u.id FROM stock_transfer_unit_line l
+            JOIN refurbished_unit u ON u.id = l.refurbished_unit_id AND u.company_id = l.company_id
+            WHERE l.id = ANY(@line_ids) AND l.transfer_id = @transfer_id AND l.company_id = @company_id
+            ORDER BY u.id FOR UPDATE OF u
+            """))
+        {
+            Add(unitLocks, "line_ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint, lineIds);
+            Add(unitLocks, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+            Add(unitLocks, "company_id", NpgsqlDbType.Bigint, companyId);
+            var locked = new List<long>();
+            await using var reader = await unitLocks.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken)) locked.Add(reader.GetInt64(0));
+            if (locked.Count != lineIds.Length)
+                throw new StockTransferReceiptException("stock_transfer_unit_line_not_found", "A selected serialized line does not belong to this StockTransfer.", 404);
+        }
+
+        var byId = selections.ToDictionary(line => line.StockTransferUnitLineId);
+        var received = new List<StockTransferReceivedSerializedLineDto>(selections.Count);
+        await using var lineLocks = CreateCommand("""
+            SELECT l.id, l.refurbished_unit_id, u.asset_code, u.status, u.current_shop_id,
+                   EXISTS (SELECT 1 FROM stock_transfer_unit_discrepancy d WHERE d.stock_transfer_unit_line_id = l.id
+                     AND d.transfer_id = l.transfer_id AND d.company_id = l.company_id AND d.status = 'OPEN'
+                     AND d.discrepancy_type = 'IDENTITY_MISMATCH'),
+                   EXISTS (SELECT 1 FROM stock_transfer_unit_discrepancy d WHERE d.stock_transfer_unit_line_id = l.id
+                     AND d.transfer_id = l.transfer_id AND d.company_id = l.company_id AND d.status = 'OPEN'
+                     AND d.discrepancy_type IN ('CONDITION', 'DAMAGED'))
+            FROM stock_transfer_unit_line l
+            JOIN refurbished_unit u ON u.id = l.refurbished_unit_id AND u.company_id = l.company_id
+            WHERE l.id = ANY(@line_ids) AND l.transfer_id = @transfer_id
+              AND l.company_id = @company_id AND l.destination_shop_id = @destination_shop_id
+            ORDER BY u.id FOR UPDATE OF l
+            """);
+        Add(lineLocks, "line_ids", NpgsqlDbType.Array | NpgsqlDbType.Bigint, lineIds);
+        Add(lineLocks, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+        Add(lineLocks, "company_id", NpgsqlDbType.Bigint, companyId);
+        Add(lineLocks, "destination_shop_id", NpgsqlDbType.Bigint, destinationShopId);
+        await using (var reader = await lineLocks.ExecuteReaderAsync(cancellationToken))
+        {
+            var rows = new List<(long LineId, long UnitId, string AssetCode, string Status, long? ShopId, bool IdentityMismatch, bool ConditionIssue)>();
+            while (await reader.ReadAsync(cancellationToken))
+                rows.Add((reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2), reader.GetString(3),
+                    reader.IsDBNull(4) ? null : reader.GetInt64(4), reader.GetBoolean(5), reader.GetBoolean(6)));
+            await reader.DisposeAsync();
+            if (rows.Count != lineIds.Length)
+                throw new StockTransferReceiptException("stock_transfer_unit_line_not_found", "A selected serialized line does not belong to this destination Shop.", 404);
+            foreach (var row in rows)
+            {
+                var selection = byId[row.LineId];
+                if (row.Status != "IN_TRANSIT" || row.ShopId is not null)
+                    throw new StockTransferReceiptException("stock_transfer_unit_state_conflict", $"Serialized unit line {row.LineId} is not in transit.", 409);
+                if (row.IdentityMismatch || !string.Equals(row.AssetCode.Trim(), selection.ObservedAssetCode!.Trim(), StringComparison.OrdinalIgnoreCase))
+                    throw new StockTransferReceiptException("stock_transfer_unit_identity_mismatch", $"The observed asset identity does not match serialized unit line {row.LineId}.", 409);
+                var condition = row.ConditionIssue ? "QUARANTINED" : selection.ReceivedCondition!.Trim().ToUpperInvariant();
+                await using (var unit = CreateCommand("""
+                    UPDATE refurbished_unit SET current_shop_id = @destination_shop_id, status = @unit_status,
+                        updated_at = @occurred_at, version = version + 1
+                    WHERE id = @unit_id AND company_id = @company_id AND status = 'IN_TRANSIT' AND current_shop_id IS NULL
+                    """))
+                {
+                    Add(unit, "destination_shop_id", NpgsqlDbType.Bigint, destinationShopId);
+                    Add(unit, "unit_status", NpgsqlDbType.Varchar, condition);
+                    Add(unit, "occurred_at", NpgsqlDbType.TimestampTz, occurredAt);
+                    Add(unit, "unit_id", NpgsqlDbType.Bigint, row.UnitId);
+                    Add(unit, "company_id", NpgsqlDbType.Bigint, companyId);
+                    if (await unit.ExecuteNonQueryAsync(cancellationToken) != 1)
+                        throw new StockTransferReceiptException("stock_transfer_unit_state_conflict", "Serialized unit changed while being received.", 409);
+                }
+                await using (var line = CreateCommand("""
+                    UPDATE stock_transfer_unit_line SET status = 'RECEIVED', received_condition = @condition,
+                        received_by_employee_id = @employee_id, received_at = @received_at
+                    WHERE id = @line_id AND transfer_id = @transfer_id AND company_id = @company_id AND status = 'DISPATCHED'
+                    """))
+                {
+                    Add(line, "condition", NpgsqlDbType.Varchar, condition);
+                    Add(line, "employee_id", NpgsqlDbType.Bigint, actor.EmployeeId);
+                    Add(line, "received_at", NpgsqlDbType.TimestampTz, occurredAt);
+                    Add(line, "line_id", NpgsqlDbType.Bigint, row.LineId);
+                    Add(line, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+                    Add(line, "company_id", NpgsqlDbType.Bigint, companyId);
+                    if (await line.ExecuteNonQueryAsync(cancellationToken) != 1)
+                        throw new StockTransferReceiptException("stock_transfer_unit_state_conflict", "Serialized transfer line changed while being received.", 409);
+                }
+                received.Add(new StockTransferReceivedSerializedLineDto(row.LineId, row.UnitId, row.AssetCode, condition));
+            }
+        }
+        return received;
+    }
+
+    private async Task RefreshTransferStatusAsync(
+        long transferId, long companyId, long destinationShopId, ValidatedEmployee actor,
+        DateTime occurredAt, CancellationToken cancellationToken)
+    {
+        await using var enable = CreateCommand("SELECT set_config('app.stock_transfer_transition', 'on', TRUE)");
+        await enable.ExecuteNonQueryAsync(cancellationToken);
+        await using var update = CreateCommand("""
+            WITH state AS (
+                SELECT
+                    EXISTS (SELECT 1 FROM stock_transfer_line WHERE transfer_id = @transfer_id AND company_id = @company_id
+                            AND quantity_received < quantity_dispatched) AS quantity_outstanding,
+                    EXISTS (SELECT 1 FROM stock_transfer_unit_line WHERE transfer_id = @transfer_id AND company_id = @company_id
+                            AND status = 'DISPATCHED') AS serialized_outstanding,
+                    EXISTS (SELECT 1 FROM stock_transfer_unit_line WHERE transfer_id = @transfer_id AND company_id = @company_id
+                            AND status = 'CANCELLED') AS has_cancellations,
+                    (EXISTS (SELECT 1 FROM stock_transfer_line WHERE transfer_id = @transfer_id AND company_id = @company_id
+                             AND quantity_received > 0)
+                     OR EXISTS (SELECT 1 FROM stock_transfer_unit_line WHERE transfer_id = @transfer_id AND company_id = @company_id
+                                AND status = 'RECEIVED')) AS has_receipts
+            )
+            UPDATE stock_transfer SET status = CASE
+                WHEN NOT quantity_outstanding AND NOT serialized_outstanding AND has_cancellations THEN 'CLOSED_WITH_CANCELLATIONS'
+                WHEN NOT quantity_outstanding AND NOT serialized_outstanding THEN 'RECEIVED'
+                WHEN has_receipts THEN 'PARTIALLY_RECEIVED' ELSE 'IN_TRANSIT' END,
+                received_by_employee_id = @employee_id, received_at = @received_at, version = version + 1
+            FROM state WHERE id = @transfer_id AND company_id = @company_id AND destination_shop_id = @destination_shop_id
+            """);
+        Add(update, "transfer_id", NpgsqlDbType.Bigint, transferId);
+        Add(update, "company_id", NpgsqlDbType.Bigint, companyId);
+        Add(update, "destination_shop_id", NpgsqlDbType.Bigint, destinationShopId);
+        Add(update, "employee_id", NpgsqlDbType.Bigint, actor.EmployeeId);
+        Add(update, "received_at", NpgsqlDbType.TimestampTz, occurredAt);
+        if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+            throw new StockTransferReceiptException("stock_transfer_receipt_conflict", "The StockTransfer could not be updated after serialized receipt.", 409);
     }
 
     private async Task<IdempotencyClaim> ClaimIdempotencyAsync(
@@ -409,13 +545,16 @@ public sealed class StockTransferReceiptRepository(
 
     private static string CalculateRequestHash(ReceiveStockTransferCommand command)
     {
-        var normalizedLines = command.Lines!.OrderBy(line => line.StockTransferLineId)
+        var normalizedLines = (command.Lines ?? []).OrderBy(line => line.StockTransferLineId)
             .Select(line => new { stockTransferLineId = line.StockTransferLineId, quantityReceived = line.QuantityReceived });
+        var normalizedSerializedLines = (command.SerializedLines ?? []).OrderBy(line => line.StockTransferUnitLineId)
+            .Select(line => new { stockTransferUnitLineId = line.StockTransferUnitLineId, observedAssetCode = line.ObservedAssetCode?.Trim(), receivedCondition = line.ReceivedCondition?.Trim().ToUpperInvariant() });
         var normalizedDiscrepancyIds = (command.DiscrepancyIdsToResolve ?? []).Order();
         var payload = JsonSerializer.Serialize(new
         {
             stockTransferId = command.StockTransferId,
             lines = normalizedLines,
+            serializedLines = normalizedSerializedLines,
             discrepancyIdsToResolve = normalizedDiscrepancyIds
         }, JsonOptions);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));

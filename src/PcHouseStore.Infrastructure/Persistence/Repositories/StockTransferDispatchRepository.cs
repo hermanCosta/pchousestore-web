@@ -90,7 +90,58 @@ public sealed class StockTransferDispatchRepository(
                     lines.Add(new DispatchLine(reader.GetInt64(0), reader.GetInt64(1), reader.GetInt32(2)));
             }
 
-            if (lines.Count == 0)
+            var serializedUnits = new List<SerializedDispatchLine>();
+            await using (var unitLockCommand = CreateCommand("""
+                SELECT u.id
+                FROM stock_transfer_unit_line l
+                JOIN refurbished_unit u
+                  ON u.id = l.refurbished_unit_id AND u.company_id = l.company_id
+                WHERE l.transfer_id = @transfer_id
+                  AND l.company_id = @company_id
+                ORDER BY u.id
+                FOR UPDATE OF u
+                """))
+            {
+                Add(unitLockCommand, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+                Add(unitLockCommand, "company_id", NpgsqlDbType.Bigint, companyId);
+                await using var reader = await unitLockCommand.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    // Locking in ascending unit ID order is part of the serialized STOCK contract.
+                }
+            }
+
+            await using (var unitLineCommand = CreateCommand("""
+                SELECT l.id, l.refurbished_unit_id, u.asset_code, l.status
+                FROM stock_transfer_unit_line l
+                JOIN refurbished_unit u
+                  ON u.id = l.refurbished_unit_id AND u.company_id = l.company_id
+                WHERE l.transfer_id = @transfer_id AND l.company_id = @company_id
+                ORDER BY l.refurbished_unit_id, l.id
+                FOR UPDATE OF l
+                """))
+            {
+                Add(unitLineCommand, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+                Add(unitLineCommand, "company_id", NpgsqlDbType.Bigint, companyId);
+                await using var reader = await unitLineCommand.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    if (reader.GetString(3) != "DRAFT")
+                        throw new StockTransferDispatchException(
+                            "stock_transfer_unit_line_conflict",
+                            "Every serialized unit line must be DRAFT before the transfer can be dispatched.",
+                            409);
+                    if (reader.GetString(2).Length == 0)
+                        throw new StockTransferDispatchException(
+                            "stock_transfer_unit_identity_invalid",
+                            "A serialized unit is missing its asset identity.",
+                            409);
+                    serializedUnits.Add(new SerializedDispatchLine(
+                        reader.GetInt64(0), reader.GetInt64(1), reader.GetString(2)));
+                }
+            }
+
+            if (lines.Count == 0 && serializedUnits.Count == 0)
                 throw new StockTransferDispatchException(
                     "stock_transfer_empty", "A StockTransfer without lines cannot be dispatched.", 409);
 
@@ -147,6 +198,77 @@ public sealed class StockTransferDispatchRepository(
                 await movement.ExecuteNonQueryAsync(cancellationToken);
             }
 
+            foreach (var unitLine in serializedUnits)
+            {
+                await using var unitUpdate = CreateCommand("""
+                    UPDATE refurbished_unit
+                    SET status = 'IN_TRANSIT',
+                        current_shop_id = NULL,
+                        updated_at = @updated_at,
+                        version = version + 1
+                    WHERE id = @unit_id
+                      AND company_id = @company_id
+                      AND current_shop_id = @source_shop_id
+                      AND status = 'AVAILABLE'
+                    """);
+                Add(unitUpdate, "updated_at", NpgsqlDbType.TimestampTz, occurredAt);
+                Add(unitUpdate, "unit_id", NpgsqlDbType.Bigint, unitLine.RefurbishedUnitId);
+                Add(unitUpdate, "company_id", NpgsqlDbType.Bigint, companyId);
+                Add(unitUpdate, "source_shop_id", NpgsqlDbType.Bigint, sourceShopId);
+                if (await unitUpdate.ExecuteNonQueryAsync(cancellationToken) != 1)
+                    throw new StockTransferDispatchException(
+                        "stock_transfer_unit_unavailable",
+                        $"Serialized unit {unitLine.AssetCode} is no longer AVAILABLE at the source Shop.",
+                        409);
+
+                await using var lineUpdate = CreateCommand("""
+                    UPDATE stock_transfer_unit_line
+                    SET status = 'DISPATCHED'
+                    WHERE id = @line_id
+                      AND transfer_id = @transfer_id
+                      AND company_id = @company_id
+                      AND status = 'DRAFT'
+                    """);
+                Add(lineUpdate, "line_id", NpgsqlDbType.Bigint, unitLine.Id);
+                Add(lineUpdate, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+                Add(lineUpdate, "company_id", NpgsqlDbType.Bigint, companyId);
+                if (await lineUpdate.ExecuteNonQueryAsync(cancellationToken) != 1)
+                    throw new StockTransferDispatchException(
+                        "stock_transfer_unit_line_conflict",
+                        $"Serialized unit line {unitLine.Id} changed while dispatching.",
+                        409);
+            }
+
+            await using (var completeHeader = CreateCommand("""
+                UPDATE stock_transfer
+                SET status = 'IN_TRANSIT',
+                    dispatched_by_employee_id = COALESCE(dispatched_by_employee_id, @employee_id),
+                    dispatched_at = COALESCE(dispatched_at, @dispatched_at),
+                    version = version + 1
+                WHERE id = @transfer_id
+                  AND company_id = @company_id
+                  AND source_shop_id = @source_shop_id
+                  AND status = 'DRAFT'
+                """))
+            {
+                Add(completeHeader, "employee_id", NpgsqlDbType.Bigint, actor.EmployeeId);
+                Add(completeHeader, "dispatched_at", NpgsqlDbType.TimestampTz, occurredAt);
+                Add(completeHeader, "transfer_id", NpgsqlDbType.Bigint, command.StockTransferId);
+                Add(completeHeader, "company_id", NpgsqlDbType.Bigint, companyId);
+                Add(completeHeader, "source_shop_id", NpgsqlDbType.Bigint, sourceShopId);
+                if (serializedUnits.Count > 0)
+                {
+                    await dbContext.Database.ExecuteSqlRawAsync(
+                        "SELECT set_config('app.stock_transfer_transition', 'on', TRUE);",
+                        cancellationToken);
+                    if (await completeHeader.ExecuteNonQueryAsync(cancellationToken) != 1)
+                        throw new StockTransferDispatchException(
+                            "stock_transfer_dispatch_conflict",
+                            "The StockTransfer header changed before serialized dispatch completed.",
+                            409);
+                }
+            }
+
             var response = new StockTransferDispatchedDto(
                 command.StockTransferId,
                 "IN_TRANSIT",
@@ -154,7 +276,9 @@ public sealed class StockTransferDispatchRepository(
                 actor.EmployeeId,
                 actor.EmployeeNameSnapshot,
                 lines.Select(line => new StockTransferDispatchedLineDto(
-                    line.Id, line.ProductCatalogItemId, line.QuantityRequested)).ToArray());
+                    line.Id, line.ProductCatalogItemId, line.QuantityRequested)).ToArray(),
+                serializedUnits.Select(unitLine => new StockTransferDispatchedUnitLineDto(
+                    unitLine.Id, unitLine.RefurbishedUnitId, unitLine.AssetCode)).ToArray());
 
             await CompleteIdempotencyAsync(
                 sourceShopId, command.StockTransferId, command.IdempotencyKey,
@@ -317,6 +441,8 @@ public sealed class StockTransferDispatchRepository(
         public long InventoryId { get; set; }
         public int AvailableQuantity { get; set; }
     }
+
+    private sealed record SerializedDispatchLine(long Id, long RefurbishedUnitId, string AssetCode);
 
     private abstract record IdempotencyClaim;
     private sealed record IdempotencyClaimed : IdempotencyClaim;

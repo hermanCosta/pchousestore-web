@@ -127,6 +127,7 @@
     <Compile Include="Persistence/Migrations/20261124233000_AddServiceOrderFoundation.cs" />
     <Compile Include="Persistence/Migrations/20261230023815_AddRefurbishedPersistence.cs" />
     <Compile Include="Persistence/Migrations/20261230023815_AddRefurbishedPersistence.Designer.cs" />
+    <Compile Include="Persistence/Migrations/20261230090000_AddSerializedStockTransferPersistence.cs" />
     <Compile Include="Persistence/Migrations/PcHouseStoreDbContextModelSnapshot.cs" />
     <Compile Include="Persistence/PcHouseStoreDbContext.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderCreationRepository.cs" />
@@ -146,11 +147,15 @@
     <Compile Include="Persistence/Repositories/StockReturnInspectionRepository.cs" />
     <Compile Include="Persistence/Repositories/StockReturnCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/StockReturnDetailsRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockInventoryBalancesRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockReservationsRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockMovementHistoryRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferListRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferCreationRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferDispatchRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferReceiptRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferDiscrepancyRepository.cs" />
+    <Compile Include="Persistence/Repositories/StockTransferUnitDiscrepancyRepository.cs" />
     <Compile Include="Persistence/Repositories/StockTransferDiscrepancyResolutionRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderStartWorkRepository.cs" />
     <Compile Include="Persistence/Repositories/ServiceOrderDiagnosisRepository.cs" />

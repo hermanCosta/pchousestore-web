@@ -4,9 +4,11 @@ using PcHouseStore.Application.ServiceOrders.Creation;
 namespace PcHouseStore.Application.Stock.Transfers;
 
 public sealed record StockTransferReceiptLineSelection(long StockTransferLineId, int QuantityReceived);
-public sealed record ReceiveStockTransferCommand(long StockTransferId, IReadOnlyList<StockTransferReceiptLineSelection>? Lines, EmployeeCredentialChallenge? EmployeeCredentials, Guid IdempotencyKey, IReadOnlyList<long>? DiscrepancyIdsToResolve = null);
+public sealed record StockTransferSerializedReceiptLineSelection(long StockTransferUnitLineId, string? ObservedAssetCode, string? ReceivedCondition);
+public sealed record ReceiveStockTransferCommand(long StockTransferId, IReadOnlyList<StockTransferReceiptLineSelection>? Lines, EmployeeCredentialChallenge? EmployeeCredentials, Guid IdempotencyKey, IReadOnlyList<long>? DiscrepancyIdsToResolve = null, IReadOnlyList<StockTransferSerializedReceiptLineSelection>? SerializedLines = null);
 public sealed record StockTransferReceivedLineDto(long StockTransferLineId, long ProductCatalogItemId, int QuantityReceived, int QuantityReceivedTotal, int QuantityOutstanding);
-public sealed record StockTransferReceivedDto(long Id, string Status, DateTime ReceivedAtUtc, long ReceivedByEmployeeId, string EmployeeNameSnapshot, IReadOnlyList<StockTransferReceivedLineDto> Lines, IReadOnlyList<long>? ResolvedDiscrepancyIds = null, long? ResolvedCorrectiveDiscrepancyId = null);
+public sealed record StockTransferReceivedSerializedLineDto(long StockTransferUnitLineId, long RefurbishedUnitId, string AssetCode, string ReceivedCondition);
+public sealed record StockTransferReceivedDto(long Id, string Status, DateTime ReceivedAtUtc, long ReceivedByEmployeeId, string EmployeeNameSnapshot, IReadOnlyList<StockTransferReceivedLineDto> Lines, IReadOnlyList<long>? ResolvedDiscrepancyIds = null, long? ResolvedCorrectiveDiscrepancyId = null, IReadOnlyList<StockTransferReceivedSerializedLineDto>? SerializedLines = null);
 
 public sealed class StockTransferReceiptException(string code, string message, int statusCode, Exception? innerException = null) : Exception(message, innerException)
 {
@@ -31,12 +33,16 @@ public sealed class StockTransferReceiptValidator
         ArgumentNullException.ThrowIfNull(command);
         if (command.StockTransferId <= 0)
             throw Invalid("A positive StockTransfer identifier is required.");
-        if (command.Lines is null || command.Lines.Count == 0)
-            throw Invalid("At least one received line is required.");
-        if (command.Lines.Any(line => line.StockTransferLineId <= 0 || line.QuantityReceived <= 0))
+        if ((command.Lines is null || command.Lines.Count == 0) && (command.SerializedLines is null || command.SerializedLines.Count == 0))
+            throw Invalid("At least one quantity-tracked or serialized transfer line is required.");
+        if (command.Lines?.Any(line => line.StockTransferLineId <= 0 || line.QuantityReceived <= 0) == true)
             throw Invalid("StockTransfer line identifiers and received quantities must be positive whole numbers.");
-        if (command.Lines.Select(line => line.StockTransferLineId).Distinct().Count() != command.Lines.Count)
+        if (command.Lines is not null && command.Lines.Select(line => line.StockTransferLineId).Distinct().Count() != command.Lines.Count)
             throw Invalid("A StockTransfer line may appear only once in a receipt.");
+        if (command.SerializedLines?.Any(line => line.StockTransferUnitLineId <= 0 || string.IsNullOrWhiteSpace(line.ObservedAssetCode) || line.ObservedAssetCode.Trim().Length > 160 || line.ReceivedCondition?.Trim().ToUpperInvariant() is not ("AVAILABLE" or "QUARANTINED")) == true)
+            throw Invalid("Serialized receipt lines require a positive line ID, observed asset code and valid received condition.");
+        if (command.SerializedLines is not null && command.SerializedLines.Select(line => line.StockTransferUnitLineId).Distinct().Count() != command.SerializedLines.Count)
+            throw Invalid("A serialized transfer line may appear only once in a receipt.");
         if (command.DiscrepancyIdsToResolve?.Any(id => id <= 0) == true ||
             command.DiscrepancyIdsToResolve?.Distinct().Count() != command.DiscrepancyIdsToResolve?.Count)
             throw Invalid("Discrepancy IDs to resolve must be positive and unique.");

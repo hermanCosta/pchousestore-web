@@ -47,6 +47,51 @@ public sealed class StockTransferCreationApplicationTests
     }
 
     [Fact]
+    public async Task Handler_AcceptsSerializedOnlyTransferAndPassesUnitSelection()
+    {
+        var employeeValidator = new CapturingEmployeeValidator();
+        var repository = new CapturingRepository();
+        var handler = new StockTransferCreationCommandHandler(
+            new StockTransferCreationValidator(), employeeValidator, repository, new TestShopSession(71, 82));
+        var command = ValidCommand() with
+        {
+            Lines = null,
+            SerializedUnits = [new StockTransferSerializedUnitSelection(3001)]
+        };
+
+        await handler.HandleAsync(command);
+
+        Assert.True(employeeValidator.Called);
+        Assert.Equal(command, repository.Command);
+        Assert.Equal(3001, Assert.Single(repository.Command!.SerializedUnits!).RefurbishedUnitId);
+    }
+
+    [Fact]
+    public async Task Handler_RejectsDuplicateSerializedUnitsBeforeCredentialValidation()
+    {
+        var employeeValidator = new CapturingEmployeeValidator();
+        var repository = new CapturingRepository();
+        var handler = new StockTransferCreationCommandHandler(
+            new StockTransferCreationValidator(), employeeValidator, repository, new TestShopSession(71, 82));
+        var command = ValidCommand() with
+        {
+            Lines = null,
+            SerializedUnits =
+            [
+                new StockTransferSerializedUnitSelection(3001),
+                new StockTransferSerializedUnitSelection(3001)
+            ]
+        };
+
+        var exception = await Assert.ThrowsAsync<StockTransferCreationException>(() =>
+            handler.HandleAsync(command));
+
+        Assert.Equal(400, exception.StatusCode);
+        Assert.False(employeeValidator.Called);
+        Assert.Null(repository.Command);
+    }
+
+    [Fact]
     public async Task Handler_RejectsSameSourceAndDestinationShop()
     {
         var employeeValidator = new CapturingEmployeeValidator();
