@@ -81,12 +81,15 @@ public sealed class StockInventoryBalancesRepositoryTests
             context.CatalogItems.AddRange(negativeProduct, reservedProduct, serializedProduct);
             await context.SaveChangesAsync();
 
-            var negativeInventory = Inventory(company.Id, shop.Id, negativeProduct.Id, -2, 0);
-            var reservedInventory = Inventory(company.Id, shop.Id, reservedProduct.Id, 3, 5);
-            var otherShopInventory = Inventory(company.Id, otherShop.Id, reservedProduct.Id, 7, 2);
+            var negativeInventory = Inventory(company.Id, shop.Id, negativeProduct.Id, 0, 0);
+            var reservedInventory = Inventory(company.Id, shop.Id, reservedProduct.Id, 0, 5);
+            var otherShopInventory = Inventory(company.Id, otherShop.Id, reservedProduct.Id, 0, 2);
             context.ShopInventories.AddRange(negativeInventory, reservedInventory, otherShopInventory);
             await context.SaveChangesAsync();
 
+            negativeInventory.QuantityOnHand = -2;
+            reservedInventory.QuantityOnHand = 3;
+            otherShopInventory.QuantityOnHand = 7;
             context.InventoryMovements.AddRange(
                 Movement(company.Id, shop.Id, negativeProduct.Id, negativeInventory.Id, -2, "ADJUSTMENT_OUT", employee.Id, now, "Negative stock test"),
                 Movement(company.Id, shop.Id, reservedProduct.Id, reservedInventory.Id, 3, "RECEIPT", employee.Id, now, "Reserved stock test"),
