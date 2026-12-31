@@ -99,7 +99,7 @@ public sealed class AddSerializedStockTransferPersistence : Migration
                 transfer_id bigint NOT NULL,
                 stock_transfer_unit_line_id bigint NOT NULL,
                 company_id bigint NOT NULL,
-                discrepancy_type varchar(16) NOT NULL,
+                discrepancy_type varchar(32) NOT NULL,
                 expected_identity_snapshot jsonb NOT NULL,
                 observed_identity_snapshot jsonb NOT NULL,
                 expected_condition_snapshot jsonb NOT NULL,
