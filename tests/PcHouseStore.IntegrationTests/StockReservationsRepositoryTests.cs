@@ -91,7 +91,7 @@ public sealed class StockReservationsRepositoryTests
                 CompanyId = company.Id,
                 Kind = "PRODUCT",
                 Name = "Reserved Memory",
-                Sku = "MEM-RES-01",
+                Sku = "SKU-00000004",
                 ListPrice = 20m,
                 ProductCategoryId = category.Id,
                 InventoryTrackingMode = "QUANTITY",
@@ -185,7 +185,7 @@ public sealed class StockReservationsRepositoryTests
             var line = Assert.Single(result.Items);
             Assert.Equal(product.Id.ToString(), line.ProductId);
             Assert.Equal("Reserved Memory", line.ProductName);
-            Assert.Equal("MEM-RES-01", line.Sku);
+            Assert.Equal("SKU-00000004", line.Sku);
             Assert.Equal("SERVICE_ORDER", line.SourceType);
             Assert.Equal("SO-42", line.SourceReference);
             Assert.Equal("PARTIALLY_CONSUMED", line.ReservationStatus);

@@ -63,14 +63,14 @@ public sealed class StockInventoryBalancesRepositoryTests
             context.AddRange(shop, otherShop, employee, category);
             await context.SaveChangesAsync();
 
-            var negativeProduct = Product(company.Id, category.Id, "Negative stock", "NEG-01", now);
-            var reservedProduct = Product(company.Id, category.Id, "Reserved stock", "RES-01", now);
+            var negativeProduct = Product(company.Id, category.Id, "Negative stock", "SKU-00000001", now);
+            var reservedProduct = Product(company.Id, category.Id, "Reserved stock", "SKU-00000002", now);
             var serializedProduct = new CatalogItemRecord
             {
                 CompanyId = company.Id,
                 Kind = "PRODUCT",
                 Name = "Serialized refurbished unit",
-                Sku = "SER-01",
+                Sku = "SKU-00000003",
                 ListPrice = 100m,
                 ProductCategoryId = category.Id,
                 InventoryTrackingMode = "SERIALIZED_UNIT",
@@ -112,7 +112,7 @@ public sealed class StockInventoryBalancesRepositoryTests
             Assert.Equal(-2, reserved.QuantityAvailable);
             Assert.Equal(2, reserved.ReservationDeficit);
 
-            var search = await repository.ListAsync(company.Id, shop.Id, new StockInventoryBalancesQuery("RES-01"));
+            var search = await repository.ListAsync(company.Id, shop.Id, new StockInventoryBalancesQuery("SKU-00000002"));
             var searched = Assert.Single(search.Items);
             Assert.Equal(reservedProduct.Id.ToString(), searched.ProductId);
             Assert.Equal(3, searched.QuantityOnHand);
