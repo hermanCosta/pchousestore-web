@@ -28,6 +28,7 @@ using PcHouseStore.Application.Finance.ServiceDeposits;
 using PcHouseStore.Application.Finance.CashClosing;
 using PcHouseStore.Application.Finance.Refunds;
 using PcHouseStore.Application.Stock.Returns;
+using PcHouseStore.Application.Stock.Reporting;
 using PcHouseStore.Application.Stock.Transfers;
 using PcHouseStore.Application.Finance.Reconciliation;
 using PcHouseStore.Application.Refurbished.Registration;
@@ -86,6 +87,7 @@ public static class DependencyInjection
         services.AddScoped<IStockReturnInspectionRepository, StockReturnInspectionRepository>();
         services.AddScoped<IStockReturnCreationRepository, StockReturnCreationRepository>();
         services.AddScoped<IStockReturnDetailsRepository, StockReturnDetailsRepository>();
+        services.AddScoped<IStockInventoryBalancesRepository, StockInventoryBalancesRepository>();
         services.AddScoped<IStockTransferListRepository, StockTransferListRepository>();
         services.AddScoped<IStockTransferCreationRepository, StockTransferCreationRepository>();
         services.AddScoped<IStockTransferDispatchRepository, StockTransferDispatchRepository>();
