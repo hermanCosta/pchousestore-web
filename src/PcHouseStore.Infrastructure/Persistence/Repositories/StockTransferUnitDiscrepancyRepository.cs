@@ -290,11 +290,20 @@ public sealed class StockTransferUnitDiscrepancyRepository(
     {
         var payload = JsonSerializer.Serialize(new
         {
-            command.StockTransferId, command.StockTransferUnitLineId, command.DiscrepancyType,
-            command.ObservedAssetCode, command.ObservedManufacturer, command.ObservedSerialNumber,
-            command.ObservedBrand, command.ObservedModel, command.ObservedConditionGradeCode,
-            command.ObservedFunctionalTestStatus, command.ObservedKnownCosmeticDefects,
-            command.Reason, command.Notes, evidence = command.Evidence ?? []
+            command.StockTransferId,
+            command.StockTransferUnitLineId,
+            command.DiscrepancyType,
+            command.ObservedAssetCode,
+            command.ObservedManufacturer,
+            command.ObservedSerialNumber,
+            command.ObservedBrand,
+            command.ObservedModel,
+            command.ObservedConditionGradeCode,
+            command.ObservedFunctionalTestStatus,
+            command.ObservedKnownCosmeticDefects,
+            command.Reason,
+            command.Notes,
+            evidence = command.Evidence ?? []
         });
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
     }
