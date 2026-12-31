@@ -151,9 +151,9 @@ public sealed class StockTransferDispatchPersistenceTests
                 Dispatch(firstTransferId),
                 Dispatch(secondTransferId));
 
-            Assert.Single(outcomes.Where(outcome => outcome.Succeeded));
-            Assert.Single(outcomes.Where(outcome => !outcome.Succeeded &&
-                outcome.ErrorCode == "stock_transfer_unit_unavailable"));
+            Assert.Single(outcomes, outcome => outcome.Succeeded);
+            Assert.Single(outcomes, outcome => !outcome.Succeeded &&
+                outcome.ErrorCode == "stock_transfer_unit_unavailable");
             Assert.Equal("IN_TRANSIT", await TextAsync(setup,
                 "SELECT status FROM refurbished_unit WHERE product_catalog_item_id = @product",
                 ("product", productId)));
