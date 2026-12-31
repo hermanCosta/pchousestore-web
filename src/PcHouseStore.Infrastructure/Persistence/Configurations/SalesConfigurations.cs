@@ -98,6 +98,9 @@ public sealed class SaleItemRecordConfiguration : IEntityTypeConfiguration<SaleI
             table.HasCheckConstraint("ck_sale_item_unit_price", "unit_price >= 0");
             table.HasCheckConstraint("ck_sale_item_line_total", "line_total >= 0 AND line_total = quantity * unit_price");
             table.HasCheckConstraint("ck_sale_item_description", "length(btrim(description_snapshot)) > 0");
+            table.HasCheckConstraint(
+                "ck_sale_item_refurbished_unit_kind_quantity",
+                "refurbished_unit_id IS NULL OR (item_kind_snapshot = 'PRODUCT' AND quantity = 1)");
         });
 
         builder.HasKey(x => x.Id);
@@ -109,6 +112,7 @@ public sealed class SaleItemRecordConfiguration : IEntityTypeConfiguration<SaleI
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();
         builder.Property(x => x.SaleId).HasColumnName("sale_id").IsRequired();
         builder.Property(x => x.CatalogItemId).HasColumnName("catalog_item_id").IsRequired();
+        builder.Property(x => x.RefurbishedUnitId).HasColumnName("refurbished_unit_id");
         builder.Property(x => x.ItemKindSnapshot).HasColumnName("item_kind_snapshot").HasMaxLength(16).IsRequired();
         builder.Property(x => x.DescriptionSnapshot).HasColumnName("description_snapshot").HasMaxLength(300).IsRequired();
         builder.Property(x => x.Quantity).HasColumnName("quantity").HasColumnType("integer").IsRequired();
@@ -127,6 +131,11 @@ public sealed class SaleItemRecordConfiguration : IEntityTypeConfiguration<SaleI
             .HasForeignKey(x => new { x.CatalogItemId, x.CompanyId })
             .HasPrincipalKey(x => new { x.Id, x.CompanyId })
             .HasConstraintName("fk_sale_item_catalog_company")
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<RefurbishedUnitRecord>().WithMany()
+            .HasForeignKey(x => new { x.RefurbishedUnitId, x.CompanyId, x.CatalogItemId })
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId, x.ProductCatalogItemId })
+            .HasConstraintName("fk_sale_item_refurbished_unit_company_product")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -24,6 +24,7 @@ public sealed class SaleItemRecord
     public long CompanyId { get; set; }
     public long SaleId { get; set; }
     public long CatalogItemId { get; set; }
+    public long? RefurbishedUnitId { get; set; }
     public string ItemKindSnapshot { get; set; } = string.Empty;
     public string DescriptionSnapshot { get; set; } = string.Empty;
     public int Quantity { get; set; }
