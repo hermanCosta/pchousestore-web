@@ -28,7 +28,7 @@ public sealed class StockMovementHistoryHttpContractTests
 
         Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
         Assert.NotNull(handler.Query);
-        Assert.Equal(42, handler.Query.ProductId);
+        Assert.Equal(42L, handler.Query.ProductId);
         Assert.Equal("RECEIPT", handler.Query.MovementKind);
         Assert.Equal(new DateOnly(2026, 12, 1), handler.Query.FromDate);
         Assert.Equal(new DateOnly(2026, 12, 10), handler.Query.ToDate);
