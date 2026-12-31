@@ -47,7 +47,7 @@ public sealed class StockMovementHistoryHttpContractTests
             BindingFlags.Static | BindingFlags.NonPublic);
         Assert.NotNull(endpoint);
 
-        context.Request.QueryString = new QueryString("?page=0&pageSize=101");
+        context.Request.QueryString = new QueryString("?page=not-a-number&pageSize=25");
 
         var pending = Assert.IsAssignableFrom<Task<IResult>>(
             endpoint!.Invoke(null, [context, handler, loggerFactory, CancellationToken.None]));
