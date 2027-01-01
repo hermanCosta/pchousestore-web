@@ -2,7 +2,7 @@ using PcHouseStore.Application.Security;
 
 namespace PcHouseStore.Application.Sales.Creation;
 
-public sealed record SaleCreationLine(long CatalogItemId, int Quantity);
+public sealed record SaleCreationLine(long CatalogItemId, int Quantity, long? RefurbishedUnitId = null);
 
 public sealed record CreateSaleCommand(
     long CustomerId,
@@ -17,7 +17,8 @@ public sealed record SaleCreatedLine(
     string Description,
     int Quantity,
     decimal UnitPrice,
-    decimal LineTotal);
+    decimal LineTotal,
+    string? RefurbishedUnitId = null);
 
 public sealed record SaleCreatedDto(
     string Id,

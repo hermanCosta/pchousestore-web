@@ -24,6 +24,8 @@ public sealed class SaleCreationValidator : ISaleCreationValidator
                     errors.Add(new($"lines[{index}].catalogueItemId", "must_be_positive", "Catalogue item identifier must be positive."));
                 if (line.Quantity <= 0)
                     errors.Add(new($"lines[{index}].quantity", "must_be_positive", "Quantity must be a positive whole number."));
+                if (line.RefurbishedUnitId is <= 0)
+                    errors.Add(new($"lines[{index}].refurbishedUnitId", "must_be_positive", "Refurbished unit identifier must be positive when supplied."));
             }
         }
 

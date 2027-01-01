@@ -84,6 +84,19 @@ public sealed class SaleCreationRepository(
                 throw RuleViolation("catalogue_item_not_selectable", "All selected catalogue items must be active.", nameof(command.Lines));
 
             var catalogueById = catalogueItems.ToDictionary(item => item.Id);
+            var refurbishedUnitIds = lines
+                .Where(line => line.RefurbishedUnitId.HasValue)
+                .Select(line => line.RefurbishedUnitId!.Value)
+                .Distinct()
+                .ToArray();
+            var refurbishedUnits = refurbishedUnitIds.Length == 0
+                ? []
+                : await dbContext.RefurbishedUnits.AsNoTracking()
+                    .Where(unit => refurbishedUnitIds.Contains(unit.Id) && unit.CompanyId == companyId)
+                    .ToListAsync(cancellationToken);
+            if (refurbishedUnits.Count != refurbishedUnitIds.Length)
+                throw NotFound("refurbished_unit_not_found", "One or more refurbished units were not found in this Company.", nameof(command.Lines));
+            var refurbishedUnitById = refurbishedUnits.ToDictionary(unit => unit.Id);
             var preparedLines = new List<PreparedLine>(lines.Count);
             decimal total = 0m;
             for (var index = 0; index < lines.Count; index++)
@@ -92,13 +105,29 @@ public sealed class SaleCreationRepository(
                 var item = catalogueById[input.CatalogItemId];
                 if (item.Kind is not ("PRODUCT" or "SERVICE"))
                     throw RuleViolation("catalogue_item_not_selectable", "Only Product and Service catalogue items can be sold through a common Sale.", $"lines[{index}].catalogueItemId");
-                if (item.Kind == "PRODUCT" && item.InventoryTrackingMode == "SERIALIZED_UNIT")
-                    throw RuleViolation("refurbished_sale_not_supported", "Serialized refurbished-unit sales must use the refurbishment workflow.", $"lines[{index}].catalogueItemId");
+                var isSerializedProduct = item.Kind == "PRODUCT" && item.InventoryTrackingMode == "SERIALIZED_UNIT";
+                if (isSerializedProduct && input.RefurbishedUnitId is null)
+                    throw RuleViolation("refurbished_unit_required", "A serialized refurbished product must reference its exact physical unit.", $"lines[{index}].refurbishedUnitId");
+                if (!isSerializedProduct && input.RefurbishedUnitId is not null)
+                    throw RuleViolation("refurbished_unit_not_applicable", "Only serialized refurbished products can reference a refurbished unit.", $"lines[{index}].refurbishedUnitId");
+                if (isSerializedProduct && input.Quantity != 1)
+                    throw RuleViolation("refurbished_unit_quantity_must_be_one", "A serialized refurbished unit must have quantity exactly one.", $"lines[{index}].quantity");
 
+                RefurbishedUnitRecord? refurbishedUnit = null;
+                if (input.RefurbishedUnitId is long refurbishedUnitId)
+                {
+                    refurbishedUnit = refurbishedUnitById[refurbishedUnitId];
+                    if (refurbishedUnit.ProductCatalogItemId != item.Id)
+                        throw RuleViolation("refurbished_unit_catalogue_mismatch", "The refurbished unit does not belong to the selected catalogue product.", $"lines[{index}].refurbishedUnitId");
+                    if (refurbishedUnit.CurrentShopId != shopId || refurbishedUnit.Status != "AVAILABLE")
+                        throw RuleViolation("refurbished_unit_not_available", "The refurbished unit must be AVAILABLE at the active Shop.", $"lines[{index}].refurbishedUnitId");
+                }
+
+                var unitPrice = refurbishedUnit?.SalePrice ?? item.ListPrice;
                 decimal lineTotal;
                 try
                 {
-                    lineTotal = checked(item.ListPrice * input.Quantity);
+                    lineTotal = checked(unitPrice * input.Quantity);
                     total = checked(total + lineTotal);
                 }
                 catch (OverflowException exception)
@@ -114,7 +143,7 @@ public sealed class SaleCreationRepository(
                 if (lineTotal >= 100000000000000000m || total >= 100000000000000000m)
                     throw RuleViolation("amount_out_of_range", "The calculated Sale amount is outside the supported monetary range.", $"lines[{index}]");
 
-                preparedLines.Add(new PreparedLine(item, input.Quantity, lineTotal));
+                preparedLines.Add(new PreparedLine(item, input.Quantity, unitPrice, lineTotal, refurbishedUnit));
             }
 
             var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -138,10 +167,11 @@ public sealed class SaleCreationRepository(
                 CompanyId = companyId,
                 SaleId = sale.Id,
                 CatalogItemId = line.CatalogueItem.Id,
+                RefurbishedUnitId = line.RefurbishedUnit?.Id,
                 ItemKindSnapshot = line.CatalogueItem.Kind,
                 DescriptionSnapshot = line.CatalogueItem.Name,
                 Quantity = line.Quantity,
-                UnitPrice = line.CatalogueItem.ListPrice,
+                UnitPrice = line.UnitPrice,
                 LineTotal = line.LineTotal
             }).ToArray();
             dbContext.SaleItems.AddRange(saleItems);
@@ -162,6 +192,7 @@ public sealed class SaleCreationRepository(
                     lines = saleItems.Select(line => new
                     {
                         line.CatalogItemId,
+                        line.RefurbishedUnitId,
                         line.ItemKindSnapshot,
                         line.DescriptionSnapshot,
                         line.Quantity,
@@ -188,7 +219,8 @@ public sealed class SaleCreationRepository(
                     line.DescriptionSnapshot,
                     line.Quantity,
                     line.UnitPrice,
-                    line.LineTotal)).ToArray());
+                    line.LineTotal,
+                    line.RefurbishedUnitId?.ToString(CultureInfo.InvariantCulture))).ToArray());
 
             var responseJson = JsonSerializer.Serialize(dto, JsonOptions);
             await CompleteIdempotencyAsync(shopId, command.IdempotencyKey, responseJson, 201, now, cancellationToken);
@@ -354,7 +386,8 @@ public sealed class SaleCreationRepository(
             lines = lines.Select(line => new
             {
                 catalogueItemId = line.CatalogItemId,
-                quantity = line.Quantity
+                quantity = line.Quantity,
+                refurbishedUnitId = line.RefurbishedUnitId
             }).ToArray()
         }, JsonOptions);
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(canonicalPayload)));
@@ -369,7 +402,12 @@ public sealed class SaleCreationRepository(
     private static SaleCreationException RuleViolation(string code, string message, string field) =>
         new(code, message, 422, [new(field, code, message)]);
 
-    private sealed record PreparedLine(CatalogItemRecord CatalogueItem, int Quantity, decimal LineTotal);
+    private sealed record PreparedLine(
+        CatalogItemRecord CatalogueItem,
+        int Quantity,
+        decimal UnitPrice,
+        decimal LineTotal,
+        RefurbishedUnitRecord? RefurbishedUnit);
     private sealed record ExistingIdempotency(long Id, string RequestHash, int? ResponseStatus, string? ResponseBody, DateTime? ExpiresAt);
 
     private abstract record IdempotencyClaim
