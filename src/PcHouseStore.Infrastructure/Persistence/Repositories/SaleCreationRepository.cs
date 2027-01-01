@@ -84,15 +84,24 @@ public sealed class SaleCreationRepository(
                 throw RuleViolation("catalogue_item_not_selectable", "All selected catalogue items must be active.", nameof(command.Lines));
 
             var catalogueById = catalogueItems.ToDictionary(item => item.Id);
-            var refurbishedUnitIds = lines
+            var requestedRefurbishedUnitIds = lines
                 .Where(line => line.RefurbishedUnitId.HasValue)
                 .Select(line => line.RefurbishedUnitId!.Value)
-                .Distinct()
                 .ToArray();
+            if (requestedRefurbishedUnitIds.Distinct().Count() != requestedRefurbishedUnitIds.Length)
+                throw RuleViolation("refurbished_unit_duplicated", "A physical refurbished unit can appear only once in a Sale.", nameof(command.Lines));
+            var refurbishedUnitIds = requestedRefurbishedUnitIds.Distinct().ToArray();
             var refurbishedUnits = refurbishedUnitIds.Length == 0
                 ? []
-                : await dbContext.RefurbishedUnits.AsNoTracking()
-                    .Where(unit => refurbishedUnitIds.Contains(unit.Id) && unit.CompanyId == companyId)
+                : await dbContext.RefurbishedUnits
+                    .FromSqlInterpolated($"""
+                        SELECT *
+                        FROM refurbished_unit
+                        WHERE company_id = {companyId} AND id = ANY({refurbishedUnitIds})
+                        ORDER BY id
+                        FOR UPDATE
+                        """)
+                    .AsNoTracking()
                     .ToListAsync(cancellationToken);
             if (refurbishedUnits.Count != refurbishedUnitIds.Length)
                 throw NotFound("refurbished_unit_not_found", "One or more refurbished units were not found in this Company.", nameof(command.Lines));
