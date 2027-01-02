@@ -317,6 +317,17 @@ public sealed class SaleListRepository(
             .Select(item => new { item.Id, item.InventoryTrackingMode })
             .ToDictionaryAsync(item => item.Id, cancellationToken);
 
+        var serializedUnitIds = saleItems
+            .Where(item => item.RefurbishedUnitId.HasValue)
+            .Select(item => item.RefurbishedUnitId!.Value)
+            .Distinct()
+            .ToArray();
+        var serializedUnitStates = serializedUnitIds.Length == 0
+            ? new Dictionary<long, (string Status, long? CurrentShopId)>()
+            : await dbContext.RefurbishedUnits.AsNoTracking()
+                .Where(unit => unit.CompanyId == companyId && serializedUnitIds.Contains(unit.Id))
+                .ToDictionaryAsync(unit => unit.Id, unit => (unit.Status, unit.CurrentShopId), cancellationToken);
+
         var reservableProductIds = catalogue
             .Where(pair => pair.Value.InventoryTrackingMode == "QUANTITY")
             .Select(pair => pair.Key)
@@ -341,20 +352,35 @@ public sealed class SaleListRepository(
 
         var lines = saleItems.Select(item =>
         {
+            var quantityTracked = catalogue.TryGetValue(item.CatalogItemId, out var catalogueItem) &&
+                                  catalogueItem.InventoryTrackingMode == "QUANTITY";
+            var serializedAvailable = item.RefurbishedUnitId is long unitId &&
+                                      serializedUnitStates.TryGetValue(unitId, out var unitState) &&
+                                      unitState.Status == "AVAILABLE" &&
+                                      unitState.CurrentShopId == shopId;
+            var serializedReserved = item.RefurbishedUnitId is long reservedUnitId &&
+                                     serializedUnitStates.TryGetValue(reservedUnitId, out var reservedState) &&
+                                     reservedState.Status == "RESERVED" &&
+                                     reservedState.CurrentShopId == shopId;
             var canReserve = sale.Status == "OPEN" && balanceDue > 0m &&
                              item.ItemKindSnapshot == "PRODUCT" &&
-                             catalogue.TryGetValue(item.CatalogItemId, out var catalogueItem) &&
-                             catalogueItem.InventoryTrackingMode == "QUANTITY";
+                             (quantityTracked || serializedAvailable || serializedReserved);
             var activeReserved = canReserve && reservations.TryGetValue(item.Id, out var quantity)
                 ? quantity
                 : 0;
+            if (item.RefurbishedUnitId.HasValue && serializedReserved)
+                activeReserved = 1;
             int? availableStock = null;
-            if (canReserve)
+            if (quantityTracked)
             {
                 var availableInventory = inventories.GetValueOrDefault(item.CatalogItemId);
                 availableStock = availableInventory is null
                     ? 0
                     : Math.Max(availableInventory.QuantityOnHand - availableInventory.QuantityReserved, 0);
+            }
+            else if (item.RefurbishedUnitId.HasValue)
+            {
+                availableStock = serializedAvailable ? 1 : 0;
             }
 
             return new SaleDetailsLineDto(
