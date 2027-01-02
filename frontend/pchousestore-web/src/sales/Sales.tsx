@@ -1242,6 +1242,29 @@ export default function Sales() {
       return;
     }
 
+    const serializedLines = lines.filter(
+      (line) =>
+        line.catalogueItem.kind === "PRODUCT" &&
+        line.catalogueItem.inventoryTrackingMode === "SERIALIZED_UNIT",
+    );
+    if (
+      serializedLines.some(
+        (line) => line.quantity !== 1 || line.refurbishedUnit === null,
+      )
+    ) {
+      setError(
+        "Select one exact available physical unit for every serialized Product line.",
+      );
+      return;
+    }
+    const selectedUnitIds = serializedLines.map(
+      (line) => line.refurbishedUnit!.id,
+    );
+    if (new Set(selectedUnitIds).size !== selectedUnitIds.length) {
+      setError("Each physical refurbished unit can only be selected once per Sale.");
+      return;
+    }
+
     if (!employeeCode.trim() || !employeePassword) {
       setError(
         "Enter your employee code and password to authorize this operation.",
