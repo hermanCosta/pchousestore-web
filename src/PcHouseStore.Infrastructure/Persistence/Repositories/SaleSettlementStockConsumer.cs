@@ -107,10 +107,13 @@ public sealed class SaleSettlementStockConsumer(PcHouseStoreDbContext db) : ISal
                 throw new StockSettlementException(
                     "sale_reservation_exceeds_item_quantity",
                     "Active reservations exceed the SaleItem quantity; reconciliation is required.", 409);
-            if (inventory.QuantityOnHand < reservedTotal)
+            var unreservedQuantity = item.Quantity - reservedTotal;
+            var availableUnreservedQuantity = inventory.QuantityOnHand - inventory.QuantityReserved;
+            if (availableUnreservedQuantity < unreservedQuantity)
                 throw new StockSettlementException(
-                    "sale_reserved_stock_unavailable",
-                    "Reserved stock is no longer present in the Shop inventory; reconciliation is required.", 409);
+                    "sale_stock_unavailable",
+                    "The unreserved quantity required by this SaleItem is no longer available in the Shop; reconcile stock reservations before settlement.",
+                    409);
 
             foreach (var reservation in activeQuantities)
             {
