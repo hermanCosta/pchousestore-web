@@ -116,6 +116,10 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
         builder.HasIndex(x => new { x.RefurbishedUnitId, x.CompanyId })
             .HasFilter("refurbished_unit_id IS NOT NULL")
             .HasDatabaseName("ix_inventory_reservation_line_refurbished_unit");
+        builder.HasIndex(x => new { x.RefurbishedUnitId, x.CompanyId })
+            .IsUnique()
+            .HasFilter("refurbished_unit_id IS NOT NULL AND (quantity_reserved - quantity_consumed + quantity_reversed - quantity_released) > 0")
+            .HasDatabaseName("uq_inventory_reservation_line_active_refurbished_unit");
 
         builder.HasOne<InventoryReservationRecord>().WithMany()
             .HasForeignKey(x => new { x.ReservationId, x.ShopId, x.CompanyId })

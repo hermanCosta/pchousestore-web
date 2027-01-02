@@ -1664,6 +1664,11 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasFilter("refurbished_unit_id IS NOT NULL")
                         .HasDatabaseName("ix_inventory_reservation_line_refurbished_unit");
 
+                    b.HasIndex("RefurbishedUnitId", "CompanyId")
+                        .IsUnique()
+                        .HasFilter("refurbished_unit_id IS NOT NULL AND (quantity_reserved - quantity_consumed + quantity_reversed - quantity_released) > 0")
+                        .HasDatabaseName("uq_inventory_reservation_line_active_refurbished_unit");
+
                     b.HasIndex("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType")
                         .HasDatabaseName("ix_inventory_reservation_line_source_sale_item");
 

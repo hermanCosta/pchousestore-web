@@ -63,6 +63,13 @@ public partial class AddSerializedUnitReservations : Migration
             columns: new[] { "refurbished_unit_id", "company_id" },
             filter: "refurbished_unit_id IS NOT NULL");
 
+        migrationBuilder.CreateIndex(
+            name: "uq_inventory_reservation_line_active_refurbished_unit",
+            table: "inventory_reservation_line",
+            columns: new[] { "refurbished_unit_id", "company_id" },
+            unique: true,
+            filter: "refurbished_unit_id IS NOT NULL AND (quantity_reserved - quantity_consumed + quantity_reversed - quantity_released) > 0");
+
         migrationBuilder.Sql("""
 CREATE OR REPLACE FUNCTION maintain_inventory_reservation_line()
 RETURNS trigger
@@ -542,6 +549,9 @@ $function$;
             onDelete: ReferentialAction.Restrict);
         migrationBuilder.DropForeignKey(
             name: "FK_inventory_reservation_line_refurbished_unit",
+            table: "inventory_reservation_line");
+        migrationBuilder.DropIndex(
+            name: "uq_inventory_reservation_line_active_refurbished_unit",
             table: "inventory_reservation_line");
         migrationBuilder.DropIndex(
             name: "ix_inventory_reservation_line_refurbished_unit",
