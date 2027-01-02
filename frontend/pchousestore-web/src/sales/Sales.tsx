@@ -2001,6 +2001,11 @@ export default function Sales() {
                             {line.itemKind} · Qty {line.quantity} ·{" "}
                             {currency.format(line.lineTotal)}
                           </span>
+                          {line.refurbishedUnitId && (
+                            <span>
+                              Refurbished unit #{line.refurbishedUnitId}
+                            </span>
+                          )}
                           {line.canReserveStock && (
                             <span>
                               Reserved {line.activeReservedQuantity} · Available{" "}

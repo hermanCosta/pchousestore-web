@@ -55,6 +55,7 @@ export type SaleCreated = {
     quantity: number;
     unitPrice: number;
     lineTotal: number;
+    refurbishedUnitId: string | null;
   }[];
 };
 
