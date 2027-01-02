@@ -1128,6 +1128,9 @@ export default function Sales() {
       );
 
       if (existing) {
+        if (item.kind === "PRODUCT" && item.inventoryTrackingMode === "SERIALIZED_UNIT") {
+          return current;
+        }
         return current.map((line) =>
           line.catalogueItem.id === item.id
             ? { ...line, quantity: line.quantity + 1 }
