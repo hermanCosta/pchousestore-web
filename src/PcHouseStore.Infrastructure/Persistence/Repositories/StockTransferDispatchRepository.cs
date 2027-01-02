@@ -145,8 +145,10 @@ public sealed class StockTransferDispatchRepository(
                 throw new StockTransferDispatchException(
                     "stock_transfer_empty", "A StockTransfer without lines cannot be dispatched.", 409);
 
-            foreach (var line in lines)
+            foreach (var productGroup in lines.GroupBy(line => line.ProductCatalogItemId))
             {
+                var productId = productGroup.Key;
+                var requiredQuantity = productGroup.Sum(line => line.QuantityRequested);
                 await using var inventory = CreateCommand("""
                     SELECT id, quantity_on_hand, quantity_reserved
                     FROM shop_inventory
@@ -156,22 +158,28 @@ public sealed class StockTransferDispatchRepository(
                     """);
                 Add(inventory, "company_id", NpgsqlDbType.Bigint, companyId);
                 Add(inventory, "shop_id", NpgsqlDbType.Bigint, sourceShopId);
-                Add(inventory, "product_id", NpgsqlDbType.Bigint, line.ProductCatalogItemId);
+                Add(inventory, "product_id", NpgsqlDbType.Bigint, productId);
                 await using var reader = await inventory.ExecuteReaderAsync(cancellationToken);
                 if (!await reader.ReadAsync(cancellationToken))
                     throw new StockTransferDispatchException(
                         "stock_transfer_insufficient_stock",
-                        $"Product {line.ProductCatalogItemId} has no available stock at the source Shop.",
+                        $"Product {productId} has no available stock at the source Shop.",
                         409);
-                line.InventoryId = reader.GetInt64(0);
-                line.AvailableQuantity = reader.GetInt32(1) - reader.GetInt32(2);
+                var inventoryId = reader.GetInt64(0);
+                var availableQuantity = reader.GetInt32(1) - reader.GetInt32(2);
                 await reader.DisposeAsync();
 
-                if (line.AvailableQuantity < line.QuantityRequested)
+                if (availableQuantity < requiredQuantity)
                     throw new StockTransferDispatchException(
                         "stock_transfer_insufficient_stock",
-                        $"Product {line.ProductCatalogItemId} has insufficient unreserved stock at the source Shop.",
+                        $"The combined transfer quantity for Product {productId} exceeds unreserved stock at the source Shop.",
                         409);
+
+                foreach (var line in productGroup)
+                {
+                    line.InventoryId = inventoryId;
+                    line.AvailableQuantity = availableQuantity;
+                }
             }
 
             var utcNow = timeProvider.GetUtcNow().UtcDateTime;
