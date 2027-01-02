@@ -146,6 +146,12 @@ public sealed class SaleCreationPersistenceTests
             var reusedKey = await Assert.ThrowsAsync<SaleCreationException>(() =>
                 repository.CreateAsync(command with { Lines = [new SaleCreationLine(seed.CatalogItemId, 1)] }, actor));
             Assert.Equal("idempotency_key_reused", reusedKey.Code);
+            var reusedRefurbishedUnit = await Assert.ThrowsAsync<SaleCreationException>(() =>
+                repository.CreateAsync(new CreateSaleCommand(seed.CustomerId,
+                    [new SaleCreationLine(seed.SerializedCatalogItemId, 1, seed.RefurbishedUnitId)],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()), actor));
+            Assert.Equal("refurbished_unit_already_linked", reusedRefurbishedUnit.Code);
+
             Assert.Equal(2, await context.Sales.CountAsync());
             Assert.Equal(2, await context.SaleEvents.CountAsync());
         }

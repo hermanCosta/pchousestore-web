@@ -106,6 +106,28 @@ public sealed class SaleCreationRepository(
             if (refurbishedUnits.Count != refurbishedUnitIds.Length)
                 throw NotFound("refurbished_unit_not_found", "One or more refurbished units were not found in this Company.", nameof(command.Lines));
             var refurbishedUnitById = refurbishedUnits.ToDictionary(unit => unit.Id);
+            if (refurbishedUnitIds.Length > 0)
+            {
+                var alreadyLinkedUnitIds = await (
+                    from saleItem in dbContext.SaleItems.AsNoTracking()
+                    join existingSale in dbContext.Sales.AsNoTracking()
+                        on new { saleItem.SaleId, saleItem.CompanyId }
+                        equals new { SaleId = existingSale.Id, existingSale.CompanyId }
+                    where saleItem.CompanyId == companyId &&
+                          saleItem.RefurbishedUnitId.HasValue &&
+                          refurbishedUnitIds.Contains(saleItem.RefurbishedUnitId.Value) &&
+                          existingSale.Status != "CANCELLED"
+                    select saleItem.RefurbishedUnitId!.Value)
+                    .Distinct()
+                    .ToArrayAsync(cancellationToken);
+
+                if (alreadyLinkedUnitIds.Length > 0)
+                    throw RuleViolation(
+                        "refurbished_unit_already_linked",
+                        "A refurbished unit can be linked to only one non-cancelled Sale.",
+                        nameof(command.Lines));
+            }
+
             var preparedLines = new List<PreparedLine>(lines.Count);
             decimal total = 0m;
             for (var index = 0; index < lines.Count; index++)
