@@ -26,6 +26,7 @@ public static class RefurbishedUnitEndpoints
     private static async Task<IResult> ListAsync(
         HttpContext context,
         [FromServices] IRefurbishedUnitListQueryHandler handler,
+        [FromServices] IShopSessionContext shopSession,
         [FromServices] ILoggerFactory loggerFactory,
         CancellationToken cancellationToken)
     {
@@ -51,6 +52,7 @@ public static class RefurbishedUnitEndpoints
 
         try
         {
+            currentShopId ??= shopSession.ShopId;
             var result = await handler.HandleAsync(new RefurbishedUnitListQuery(
                 search, statuses, categoryId, gradeCode, currentShopId,
                 dateFrom, dateTo, page, pageSize, sortBy, sortDirection), cancellationToken);

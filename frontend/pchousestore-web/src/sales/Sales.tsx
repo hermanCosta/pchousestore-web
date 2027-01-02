@@ -28,9 +28,11 @@ import {
   releaseSaleStock,
   reserveSaleStock,
   searchSaleCatalogue,
+  searchAvailableRefurbishedUnits,
   searchSaleCustomers,
   type SaleCreated,
   type SaleDetails,
+  type AvailableRefurbishedUnit,
   type SaleListItem,
   type SalePaymentAllocation,
 } from "./salesApi";
@@ -56,6 +58,7 @@ type CatalogueItem = {
 type DraftLine = {
   catalogueItem: CatalogueItem;
   quantity: number;
+  refurbishedUnit: AvailableRefurbishedUnit | null;
 };
 
 const currency = new Intl.NumberFormat("en-IE", {
@@ -179,6 +182,8 @@ export default function Sales() {
   const [catalogueSearch, setCatalogueSearch] = useState("");
   const [catalogueItems, setCatalogueItems] = useState<CatalogueItem[]>([]);
   const [lines, setLines] = useState<DraftLine[]>([]);
+  const [availableUnits, setAvailableUnits] = useState<Record<string, AvailableRefurbishedUnit[]>>({});
+  const [loadingUnitsFor, setLoadingUnitsFor] = useState<string | null>(null);
   const [employeeCode, setEmployeeCode] = useState("");
   const [employeePassword, setEmployeePassword] = useState("");
   const idempotencyKey = useRef<string | null>(null);
@@ -1105,16 +1110,7 @@ export default function Sales() {
 
     try {
       const result = await searchSaleCatalogue(catalogueSearch.trim());
-      setCatalogueItems(
-        result.items.filter(
-          (item) =>
-            item.isActive &&
-            !(
-              item.kind === "PRODUCT" &&
-              item.inventoryTrackingMode === "SERIALIZED_UNIT"
-            ),
-        ),
-      );
+      setCatalogueItems(result.items.filter((item) => item.isActive));
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -1139,8 +1135,29 @@ export default function Sales() {
         );
       }
 
-      return [...current, { catalogueItem: item, quantity: 1 }];
+      return [...current, { catalogueItem: item, quantity: 1, refurbishedUnit: null }];
     });
+  }
+
+  async function loadAvailableUnits(item: CatalogueItem) {
+    setLoadingUnitsFor(item.id);
+    setError(null);
+    try {
+      const result = await searchAvailableRefurbishedUnits(item.id);
+      setAvailableUnits((current) => ({ ...current, [item.id]: result }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Available refurbished units could not be loaded.");
+    } finally {
+      setLoadingUnitsFor(null);
+    }
+  }
+
+  function selectRefurbishedUnit(itemId: string, unitId: string) {
+    invalidateIdempotency();
+    const unit = (availableUnits[itemId] ?? []).find((candidate) => candidate.id === unitId) ?? null;
+    setLines((current) => current.map((line) =>
+      line.catalogueItem.id === itemId ? { ...line, quantity: 1, refurbishedUnit: unit } : line,
+    ));
   }
 
   function updateQuantity(itemId: string, quantity: number) {
@@ -1162,7 +1179,7 @@ export default function Sales() {
   const total = useMemo(
     () =>
       lines.reduce(
-        (sum, line) => sum + line.catalogueItem.listPrice * line.quantity,
+        (sum, line) => sum + (line.refurbishedUnit?.salePrice ?? line.catalogueItem.listPrice) * line.quantity,
         0,
       ),
     [lines],
@@ -1216,6 +1233,7 @@ export default function Sales() {
         lines.map((line) => ({
           catalogueItemId: line.catalogueItem.id,
           quantity: line.quantity,
+          refurbishedUnitId: line.refurbishedUnit?.id ?? null,
         })),
         {
           employeeCode: employeeCode.trim(),
@@ -2574,21 +2592,32 @@ export default function Sales() {
                       {currency.format(line.catalogueItem.listPrice)} each
                     </span>
                   </div>
-                  <label className="sales-quantity">
-                    Qty
-                    <input
-                      type="number"
-                      min="1"
-                      step="1"
-                      value={line.quantity}
-                      onChange={(event) =>
-                        updateQuantity(
-                          line.catalogueItem.id,
-                          Number(event.target.value),
-                        )
-                      }
-                    />
-                  </label>
+                  {line.catalogueItem.kind === "PRODUCT" && line.catalogueItem.inventoryTrackingMode === "SERIALIZED_UNIT" ? (
+                    <label className="auth-field">
+                      Physical unit
+                      <select
+                        value={line.refurbishedUnit?.id ?? ""}
+                        onFocus={() => {
+                          if (!availableUnits[line.catalogueItem.id]) void loadAvailableUnits(line.catalogueItem);
+                        }}
+                        onChange={(event) => selectRefurbishedUnit(line.catalogueItem.id, event.target.value)}
+                        required
+                      >
+                        <option value="">{loadingUnitsFor === line.catalogueItem.id ? "Loading units…" : "Select available unit"}</option>
+                        {(availableUnits[line.catalogueItem.id] ?? []).map((unit) => (
+                          <option key={unit.id} value={unit.id}>
+                            {unit.assetCode} · {unit.brand} {unit.model} · {unit.serialNumber ?? "No S/N"} · {currency.format(unit.salePrice)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  ) : (
+                    <label className="sales-quantity">
+                      Qty
+                      <input type="number" min="1" step="1" value={line.quantity}
+                        onChange={(event) => updateQuantity(line.catalogueItem.id, Number(event.target.value))} />
+                    </label>
+                  )}
                   <strong>
                     {currency.format(
                       line.catalogueItem.listPrice * line.quantity,

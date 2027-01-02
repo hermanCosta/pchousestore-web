@@ -27,6 +27,18 @@ export type SaleCreateLine = {
   refurbishedUnitId?: string | null;
 };
 
+export type AvailableRefurbishedUnit = {
+  id: string;
+  assetCode: string;
+  productCatalogItemId: number;
+  brand: string;
+  model: string;
+  serialNumber: string | null;
+  gradeCode: string;
+  status: string;
+  salePrice: number;
+};
+
 export type SaleCreated = {
   id: string;
   status: string;
@@ -202,6 +214,26 @@ export async function listSales(
   }
 
   return (await response.json()) as SaleListPage;
+}
+
+export async function searchAvailableRefurbishedUnits(productCatalogItemId: string): Promise<AvailableRefurbishedUnit[]> {
+  const token = await requireToken();
+  const query = new URLSearchParams({
+    status: "AVAILABLE",
+    page: "1",
+    pageSize: "100",
+    sortBy: "assetCode",
+    sortDirection: "asc",
+  });
+  const response = await fetch(apiBaseUrl + "/api/v1/refurbished-units?" + query.toString(), {
+    headers: {
+      Accept: "application/json",
+      Authorization: "Bearer " + token,
+    },
+  });
+  if (!response.ok) throw await apiError(response);
+  const result = (await response.json()) as { items: AvailableRefurbishedUnit[] };
+  return result.items.filter((unit) => String(unit.productCatalogItemId) === productCatalogItemId);
 }
 
 export async function searchSaleCustomers(search: string) {
