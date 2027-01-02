@@ -60,17 +60,16 @@ public sealed class AddStockReturnInventoryMovement : Migration
                  FOR UPDATE;
                 IF return_status IS NULL THEN RAISE EXCEPTION 'stock_return_header_not_found' USING ERRCODE = '23503'; END IF;
 
-                IF return_refund_payment_transaction_id IS NOT NULL THEN
-                    SELECT status, kind, sale_id, service_order_id
-                      INTO refund_status, refund_kind, refund_sale_id, refund_order_id
-                      FROM payment_transaction
-                     WHERE id = return_refund_payment_transaction_id AND company_id = NEW.company_id
-                     FOR SHARE;
-                END IF;
-
                 IF return_line.sale_item_id IS NOT NULL THEN
                     SELECT status INTO target_status FROM sale
                     WHERE id = return_line.sale_id AND shop_id = NEW.shop_id AND company_id = NEW.company_id FOR UPDATE;
+                    IF return_refund_payment_transaction_id IS NOT NULL THEN
+                        SELECT status, kind, sale_id, service_order_id
+                          INTO refund_status, refund_kind, refund_sale_id, refund_order_id
+                          FROM payment_transaction
+                         WHERE id = return_refund_payment_transaction_id AND company_id = NEW.company_id
+                         FOR SHARE;
+                    END IF;
                     IF NOT (
                         (target_status = 'CANCELLED' AND return_refund_payment_transaction_id IS NULL) OR
                         (target_status = 'DELIVERED' AND refund_status = 'SETTLED' AND refund_kind = 'REFUND'
@@ -90,6 +89,13 @@ public sealed class AddStockReturnInventoryMovement : Migration
                 ELSE
                     SELECT status INTO target_status FROM service_order
                     WHERE id = return_line.service_order_id AND company_id = NEW.company_id FOR UPDATE;
+                    IF return_refund_payment_transaction_id IS NOT NULL THEN
+                        SELECT status, kind, sale_id, service_order_id
+                          INTO refund_status, refund_kind, refund_sale_id, refund_order_id
+                          FROM payment_transaction
+                         WHERE id = return_refund_payment_transaction_id AND company_id = NEW.company_id
+                         FOR SHARE;
+                    END IF;
                     IF NOT (
                         (target_status = 'CANCELLED' AND return_refund_payment_transaction_id IS NULL) OR
                         (target_status IN ('NOT_FIXED', 'PICKED') AND refund_status = 'SETTLED'
