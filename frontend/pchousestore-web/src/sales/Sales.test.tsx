@@ -73,6 +73,8 @@ const saleDetails = {
       quantity: 3,
       unitPrice: 50,
       lineTotal: 150,
+      refurbishedUnitId: null,
+      refurbishedUnitSnapshot: null,
       activeReservedQuantity: 2,
       availableStock: 4,
       canReserveStock: true,
