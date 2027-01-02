@@ -241,6 +241,7 @@ export async function searchAvailableRefurbishedUnits(productCatalogItemId: stri
     const query = new URLSearchParams({
       status: "AVAILABLE",
       productCatalogItemId,
+      excludeLinkedToNonCancelledSale: "true",
       page: String(page),
       pageSize: String(pageSize),
       sortBy: "assetCode",

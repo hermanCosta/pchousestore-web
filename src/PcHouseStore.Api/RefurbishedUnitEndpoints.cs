@@ -47,6 +47,8 @@ public static class RefurbishedUnitEndpoints
         var currentShopId = ReadOptionalLong(query, "currentShopId", errors);
         var dateFrom = ReadOptionalDate(query, "acquisitionDateFrom", errors);
         var dateTo = ReadOptionalDate(query, "acquisitionDateTo", errors);
+        var excludeLinkedToNonCancelledSale = ReadOptionalBoolean(
+            query, "excludeLinkedToNonCancelledSale", errors);
 
         if (errors.Count > 0)
             return ListProblem(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
@@ -56,7 +58,8 @@ public static class RefurbishedUnitEndpoints
             currentShopId ??= shopSession.ShopId;
             var result = await handler.HandleAsync(new RefurbishedUnitListQuery(
                 search, statuses, categoryId, gradeCode, currentShopId,
-                dateFrom, dateTo, page, pageSize, sortBy, sortDirection, productCatalogItemId), cancellationToken);
+                dateFrom, dateTo, page, pageSize, sortBy, sortDirection, productCatalogItemId,
+                excludeLinkedToNonCancelledSale), cancellationToken);
             return Results.Ok(result);
         }
         catch (RefurbishedUnitListValidationException exception)
@@ -117,6 +120,18 @@ public static class RefurbishedUnitEndpoints
             return parsed;
         errors.Add(new(key, "invalid_integer", $"{key} must be a positive integer."));
         return null;
+    }
+
+    private static bool ReadOptionalBoolean(
+        IQueryCollection query,
+        string key,
+        ICollection<RefurbishedUnitListValidationError> errors)
+    {
+        var value = ReadSingleString(query, key, errors);
+        if (value is null) return false;
+        if (bool.TryParse(value, out var parsed)) return parsed;
+        errors.Add(new(key, "invalid_boolean", $"{key} must be true or false."));
+        return false;
     }
 
     private static DateOnly? ReadOptionalDate(

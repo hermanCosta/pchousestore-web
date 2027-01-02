@@ -38,6 +38,16 @@ public sealed class RefurbishedUnitListRepository(PcHouseStoreDbContext dbContex
             rows = rows.Where(row => row.Category.Id == categoryId);
         if (query.ProductCatalogItemId is long productCatalogItemId)
             rows = rows.Where(row => row.Unit.ProductCatalogItemId == productCatalogItemId);
+        if (query.ExcludeLinkedToNonCancelledSale)
+        {
+            rows = rows.Where(row => !dbContext.SaleItems.Any(saleItem =>
+                saleItem.CompanyId == companyId &&
+                saleItem.RefurbishedUnitId == row.Unit.Id &&
+                dbContext.Sales.Any(sale =>
+                    sale.CompanyId == companyId &&
+                    sale.Id == saleItem.SaleId &&
+                    sale.Status != "CANCELLED")));
+        }
         if (query.GradeCode is not null)
             rows = rows.Where(row => row.Grade.Code == query.GradeCode);
         if (query.CurrentShopId is long shopId)
