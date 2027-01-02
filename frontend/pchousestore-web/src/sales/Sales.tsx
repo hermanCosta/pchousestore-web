@@ -2055,7 +2055,8 @@ export default function Sales() {
                         <div>
                           <strong>{line.description}</strong>
                           <span>
-                            {line.itemKind} · Qty {line.quantity} ·{" "}
+                            {line.itemKind} · Qty {line.quantity} · Unit{" "}
+                            {currency.format(line.unitPrice)} · Line total{" "}
                             {currency.format(line.lineTotal)}
                           </span>
                           {line.refurbishedUnitId && (
@@ -2085,12 +2086,16 @@ export default function Sales() {
                               )}
                               {line.refurbishedUnitSnapshot.accessories.length > 0 && (
                                 <span>
-                                  Accessories:{" "}
+                                  {line.refurbishedUnitSnapshot.accessories.some(
+                                    (accessory) => accessory.status === "MISSING",
+                                  )
+                                    ? "Included / missing accessories: "
+                                    : "Included accessories: "}
                                   {line.refurbishedUnitSnapshot.accessories
                                     .map((accessory) =>
                                       accessory.notes
-                                        ? `${accessory.name} (${accessory.status}) — ${accessory.notes}`
-                                        : `${accessory.name} (${accessory.status})`,
+                                        ? `${accessory.name} — ${accessory.status === "MISSING" ? "MISSING" : "INCLUDED"} — ${accessory.notes}`
+                                        : `${accessory.name} — ${accessory.status === "MISSING" ? "MISSING" : "INCLUDED"}`,
                                     )
                                     .join(", ")}
                                 </span>
