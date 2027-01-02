@@ -28,6 +28,8 @@ public sealed class RefurbishedUnitListQueryValidator : IRefurbishedUnitListQuer
             errors.Add(new("page", "out_of_range", "The requested page is too large."));
         if (query.ProductCategoryId is <= 0)
             errors.Add(new("productCategoryId", "must_be_positive", "Product category identifier must be positive."));
+        if (query.ProductCatalogItemId is <= 0)
+            errors.Add(new("productCatalogItemId", "must_be_positive", "Product catalogue item identifier must be positive."));
         if (query.CurrentShopId is <= 0)
             errors.Add(new("currentShopId", "must_be_positive", "Shop identifier must be positive."));
         if (query.AcquisitionDateFrom is DateOnly from && query.AcquisitionDateTo is DateOnly to && to < from)

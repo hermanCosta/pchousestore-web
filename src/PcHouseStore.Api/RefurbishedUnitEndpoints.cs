@@ -43,6 +43,7 @@ public static class RefurbishedUnitEndpoints
         var page = ReadInt(query, "page", 1, errors);
         var pageSize = ReadInt(query, "pageSize", 25, errors);
         var categoryId = ReadOptionalLong(query, "productCategoryId", errors);
+        var productCatalogItemId = ReadOptionalLong(query, "productCatalogItemId", errors);
         var currentShopId = ReadOptionalLong(query, "currentShopId", errors);
         var dateFrom = ReadOptionalDate(query, "acquisitionDateFrom", errors);
         var dateTo = ReadOptionalDate(query, "acquisitionDateTo", errors);
@@ -55,7 +56,7 @@ public static class RefurbishedUnitEndpoints
             currentShopId ??= shopSession.ShopId;
             var result = await handler.HandleAsync(new RefurbishedUnitListQuery(
                 search, statuses, categoryId, gradeCode, currentShopId,
-                dateFrom, dateTo, page, pageSize, sortBy, sortDirection), cancellationToken);
+                dateFrom, dateTo, page, pageSize, sortBy, sortDirection, productCatalogItemId), cancellationToken);
             return Results.Ok(result);
         }
         catch (RefurbishedUnitListValidationException exception)

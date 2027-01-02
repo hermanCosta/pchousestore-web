@@ -233,7 +233,7 @@ export async function searchAvailableRefurbishedUnits(productCatalogItemId: stri
   });
   if (!response.ok) throw await apiError(response);
   const result = (await response.json()) as { items: AvailableRefurbishedUnit[] };
-  return result.items.filter((unit) => String(unit.productCatalogItemId) === productCatalogItemId);
+  return result.items;
 }
 
 export async function searchSaleCustomers(search: string) {

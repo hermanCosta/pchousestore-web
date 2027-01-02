@@ -11,7 +11,8 @@ public sealed record RefurbishedUnitListQuery(
     int Page = 1,
     int PageSize = 25,
     string SortBy = "createdAt",
-    string SortDirection = "desc");
+    string SortDirection = "desc",
+    long? ProductCatalogItemId = null);
 
 public sealed record RefurbishedUnitListItemDto(
     string Id,
