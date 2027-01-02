@@ -33,6 +33,11 @@ public sealed class StockReservationsRepository(PcHouseStoreDbContext dbContext)
                 equals new { Id = (long?)sale.Id, sale.CompanyId, sale.ShopId }
                 into sales
             from sale in sales.DefaultIfEmpty()
+            join refurbishedUnit in dbContext.RefurbishedUnits.AsNoTracking()
+                on new { Id = line.RefurbishedUnitId, line.CompanyId }
+                equals new { Id = (long?)refurbishedUnit.Id, refurbishedUnit.CompanyId }
+                into refurbishedUnits
+            from refurbishedUnit in refurbishedUnits.DefaultIfEmpty()
             where line.CompanyId == companyId && line.ShopId == shopId
             orderby reservation.CreatedAt descending, line.Id descending
             select new StockReservationLineDto(
@@ -51,7 +56,9 @@ public sealed class StockReservationsRepository(PcHouseStoreDbContext dbContext)
                 line.QuantityConsumed,
                 line.QuantityReversed,
                 line.QuantityReleased,
-                line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased);
+                line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased,
+                refurbishedUnit == null ? null : refurbishedUnit.Id.ToString(),
+                refurbishedUnit == null ? null : refurbishedUnit.AssetCode);
 
         var rows = await query.ToListAsync(cancellationToken);
         return new StockReservationsResponseDto(rows);

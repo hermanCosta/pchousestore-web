@@ -16,7 +16,9 @@ public sealed record StockReservationLineDto(
     int QuantityConsumed,
     int QuantityReversed,
     int QuantityReleased,
-    int RemainingReserved);
+    int RemainingReserved,
+    string? RefurbishedUnitId = null,
+    string? RefurbishedAssetCode = null);
 
 public sealed record StockReservationsResponseDto(
     IReadOnlyList<StockReservationLineDto> Items);

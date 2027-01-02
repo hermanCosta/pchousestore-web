@@ -26,6 +26,8 @@ type ReservationLine = {
   quantityReversed: number;
   quantityReleased: number;
   remainingReserved: number;
+  refurbishedUnitId: string | null;
+  refurbishedAssetCode: string | null;
 };
 
 type Movement = {
@@ -244,7 +246,14 @@ export default function StockWorkspace() {
               <tbody>
                 {reservations.map((item) => (
                   <tr key={item.reservationLineId}>
-                    <td>{item.productName}</td>
+                    <td>
+                      {item.productName}
+                      {item.refurbishedAssetCode && (
+                        <span className="form-help">
+                          Asset {item.refurbishedAssetCode}
+                        </span>
+                      )}
+                    </td>
                     <td>{item.sourceReference}</td>
                     <td>{item.reservationStatus}</td>
                     <td>{item.quantityRequested}</td>
