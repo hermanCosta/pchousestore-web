@@ -2697,7 +2697,9 @@ export default function Sales() {
                       <select
                         value={line.refurbishedUnit?.id ?? ""}
                         onFocus={() => {
-                          if (!availableUnits[line.catalogueItem.id]) void loadAvailableUnits(line.catalogueItem);
+                          if (loadingUnitsFor !== line.catalogueItem.id) {
+                            void loadAvailableUnits(line.catalogueItem);
+                          }
                         }}
                         onChange={(event) => selectRefurbishedUnit(line.key, line.catalogueItem.id, event.target.value)}
                         required
