@@ -172,7 +172,6 @@ public sealed class SaleDeliveryRepository(
         var consumedByItem = movements
             .Where(movement => movement.SaleItemId.HasValue)
             .ToDictionary(movement => movement.SaleItemId!.Value, movement => movement.QuantityConsumed);
-        var productItemIds = productItems.Select(item => item.Id).ToHashSet();
         if (movements.Any(movement => !movement.SaleItemId.HasValue) ||
             consumedByItem.Keys.Any(itemId => !quantityTrackedItems.Any(item => item.Id == itemId)) ||
             quantityTrackedItems.Any(item =>
@@ -191,6 +190,7 @@ public sealed class SaleDeliveryRepository(
                     SELECT * FROM inventory_reservation_line
                     WHERE sale_id = {saleId} AND company_id = {companyId} AND shop_id = {shopId}
                       AND refurbished_unit_id = ANY({serializedUnitIds})
+                      AND (quantity_reserved - quantity_consumed + quantity_reversed - quantity_released) > 0
                     ORDER BY id FOR UPDATE
                     """)
                 .ToListAsync(cancellationToken);
