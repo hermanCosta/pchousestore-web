@@ -238,6 +238,7 @@ export async function searchAvailableRefurbishedUnits(productCatalogItemId: stri
   const token = await requireToken();
   const query = new URLSearchParams({
     status: "AVAILABLE",
+    productCatalogItemId,
     page: "1",
     pageSize: "100",
     sortBy: "assetCode",
