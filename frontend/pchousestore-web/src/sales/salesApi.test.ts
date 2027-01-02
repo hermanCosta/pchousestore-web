@@ -12,6 +12,7 @@ import {
   SalesApiError,
   searchSaleCatalogue,
   searchSaleCustomers,
+  searchAvailableRefurbishedUnits,
 } from "./salesApi";
 
 vi.mock("../auth/oidc", () => ({
@@ -72,6 +73,29 @@ describe("Sales API", () => {
     expect(parsed.searchParams.get("sortDirection")).toBe("desc");
     expect(parsed.searchParams.has("companyId")).toBe(false);
     expect(parsed.searchParams.has("shopId")).toBe(false);
+    expect(init?.headers).toEqual({
+      Accept: "application/json",
+      Authorization: "Bearer shop-token",
+    });
+  });
+
+  it("requests only available refurbished units not linked to an active Sale", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        items: [],
+        totalPages: 1,
+      }),
+    );
+
+    await expect(searchAvailableRefurbishedUnits("42")).resolves.toEqual([]);
+
+    const [url, init] = fetchMock.mock.calls[0]!;
+    const parsed = new URL(String(url));
+    expect(parsed.pathname).toBe("/api/v1/refurbished-units");
+    expect(parsed.searchParams.get("status")).toBe("AVAILABLE");
+    expect(parsed.searchParams.get("productCatalogItemId")).toBe("42");
+    expect(parsed.searchParams.get("excludeLinkedToNonCancelledSale")).toBe("true");
+    expect(parsed.searchParams.get("page")).toBe("1");
     expect(init?.headers).toEqual({
       Accept: "application/json",
       Authorization: "Bearer shop-token",
