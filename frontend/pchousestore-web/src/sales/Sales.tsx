@@ -1173,18 +1173,27 @@ export default function Sales() {
   }
 
   function selectRefurbishedUnit(lineKey: string, itemId: string, unitId: string) {
-    invalidateIdempotency();
-    const unit = (availableUnits[itemId] ?? []).find((candidate) => candidate.id === unitId) ?? null;
-    setLines((current) => {
-      if (unit && current.some((line) => line.key !== lineKey && line.refurbishedUnit?.id === unit.id)) {
-        setError("That physical unit is already selected on another Sale line.");
-        return current;
-      }
+    const unit =
+      (availableUnits[itemId] ?? []).find((candidate) => candidate.id === unitId) ??
+      null;
+    if (
+      unit &&
+      lines.some(
+        (line) => line.key !== lineKey && line.refurbishedUnit?.id === unit.id,
+      )
+    ) {
+      setError("That physical unit is already selected on another Sale line.");
+      return;
+    }
 
-      return current.map((line) =>
-        line.key === lineKey ? { ...line, quantity: 1, refurbishedUnit: unit } : line,
-      );
-    });
+    invalidateIdempotency();
+    setLines((current) =>
+      current.map((line) =>
+        line.key === lineKey
+          ? { ...line, quantity: 1, refurbishedUnit: unit }
+          : line,
+      ),
+    );
   }
 
   function updateQuantity(lineKey: string, quantity: number) {
