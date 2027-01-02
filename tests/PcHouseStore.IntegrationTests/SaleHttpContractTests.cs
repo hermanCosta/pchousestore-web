@@ -55,6 +55,37 @@ public sealed class SaleHttpContractTests
     }
 
     [Fact]
+    public async Task CreateEndpoint_PreservesExactRefurbishedUnitReferenceInCommandAndResponse()
+    {
+        var resource = new SaleCreatedDto(
+            "1002", "OPEN", "EUR", DateTime.UtcNow, "20", "Customer Name", 125m,
+            [new("41", "50", "PRODUCT", "Refurbished Laptop", 1, 125m, 125m, "7002")]);
+        var handler = new StubSaleCreationHandler(new SaleCreationResult(201, resource));
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var request = new CreateSaleHttpRequest("20",
+            [new CreateSaleLineHttpRequest("50", 1, "7002")], "EMP001", "secret");
+        var create = typeof(SaleEndpoints).GetMethod("CreateAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(create);
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(create!.Invoke(null,
+            [request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(201, context.Response.StatusCode);
+        Assert.Equal(7002, Assert.Single(handler.Command!.Lines!).RefurbishedUnitId);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        var line = Assert.Single(json.RootElement.GetProperty("lines").EnumerateArray());
+        Assert.Equal("7002", line.GetProperty("refurbishedUnitId").GetString());
+        Assert.DoesNotContain("secret", json.RootElement.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CreateEndpoint_MapsBusinessErrorsAndRejectsInvalidIdempotencyKey()
     {
         var handler = new StubSaleCreationHandler(exception: new SaleCreationException(
