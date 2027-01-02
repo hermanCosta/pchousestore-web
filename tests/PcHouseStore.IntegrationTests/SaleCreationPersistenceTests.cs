@@ -99,11 +99,46 @@ public sealed class SaleCreationPersistenceTests
             Assert.Empty(await context.InventoryMovements.ToListAsync());
             Assert.Empty(await context.InventoryReservations.ToListAsync());
 
+            var serializedSale = await repository.CreateAsync(
+                new CreateSaleCommand(seed.CustomerId,
+                    [new SaleCreationLine(seed.SerializedCatalogItemId, 1, seed.RefurbishedUnitId)],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()), actor);
+
+            Assert.Equal(201, serializedSale.StatusCode);
+            Assert.Equal(125m, serializedSale.Resource.Total);
+            var serializedLine = Assert.Single(serializedSale.Resource.Lines);
+            Assert.Equal("PRODUCT", serializedLine.ItemKind);
+            Assert.Equal(1, serializedLine.Quantity);
+            Assert.Equal(125m, serializedLine.UnitPrice);
+            Assert.Equal(seed.RefurbishedUnitId.ToString(), serializedLine.RefurbishedUnitId);
+            var persistedSerializedLine = await context.SaleItems.SingleAsync(item => item.SaleId == long.Parse(serializedSale.Resource.Id));
+            Assert.Equal(seed.RefurbishedUnitId, persistedSerializedLine.RefurbishedUnitId);
+            Assert.Equal(125m, persistedSerializedLine.LineTotal);
+
+            var serializedEvent = await context.SaleEvents.SingleAsync(item => item.SaleId == long.Parse(serializedSale.Resource.Id));
+            using (var payload = System.Text.Json.JsonDocument.Parse(serializedEvent.PayloadJson))
+            {
+                Assert.Equal(seed.RefurbishedUnitId,
+                    payload.RootElement.GetProperty("lines")[0].GetProperty("refurbishedUnitId").GetInt64());
+            }
+
+            var missingUnit = await Assert.ThrowsAsync<SaleCreationException>(() =>
+                repository.CreateAsync(new CreateSaleCommand(seed.CustomerId,
+                    [new SaleCreationLine(seed.SerializedCatalogItemId, 1)],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()), actor));
+            Assert.Equal("refurbished_unit_required", missingUnit.Code);
+
+            var invalidQuantity = await Assert.ThrowsAsync<SaleCreationException>(() =>
+                repository.CreateAsync(new CreateSaleCommand(seed.CustomerId,
+                    [new SaleCreationLine(seed.SerializedCatalogItemId, 2, seed.RefurbishedUnitId)],
+                    new EmployeeCredentialChallenge("employee", "secret"), Guid.NewGuid()), actor));
+            Assert.Equal("refurbished_unit_quantity_must_be_one", invalidQuantity.Code);
+
             var reusedKey = await Assert.ThrowsAsync<SaleCreationException>(() =>
                 repository.CreateAsync(command with { Lines = [new SaleCreationLine(seed.CatalogItemId, 1)] }, actor));
             Assert.Equal("idempotency_key_reused", reusedKey.Code);
-            Assert.Equal(1, await context.Sales.CountAsync());
-            Assert.Equal(1, await context.SaleEvents.CountAsync());
+            Assert.Equal(2, await context.Sales.CountAsync());
+            Assert.Equal(2, await context.SaleEvents.CountAsync());
         }
         finally
         {
@@ -148,9 +183,60 @@ public sealed class SaleCreationPersistenceTests
             CreatedAt = now,
             UpdatedAt = now
         };
-        context.AddRange(customer, service);
+        var category = new ProductCategoryRecord
+        {
+            CompanyId = company.Id,
+            Name = "Computers",
+            Code = "COMPUTERS",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.AddRange(customer, service, category);
         await context.SaveChangesAsync();
-        return new Seed(company.Id, shop.Id, customer.Id, service.Id, employee.Id);
+
+        var serializedProduct = new CatalogItemRecord
+        {
+            CompanyId = company.Id,
+            Kind = "PRODUCT",
+            Name = "Refurbished Laptop",
+            ListPrice = 999m,
+            ProductCategoryId = category.Id,
+            InventoryTrackingMode = "SERIALIZED_UNIT",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        var grade = new RefurbishedConditionGradeRecord
+        {
+            CompanyId = company.Id,
+            Code = "A",
+            Name = "Excellent",
+            IsActive = true
+        };
+        context.AddRange(serializedProduct, grade);
+        await context.SaveChangesAsync();
+
+        var unit = new RefurbishedUnitRecord
+        {
+            CompanyId = company.Id,
+            ProductCatalogItemId = serializedProduct.Id,
+            CurrentShopId = shop.Id,
+            Brand = "Test Brand",
+            Model = "Test Model",
+            ConditionGradeId = grade.Id,
+            FunctionalTestStatus = "PASSED",
+            Status = "AVAILABLE",
+            AcquisitionDate = DateOnly.FromDateTime(now),
+            AcquisitionCost = 80m,
+            SalePrice = 125m,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        context.RefurbishedUnits.Add(unit);
+        await context.SaveChangesAsync();
+
+        return new Seed(company.Id, shop.Id, customer.Id, service.Id, employee.Id, serializedProduct.Id, unit.Id);
     }
 
     private static async Task InstallFailureTriggerAsync(PcHouseStoreDbContext context, string table, string trigger)
@@ -177,7 +263,7 @@ public sealed class SaleCreationPersistenceTests
         await context.Database.CloseConnectionAsync();
     }
 
-    private sealed record Seed(long CompanyId, long ShopId, long CustomerId, long CatalogItemId, long EmployeeId);
+    private sealed record Seed(long CompanyId, long ShopId, long CustomerId, long CatalogItemId, long EmployeeId, long SerializedCatalogItemId, long RefurbishedUnitId);
 
     private sealed class TestShopSession(long companyId, long shopId) : IShopSessionContext
     {
