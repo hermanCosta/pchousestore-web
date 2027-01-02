@@ -29,6 +29,7 @@ public sealed class SaleStockReservationRepository(
         CancellationToken cancellationToken = default) =>
         ExecuteAsync(command.SaleId, "SALE_STOCK_RESERVE",
             new { command.SaleId, command.SaleItemId, command.RequestedQuantity },
+            command.SaleItemId, allowSettledSerializedReservation: true,
             async (sale, companyId, shopId, now) =>
             {
                 var item = await LockSaleItemAsync(command.SaleItemId, sale.Id, companyId, cancellationToken);
@@ -186,6 +187,7 @@ public sealed class SaleStockReservationRepository(
         CancellationToken cancellationToken = default) =>
         ExecuteAsync(command.SaleId, "SALE_STOCK_RELEASE",
             new { command.SaleId, command.SaleItemId, command.Quantity },
+            command.SaleItemId, allowSettledSerializedReservation: false,
             async (sale, companyId, shopId, now) =>
             {
                 var item = await LockSaleItemAsync(command.SaleItemId, sale.Id, companyId, cancellationToken);
@@ -286,6 +288,8 @@ public sealed class SaleStockReservationRepository(
         long saleId,
         string operationCode,
         object request,
+        long saleItemId,
+        bool allowSettledSerializedReservation,
         Func<SaleRecord, long, long, DateTime, Task<SaleStockReservationResult>> operation,
         Guid idempotencyKey,
         ValidatedEmployee actor,
@@ -337,8 +341,16 @@ public sealed class SaleStockReservationRepository(
                                   payment.Kind == "PAYMENT" && payment.Status == "SETTLED")
                 .SumAsync(payment => (decimal?)payment.AmountApplied, cancellationToken) ?? 0m;
             if (settledPayments >= sale.Total)
-                throw Conflict("sale_already_settled",
-                    "Stock reservations cannot be changed after the Sale has been fully settled.");
+            {
+                var canReserveSettledSerializedUnit = allowSettledSerializedReservation &&
+                    await dbContext.SaleItems.AsNoTracking().AnyAsync(item =>
+                        item.Id == saleItemId && item.SaleId == sale.Id &&
+                        item.CompanyId == companyId && item.RefurbishedUnitId != null,
+                        cancellationToken);
+                if (!canReserveSettledSerializedUnit)
+                    throw Conflict("sale_already_settled",
+                        "Only an exact serialized refurbished unit may be reserved after the Sale has been fully settled.");
+            }
 
             var now = timeProvider.GetUtcNow().UtcDateTime;
             var result = await operation(sale, companyId, shopId, now);

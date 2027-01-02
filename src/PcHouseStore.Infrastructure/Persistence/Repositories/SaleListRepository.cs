@@ -367,9 +367,10 @@ public sealed class SaleListRepository(
                                      serializedUnitStates.TryGetValue(reservedUnitId, out var reservedState) &&
                                      reservedState.Status == "RESERVED" &&
                                      reservedState.CurrentShopId == shopId;
-            var canReserve = sale.Status == "OPEN" && balanceDue > 0m &&
+            var canReserve = sale.Status == "OPEN" &&
                              item.ItemKindSnapshot == "PRODUCT" &&
-                             (quantityTracked || serializedAvailable || serializedReserved);
+                             ((quantityTracked && balanceDue > 0m) ||
+                              serializedAvailable || serializedReserved);
             var activeReserved = reservations.TryGetValue(item.Id, out var quantity)
                 ? quantity
                 : 0;
