@@ -370,7 +370,7 @@ public sealed class SaleListRepository(
             var canReserve = sale.Status == "OPEN" && balanceDue > 0m &&
                              item.ItemKindSnapshot == "PRODUCT" &&
                              (quantityTracked || serializedAvailable || serializedReserved);
-            var activeReserved = canReserve && reservations.TryGetValue(item.Id, out var quantity)
+            var activeReserved = reservations.TryGetValue(item.Id, out var quantity)
                 ? quantity
                 : 0;
             if (item.RefurbishedUnitId.HasValue && serializedReserved)
