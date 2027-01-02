@@ -57,7 +57,10 @@ public sealed class AddStockReturnLinePersistence : Migration
 
             CREATE FUNCTION validate_stock_return_line_target()
             RETURNS trigger LANGUAGE plpgsql AS $return$
-            DECLARE target_sale_id bigint; target_order_id bigint;
+            DECLARE
+                target_sale_id bigint;
+                target_order_id bigint;
+                tracking_mode varchar(24);
             BEGIN
                 SELECT sale_id, service_order_id INTO target_sale_id, target_order_id
                 FROM stock_return
@@ -66,6 +69,17 @@ public sealed class AddStockReturnLinePersistence : Migration
                 IF NOT FOUND OR target_sale_id IS DISTINCT FROM NEW.sale_id OR target_order_id IS DISTINCT FROM NEW.service_order_id THEN
                     RAISE EXCEPTION 'stock_return_line_target_mismatch' USING ERRCODE = '23503';
                 END IF;
+
+                SELECT inventory_tracking_mode INTO tracking_mode
+                FROM catalog_item
+                WHERE id = NEW.product_catalog_item_id
+                  AND company_id = NEW.company_id
+                  AND kind = 'PRODUCT';
+                IF tracking_mode IS DISTINCT FROM 'QUANTITY' THEN
+                    RAISE EXCEPTION 'stock_return_quantity_tracked_product_required'
+                        USING ERRCODE = '23514';
+                END IF;
+
                 RETURN NEW;
             END;
             $return$;
