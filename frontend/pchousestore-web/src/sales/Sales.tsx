@@ -67,6 +67,19 @@ const currency = new Intl.NumberFormat("en-IE", {
   currency: "EUR",
 });
 
+function refurbishedGradeDescription(gradeCode: string): string {
+  switch (gradeCode.toUpperCase()) {
+    case "A":
+      return "Excellent cosmetic condition; minimal signs of use.";
+    case "B":
+      return "Good cosmetic condition; visible signs of use without functional impairment.";
+    case "C":
+      return "Fair cosmetic condition; pronounced wear, scratches or visible marks.";
+    default:
+      return "See the disclosed condition details for this unit.";
+  }
+}
+
 export default function Sales() {
   const [sales, setSales] = useState<SaleListItem[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -2071,6 +2084,12 @@ export default function Sales() {
                                 {line.refurbishedUnitSnapshot.brand}{" "}
                                 {line.refurbishedUnitSnapshot.model} · Grade{" "}
                                 {line.refurbishedUnitSnapshot.conditionGradeCode}
+                              </span>
+                              <span>
+                                Cosmetic grade:{" "}
+                                {refurbishedGradeDescription(
+                                  line.refurbishedUnitSnapshot.conditionGradeCode,
+                                )}
                               </span>
                               {line.refurbishedUnitSnapshot.manufacturerSerial && (
                                 <span>
