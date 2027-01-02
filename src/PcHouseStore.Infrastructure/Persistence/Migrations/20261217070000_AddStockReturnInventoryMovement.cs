@@ -35,6 +35,11 @@ public sealed class AddStockReturnInventoryMovement : Migration
             DECLARE
                 return_line stock_return_line%ROWTYPE;
                 return_status text;
+                return_refund_payment_transaction_id bigint;
+                refund_status text;
+                refund_kind text;
+                refund_sale_id bigint;
+                refund_order_id bigint;
                 target_status text;
                 consumed_quantity bigint := 0;
                 previously_returned bigint := 0;
@@ -48,15 +53,30 @@ public sealed class AddStockReturnInventoryMovement : Migration
                    OR return_line.disposition <> 'RESTOCK' OR return_line.quantity_received <> NEW.quantity_delta THEN
                     RAISE EXCEPTION 'stock_return_line_not_eligible_for_restock' USING ERRCODE = '23514';
                 END IF;
-                SELECT status INTO return_status FROM stock_return
-                WHERE id = return_line.stock_return_id AND shop_id = NEW.shop_id AND company_id = NEW.company_id
-                FOR UPDATE;
+                SELECT status, refund_payment_transaction_id
+                  INTO return_status, return_refund_payment_transaction_id
+                  FROM stock_return
+                 WHERE id = return_line.stock_return_id AND shop_id = NEW.shop_id AND company_id = NEW.company_id
+                 FOR UPDATE;
                 IF return_status IS NULL THEN RAISE EXCEPTION 'stock_return_header_not_found' USING ERRCODE = '23503'; END IF;
+
+                IF return_refund_payment_transaction_id IS NOT NULL THEN
+                    SELECT status, kind, sale_id, service_order_id
+                      INTO refund_status, refund_kind, refund_sale_id, refund_order_id
+                      FROM payment_transaction
+                     WHERE id = return_refund_payment_transaction_id AND company_id = NEW.company_id
+                     FOR SHARE;
+                END IF;
+
                 IF return_line.sale_item_id IS NOT NULL THEN
                     SELECT status INTO target_status FROM sale
                     WHERE id = return_line.sale_id AND shop_id = NEW.shop_id AND company_id = NEW.company_id FOR UPDATE;
-                    IF target_status NOT IN ('REFUNDED', 'CANCELLED') THEN
-                        RAISE EXCEPTION 'stock_return_source_not_closed' USING ERRCODE = '23514';
+                    IF NOT (
+                        (target_status = 'CANCELLED' AND return_refund_payment_transaction_id IS NULL) OR
+                        (target_status = 'DELIVERED' AND refund_status = 'SETTLED' AND refund_kind = 'REFUND'
+                         AND refund_sale_id = return_line.sale_id AND refund_order_id IS NULL)
+                    ) THEN
+                        RAISE EXCEPTION 'stock_return_source_not_closed_or_refunded' USING ERRCODE = '23514';
                     END IF;
                     PERFORM 1 FROM sale_item WHERE id = return_line.sale_item_id AND sale_id = return_line.sale_id
                         AND company_id = NEW.company_id FOR UPDATE;
@@ -70,8 +90,13 @@ public sealed class AddStockReturnInventoryMovement : Migration
                 ELSE
                     SELECT status INTO target_status FROM service_order
                     WHERE id = return_line.service_order_id AND company_id = NEW.company_id FOR UPDATE;
-                    IF target_status NOT IN ('REFUNDED', 'CANCELLED') THEN
-                        RAISE EXCEPTION 'stock_return_source_not_closed' USING ERRCODE = '23514';
+                    IF NOT (
+                        (target_status = 'CANCELLED' AND return_refund_payment_transaction_id IS NULL) OR
+                        (target_status IN ('NOT_FIXED', 'PICKED') AND refund_status = 'SETTLED'
+                         AND refund_kind = 'REFUND' AND refund_sale_id IS NULL
+                         AND refund_order_id = return_line.service_order_id)
+                    ) THEN
+                        RAISE EXCEPTION 'stock_return_source_not_closed_or_refunded' USING ERRCODE = '23514';
                     END IF;
                     PERFORM 1 FROM service_order_item WHERE id = return_line.service_order_item_id
                         AND service_order_id = return_line.service_order_id AND company_id = NEW.company_id FOR UPDATE;
