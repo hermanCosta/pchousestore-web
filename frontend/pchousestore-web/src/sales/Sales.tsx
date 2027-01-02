@@ -494,7 +494,7 @@ export default function Sales() {
     if (returnBusy || !saleDetails) return;
 
     const selectedLines = saleDetails.lines
-      .filter((line) => line.itemKind === "PRODUCT")
+      .filter((line) => line.itemKind === "PRODUCT" && line.refurbishedUnitId === null)
       .map((line) => ({
         sourceItemId: line.id,
         quantity: returnQuantities[line.id] ?? 0,
@@ -1776,7 +1776,7 @@ export default function Sales() {
                       )}
                       <form onSubmit={submitPhysicalSaleReturn}>
                         {saleDetails.lines
-                          .filter((line) => line.itemKind === "PRODUCT")
+                          .filter((line) => line.itemKind === "PRODUCT" && line.refurbishedUnitId === null)
                           .map((line) => (
                             <label className="auth-field" key={line.id}>
                               Return quantity for {line.description} (sold:{" "}
