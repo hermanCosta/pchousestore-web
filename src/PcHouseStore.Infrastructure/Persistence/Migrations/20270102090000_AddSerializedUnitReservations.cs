@@ -248,11 +248,13 @@ BEGIN
 
     IF ROW(NEW.id, NEW.company_id, NEW.shop_id, NEW.service_order_id, NEW.sale_id,
            NEW.reservation_id, NEW.service_order_item_id, NEW.sale_item_id, NEW.product_catalog_item_id,
-           NEW.shop_inventory_id, NEW.source_item_type, NEW.quantity_requested, NEW.quantity_reserved)
+           NEW.shop_inventory_id, NEW.refurbished_unit_id, NEW.source_item_type,
+           NEW.quantity_requested, NEW.quantity_reserved)
        IS DISTINCT FROM
        ROW(OLD.id, OLD.company_id, OLD.shop_id, OLD.service_order_id, OLD.sale_id,
            OLD.reservation_id, OLD.service_order_item_id, OLD.sale_item_id, OLD.product_catalog_item_id,
-           OLD.shop_inventory_id, OLD.source_item_type, OLD.quantity_requested, OLD.quantity_reserved) THEN
+           OLD.shop_inventory_id, OLD.refurbished_unit_id, OLD.source_item_type,
+           OLD.quantity_requested, OLD.quantity_reserved) THEN
         RAISE EXCEPTION 'InventoryReservationLine source, target and reserved quantities are immutable.'
             USING ERRCODE = '55000';
     END IF;
