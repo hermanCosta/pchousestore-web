@@ -211,19 +211,7 @@ public sealed class SaleStockReservationRepository(
                         line.QuantityConsumed + line.QuantityReversed <= 0)
                         throw RuleViolation("release_exceeds_active_reservation",
                             "The exact refurbished unit has no active reservation to release.");
-                    var unit = await dbContext.RefurbishedUnits
-                        .FromSqlInterpolated($"""
-                            SELECT * FROM refurbished_unit
-                            WHERE id = {refurbishedUnitId} AND company_id = {companyId}
-                            FOR UPDATE
-                            """).SingleOrDefaultAsync(cancellationToken);
-                    if (unit is null || unit.CurrentShopId != shopId || unit.Status != "RESERVED")
-                        throw Conflict("refurbished_unit_reservation_state_conflict",
-                            "The exact refurbished unit is no longer in the expected RESERVED state.");
                     line.QuantityReleased = checked(line.QuantityReleased + 1);
-                    unit.Status = "AVAILABLE";
-                    unit.UpdatedAt = now;
-                    unit.Version++;
                     await dbContext.SaveChangesAsync(cancellationToken);
                     await AppendSaleEventAsync(sale, actor, "SALE_STOCK_RESERVATION_RELEASED", now, new
                     {
