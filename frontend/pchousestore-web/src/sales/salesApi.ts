@@ -24,6 +24,7 @@ export type SaleListPage = {
 export type SaleCreateLine = {
   catalogueItemId: string;
   quantity: number;
+  refurbishedUnitId?: string | null;
 };
 
 export type SaleCreated = {
@@ -53,6 +54,7 @@ export type SaleDetailsLine = {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  refurbishedUnitId: string | null;
   activeReservedQuantity: number;
   availableStock: number | null;
   canReserveStock: boolean;

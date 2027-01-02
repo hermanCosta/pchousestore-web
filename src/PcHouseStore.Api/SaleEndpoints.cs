@@ -349,10 +349,22 @@ public static class SaleEndpoints
                     continue;
                 }
 
-                if (TryParseId(line.CatalogueItemId, out var catalogueItemId))
-                    lines.Add(new SaleCreationLine(catalogueItemId, line.Quantity));
-                else
+                if (!TryParseId(line.CatalogueItemId, out var catalogueItemId))
+                {
                     errors.Add(new($"lines[{index}].catalogueItemId", "invalid_format", "Catalogue item identifier must be a positive decimal identifier."));
+                    continue;
+                }
+
+                long? refurbishedUnitId = null;
+                if (line.RefurbishedUnitId is not null)
+                {
+                    if (!TryParseId(line.RefurbishedUnitId, out var parsedUnitId))
+                        errors.Add(new($"lines[{index}].refurbishedUnitId", "invalid_format", "Refurbished unit identifier must be a positive decimal identifier."));
+                    else
+                        refurbishedUnitId = parsedUnitId;
+                }
+
+                lines.Add(new SaleCreationLine(catalogueItemId, line.Quantity, refurbishedUnitId));
             }
         }
 
@@ -435,7 +447,7 @@ public sealed record CreateSaleHttpRequest(
     string? EmployeeCode,
     string? EmployeePassword);
 
-public sealed record CreateSaleLineHttpRequest(string CatalogueItemId, int Quantity);
+public sealed record CreateSaleLineHttpRequest(string CatalogueItemId, int Quantity, string? RefurbishedUnitId = null);
 
 public sealed record RecordSalePaymentHttpRequest(
     IReadOnlyList<RecordSalePaymentAllocationHttpRequest?>? Allocations,

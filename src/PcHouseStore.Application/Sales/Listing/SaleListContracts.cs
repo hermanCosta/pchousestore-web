@@ -40,6 +40,7 @@ public sealed record SaleDetailsLineDto(
     int Quantity,
     decimal UnitPrice,
     decimal LineTotal,
+    string? RefurbishedUnitId,
     int ActiveReservedQuantity,
     int? AvailableStock,
     bool CanReserveStock);

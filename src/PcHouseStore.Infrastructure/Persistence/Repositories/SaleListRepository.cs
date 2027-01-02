@@ -357,6 +357,7 @@ public sealed class SaleListRepository(
                 item.Quantity,
                 item.UnitPrice,
                 item.LineTotal,
+                item.RefurbishedUnitId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 activeReserved,
                 availableStock,
                 canReserve);
