@@ -2122,10 +2122,19 @@ export default function Sales() {
                             </>
                           )}
                           {line.canReserveStock && (
-                            <span>
-                              Reserved {line.activeReservedQuantity} · Available{" "}
-                              {line.availableStock ?? 0}
-                            </span>
+                            <>
+                              <span>
+                                Reserved {line.activeReservedQuantity} · Available{" "}
+                                {line.availableStock ?? 0}
+                              </span>
+                              {line.refurbishedUnitId && (
+                                <span className="form-help">
+                                  {line.activeReservedQuantity > 0
+                                    ? "Exact refurbished unit reserved. Complete the handover record after confirming physical collection."
+                                    : "Reserve this exact refurbished unit before recording customer handover."}
+                                </span>
+                              )}
+                            </>
                           )}
                         </div>
 
