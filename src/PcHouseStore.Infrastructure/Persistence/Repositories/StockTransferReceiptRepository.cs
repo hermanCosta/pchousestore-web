@@ -318,6 +318,11 @@ public sealed class StockTransferReceiptRepository(
         var selections = command.SerializedLines ?? [];
         if (selections.Count == 0) return [];
         var lineIds = selections.Select(line => line.StockTransferUnitLineId).Order().ToArray();
+        if (lineIds.Distinct().Count() != lineIds.Length)
+            throw new StockTransferReceiptException(
+                "duplicate_serialized_transfer_line",
+                "A serialized transfer line may be received only once per request.",
+                400);
         await using (var unitLocks = CreateCommand("""
             SELECT u.id FROM stock_transfer_unit_line l
             JOIN refurbished_unit u ON u.id = l.refurbished_unit_id AND u.company_id = l.company_id
