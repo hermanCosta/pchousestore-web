@@ -2589,7 +2589,7 @@ export default function Sales() {
                   <div>
                     <strong>{line.catalogueItem.name}</strong>
                     <span>
-                      {currency.format(line.catalogueItem.listPrice)} each
+                      {currency.format(line.refurbishedUnit?.salePrice ?? line.catalogueItem.listPrice)} each
                     </span>
                   </div>
                   {line.catalogueItem.kind === "PRODUCT" && line.catalogueItem.inventoryTrackingMode === "SERIALIZED_UNIT" ? (
@@ -2620,7 +2620,7 @@ export default function Sales() {
                   )}
                   <strong>
                     {currency.format(
-                      line.catalogueItem.listPrice * line.quantity,
+                      (line.refurbishedUnit?.salePrice ?? line.catalogueItem.listPrice) * line.quantity,
                     )}
                   </strong>
                   <button
