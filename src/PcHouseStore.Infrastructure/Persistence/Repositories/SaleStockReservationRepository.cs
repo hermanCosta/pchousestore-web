@@ -233,7 +233,7 @@ public sealed class SaleStockReservationRepository(
                     }, cancellationToken);
                     return new SaleStockReservationResult(
                         sale.Id.ToString(CultureInfo.InvariantCulture),
-                        item.Id.ToString(CultureInfo.InvariantCulture), 0, 0, 0,
+                        item.Id.ToString(CultureInfo.InvariantCulture), 0, 0, 1,
                         line.ReservationId.ToString(CultureInfo.InvariantCulture),
                         line.Id.ToString(CultureInfo.InvariantCulture), 1);
                 }
