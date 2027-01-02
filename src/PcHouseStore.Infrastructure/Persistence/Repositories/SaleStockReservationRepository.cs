@@ -218,7 +218,7 @@ public sealed class SaleStockReservationRepository(
                     await dbContext.SaveChangesAsync(cancellationToken);
                     await AppendSaleEventAsync(sale, actor, "SALE_STOCK_RESERVATION_RELEASED", now, new
                     {
-                        saleItemId = item.Id, refurbishedUnitId = unit.Id,
+                        saleItemId = item.Id, refurbishedUnitId,
                         reservationLineId = line.Id, releasedQuantity = 1,
                         remainingActiveReservedQuantity = 0, committedQuantity = 0
                     }, cancellationToken);
