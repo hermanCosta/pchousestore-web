@@ -88,32 +88,47 @@ public sealed class SaleSettlementStockConsumer(PcHouseStoreDbContext db) : ISal
                 """)
             .ToDictionaryAsync(inventory => inventory.ProductCatalogItemId, cancellationToken);
 
+        var itemReservationTotals = quantityTrackedItems.ToDictionary(
+            item => item.Id,
+            item => lines.Where(line => line.SaleItemId == item.Id)
+                .Sum(line => line.QuantityReserved - line.QuantityConsumed +
+                             line.QuantityReversed - line.QuantityReleased));
         foreach (var item in quantityTrackedItems)
         {
-            if (!inventories.TryGetValue(item.CatalogItemId, out var inventory))
+            if (itemReservationTotals[item.Id] > item.Quantity)
+                throw new StockSettlementException(
+                    "sale_reservation_exceeds_item_quantity",
+                    "Active reservations exceed the SaleItem quantity; reconciliation is required.", 409);
+        }
+
+        foreach (var productGroup in quantityTrackedItems.GroupBy(item => item.CatalogItemId))
+        {
+            if (!inventories.TryGetValue(productGroup.Key, out var inventory))
                 throw new StockSettlementException(
                     "sale_stock_record_missing",
                     "A quantity-tracked Product has no inventory record in the active Shop.", 409);
 
-            var itemLines = lines.Where(line => line.SaleItemId == item.Id).ToArray();
-            var activeQuantities = itemLines.Select(line => new
-            {
-                Line = line,
-                Quantity = line.QuantityReserved - line.QuantityConsumed +
-                           line.QuantityReversed - line.QuantityReleased
-            }).Where(entry => entry.Quantity > 0).ToArray();
-            var reservedTotal = activeQuantities.Sum(entry => entry.Quantity);
-            if (reservedTotal > item.Quantity)
-                throw new StockSettlementException(
-                    "sale_reservation_exceeds_item_quantity",
-                    "Active reservations exceed the SaleItem quantity; reconciliation is required.", 409);
-            var unreservedQuantity = item.Quantity - reservedTotal;
+            var requiredUnreservedQuantity = productGroup.Sum(item => item.Quantity - itemReservationTotals[item.Id]);
             var availableUnreservedQuantity = inventory.QuantityOnHand - inventory.QuantityReserved;
-            if (availableUnreservedQuantity < unreservedQuantity)
+            if (availableUnreservedQuantity < requiredUnreservedQuantity)
                 throw new StockSettlementException(
                     "sale_stock_unavailable",
-                    "The unreserved quantity required by this SaleItem is no longer available in the Shop; reconcile stock reservations before settlement.",
+                    "The unreserved quantity required by this Sale is no longer available in the Shop; reconcile stock reservations before settlement.",
                     409);
+        }
+
+        foreach (var item in quantityTrackedItems)
+        {
+            var inventory = inventories[item.CatalogItemId];
+            var activeQuantities = lines.Where(line => line.SaleItemId == item.Id)
+                .Select(line => new
+                {
+                    Line = line,
+                    Quantity = line.QuantityReserved - line.QuantityConsumed +
+                               line.QuantityReversed - line.QuantityReleased
+                }).Where(entry => entry.Quantity > 0).ToArray();
+            var reservedTotal = activeQuantities.Sum(entry => entry.Quantity);
+            var unreservedQuantity = item.Quantity - reservedTotal;
 
             foreach (var reservation in activeQuantities)
             {
