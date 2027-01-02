@@ -229,6 +229,14 @@ public sealed class StockReturnCreationRepository(
         CancellationToken cancellationToken, string sourceStatus)
     {
         if (sourceStatus == "CANCELLED" && command.RefundPaymentTransactionId is null) return;
+        var eligibleSourceStatus = isSale
+            ? sourceStatus == "DELIVERED"
+            : sourceStatus is "NOT_FIXED" or "PICKED";
+        if (!eligibleSourceStatus)
+            throw new StockReturnCreationException(
+                "stock_return_source_not_eligible",
+                "A physical return requires a delivered Sale or a ServiceOrder in NOT_FIXED or PICKED status, unless the source was cancelled.",
+                409);
         if (command.RefundPaymentTransactionId is null)
             throw new StockReturnCreationException("stock_return_refund_required",
                 "A settled refund linked to this source is required unless the Sale or ServiceOrder is CANCELLED.", 409);
