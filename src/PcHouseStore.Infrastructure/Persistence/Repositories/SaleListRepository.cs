@@ -298,6 +298,13 @@ public sealed class SaleListRepository(
             .Where(item => item.SaleId == sale.Id && item.CompanyId == companyId)
             .OrderBy(item => item.Id)
             .ToListAsync(cancellationToken);
+        var creationEventPayload = await dbContext.SaleEvents.AsNoTracking()
+            .Where(saleEvent => saleEvent.CompanyId == companyId &&
+                                saleEvent.SaleId == sale.Id &&
+                                saleEvent.EventType == "SALE_CREATED")
+            .Select(saleEvent => saleEvent.PayloadJson)
+            .SingleOrDefaultAsync(cancellationToken);
+        var refurbishedUnitSnapshots = ReadRefurbishedUnitSnapshots(creationEventPayload);
         var productIds = saleItems
             .Where(item => item.ItemKindSnapshot == "PRODUCT")
             .Select(item => item.CatalogItemId)
@@ -358,6 +365,10 @@ public sealed class SaleListRepository(
                 item.UnitPrice,
                 item.LineTotal,
                 item.RefurbishedUnitId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                item.RefurbishedUnitId is long refurbishedUnitId &&
+                    refurbishedUnitSnapshots.TryGetValue(refurbishedUnitId, out var unitSnapshot)
+                    ? unitSnapshot
+                    : null,
                 activeReserved,
                 availableStock,
                 canReserve);
@@ -383,6 +394,34 @@ public sealed class SaleListRepository(
             lines,
             payments,
             refunds);
+    }
+
+    private static Dictionary<long, SaleRefurbishedUnitSnapshotDto> ReadRefurbishedUnitSnapshots(
+        string? payloadJson)
+    {
+        var snapshots = new Dictionary<long, SaleRefurbishedUnitSnapshotDto>();
+        if (string.IsNullOrWhiteSpace(payloadJson))
+            return snapshots;
+
+        using var document = JsonDocument.Parse(payloadJson);
+        if (!document.RootElement.TryGetProperty("lines", out var lines) ||
+            lines.ValueKind != JsonValueKind.Array)
+            return snapshots;
+
+        foreach (var line in lines.EnumerateArray())
+        {
+            if (!line.TryGetProperty("refurbishedUnitId", out var unitIdElement) ||
+                !unitIdElement.TryGetInt64(out var unitId) ||
+                !line.TryGetProperty("refurbishedUnitSnapshot", out var snapshotElement) ||
+                snapshotElement.ValueKind != JsonValueKind.Object)
+                continue;
+
+            var snapshot = snapshotElement.Deserialize<SaleRefurbishedUnitSnapshotDto>();
+            if (snapshot is not null)
+                snapshots[unitId] = snapshot;
+        }
+
+        return snapshots;
     }
 
 }

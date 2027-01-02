@@ -128,6 +128,43 @@ public sealed class SaleCreationRepository(
                         nameof(command.Lines));
             }
 
+            var refurbishedUnitSaleSnapshots = new Dictionary<long, RefurbishedUnitSaleSnapshot>();
+            if (refurbishedUnits.Count > 0)
+            {
+                var conditionGradeIds = refurbishedUnits.Select(unit => unit.ConditionGradeId).Distinct().ToArray();
+                var conditionGradeCodes = await dbContext.RefurbishedConditionGrades.AsNoTracking()
+                    .Where(grade => grade.CompanyId == companyId && conditionGradeIds.Contains(grade.Id))
+                    .ToDictionaryAsync(grade => grade.Id, grade => grade.Code, cancellationToken);
+                var unitAccessories = await dbContext.RefurbishedUnitAccessories.AsNoTracking()
+                    .Where(accessory => accessory.CompanyId == companyId &&
+                                        refurbishedUnitIds.Contains(accessory.RefurbishedUnitId))
+                    .OrderBy(accessory => accessory.RefurbishedUnitId)
+                    .ThenBy(accessory => accessory.DisplayOrder)
+                    .ThenBy(accessory => accessory.Id)
+                    .ToListAsync(cancellationToken);
+
+                foreach (var unit in refurbishedUnits)
+                {
+                    if (!conditionGradeCodes.TryGetValue(unit.ConditionGradeId, out var gradeCode))
+                        throw new InvalidOperationException("A refurbished unit references a missing condition grade.");
+
+                    refurbishedUnitSaleSnapshots.Add(unit.Id, new RefurbishedUnitSaleSnapshot(
+                        unit.AssetCode,
+                        unit.Brand,
+                        unit.Model,
+                        unit.SerialNumberNormalized,
+                        gradeCode,
+                        unit.KnownCosmeticDefects,
+                        unitAccessories
+                            .Where(accessory => accessory.RefurbishedUnitId == unit.Id)
+                            .Select(accessory => new RefurbishedUnitAccessorySaleSnapshot(
+                                accessory.Name,
+                                accessory.Status,
+                                accessory.Notes))
+                            .ToArray()));
+                }
+            }
+
             var preparedLines = new List<PreparedLine>(lines.Count);
             decimal total = 0m;
             for (var index = 0; index < lines.Count; index++)
@@ -220,15 +257,18 @@ public sealed class SaleCreationRepository(
                     customerId = customer.Customer.Id,
                     total,
                     currencyCode = sale.CurrencyCode,
-                    lines = saleItems.Select(line => new
+                    lines = preparedLines.Select(line => new
                     {
-                        line.CatalogItemId,
-                        line.RefurbishedUnitId,
-                        line.ItemKindSnapshot,
-                        line.DescriptionSnapshot,
+                        catalogItemId = line.CatalogueItem.Id,
+                        refurbishedUnitId = line.RefurbishedUnit?.Id,
+                        itemKindSnapshot = line.CatalogueItem.Kind,
+                        descriptionSnapshot = line.CatalogueItem.Name,
                         line.Quantity,
                         line.UnitPrice,
-                        line.LineTotal
+                        line.LineTotal,
+                        refurbishedUnitSnapshot = line.RefurbishedUnit is null
+                            ? null
+                            : refurbishedUnitSaleSnapshots[line.RefurbishedUnit.Id]
                     }).ToArray()
                 }, JsonOptions)
             };
@@ -439,6 +479,20 @@ public sealed class SaleCreationRepository(
         decimal UnitPrice,
         decimal LineTotal,
         RefurbishedUnitRecord? RefurbishedUnit);
+    private sealed record RefurbishedUnitSaleSnapshot(
+        string AssetCode,
+        string Brand,
+        string Model,
+        string? ManufacturerSerial,
+        string ConditionGradeCode,
+        string? KnownCosmeticDefects,
+        IReadOnlyList<RefurbishedUnitAccessorySaleSnapshot> Accessories);
+
+    private sealed record RefurbishedUnitAccessorySaleSnapshot(
+        string Name,
+        string Status,
+        string? Notes);
+
     private sealed record ExistingIdempotency(long Id, string RequestHash, int? ResponseStatus, string? ResponseBody, DateTime? ExpiresAt);
 
     private abstract record IdempotencyClaim

@@ -118,9 +118,42 @@ public sealed class SaleCreationPersistenceTests
             var serializedEvent = await context.SaleEvents.SingleAsync(item => item.SaleId == long.Parse(serializedSale.Resource.Id));
             using (var payload = System.Text.Json.JsonDocument.Parse(serializedEvent.PayloadJson))
             {
+                var serializedPayloadLine = payload.RootElement.GetProperty("lines")[0];
                 Assert.Equal(seed.RefurbishedUnitId,
-                    payload.RootElement.GetProperty("lines")[0].GetProperty("refurbishedUnitId").GetInt64());
+                    serializedPayloadLine.GetProperty("refurbishedUnitId").GetInt64());
+                var unitSnapshot = serializedPayloadLine.GetProperty("refurbishedUnitSnapshot");
+                Assert.Equal("Test Brand", unitSnapshot.GetProperty("brand").GetString());
+                Assert.Equal("Test Model", unitSnapshot.GetProperty("model").GetString());
+                Assert.Equal("A", unitSnapshot.GetProperty("conditionGradeCode").GetString());
+                Assert.Equal("Minor screen scratch", unitSnapshot.GetProperty("knownCosmeticDefects").GetString());
+                Assert.Equal("Power adapter", unitSnapshot.GetProperty("accessories")[0].GetProperty("name").GetString());
             }
+
+            var originalUnitAssetCode = (await context.RefurbishedUnits.AsNoTracking()
+                .SingleAsync(unit => unit.Id == seed.RefurbishedUnitId)).AssetCode;
+            var saleDetails = await new SaleListRepository(context, session)
+                .GetDetailsAsync(long.Parse(serializedSale.Resource.Id));
+            var serializedDetailsLine = Assert.Single(saleDetails!.Lines);
+            var saleUnitSnapshot = Assert.IsType<SaleRefurbishedUnitSnapshotDto>(
+                serializedDetailsLine.RefurbishedUnitSnapshot);
+            Assert.Equal(originalUnitAssetCode, saleUnitSnapshot.AssetCode);
+            Assert.Equal("Test Brand", saleUnitSnapshot.Brand);
+            Assert.Equal("Test Model", saleUnitSnapshot.Model);
+            Assert.Equal("A", saleUnitSnapshot.ConditionGradeCode);
+            Assert.Equal("Minor screen scratch", saleUnitSnapshot.KnownCosmeticDefects);
+            Assert.Equal("Power adapter", Assert.Single(saleUnitSnapshot.Accessories).Name);
+
+            var currentUnit = await context.RefurbishedUnits.SingleAsync(unit => unit.Id == seed.RefurbishedUnitId);
+            currentUnit.Brand = "Updated Brand";
+            currentUnit.KnownCosmeticDefects = "Updated defects";
+            await context.SaveChangesAsync();
+            context.ChangeTracker.Clear();
+            var historicalSaleDetails = await new SaleListRepository(context, session)
+                .GetDetailsAsync(long.Parse(serializedSale.Resource.Id));
+            var historicalSnapshot = Assert.IsType<SaleRefurbishedUnitSnapshotDto>(
+                Assert.Single(historicalSaleDetails!.Lines).RefurbishedUnitSnapshot);
+            Assert.Equal("Test Brand", historicalSnapshot.Brand);
+            Assert.Equal("Minor screen scratch", historicalSnapshot.KnownCosmeticDefects);
 
             var missingUnit = await Assert.ThrowsAsync<SaleCreationException>(() =>
                 repository.CreateAsync(new CreateSaleCommand(seed.CustomerId,
@@ -242,6 +275,7 @@ public sealed class SaleCreationPersistenceTests
             ConditionGradeId = grade.Id,
             FunctionalTestStatus = "PASSED",
             Status = "AVAILABLE",
+            KnownCosmeticDefects = "Minor screen scratch",
             AcquisitionDate = DateOnly.FromDateTime(now),
             AcquisitionCost = 80m,
             SalePrice = 125m,
@@ -249,6 +283,17 @@ public sealed class SaleCreationPersistenceTests
             UpdatedAt = now
         };
         context.RefurbishedUnits.Add(unit);
+        await context.SaveChangesAsync();
+        context.RefurbishedUnitAccessories.Add(new RefurbishedUnitAccessoryRecord
+        {
+            CompanyId = company.Id,
+            RefurbishedUnitId = unit.Id,
+            Name = "Power adapter",
+            Status = "INCLUDED",
+            DisplayOrder = 1,
+            CreatedAt = now,
+            UpdatedAt = now
+        });
         await context.SaveChangesAsync();
 
         return new Seed(company.Id, shop.Id, customer.Id, service.Id, employee.Id, serializedProduct.Id, unit.Id);

@@ -2006,6 +2006,40 @@ export default function Sales() {
                               Refurbished unit #{line.refurbishedUnitId}
                             </span>
                           )}
+                          {line.refurbishedUnitSnapshot && (
+                            <>
+                              <span>
+                                Asset {line.refurbishedUnitSnapshot.assetCode} ·{" "}
+                                {line.refurbishedUnitSnapshot.brand}{" "}
+                                {line.refurbishedUnitSnapshot.model} · Grade{" "}
+                                {line.refurbishedUnitSnapshot.conditionGradeCode}
+                              </span>
+                              {line.refurbishedUnitSnapshot.manufacturerSerial && (
+                                <span>
+                                  Manufacturer S/N:{" "}
+                                  {line.refurbishedUnitSnapshot.manufacturerSerial}
+                                </span>
+                              )}
+                              {line.refurbishedUnitSnapshot.knownCosmeticDefects && (
+                                <span>
+                                  Disclosed defects:{" "}
+                                  {line.refurbishedUnitSnapshot.knownCosmeticDefects}
+                                </span>
+                              )}
+                              {line.refurbishedUnitSnapshot.accessories.length > 0 && (
+                                <span>
+                                  Accessories:{" "}
+                                  {line.refurbishedUnitSnapshot.accessories
+                                    .map((accessory) =>
+                                      accessory.notes
+                                        ? `${accessory.name} (${accessory.status}) — ${accessory.notes}`
+                                        : `${accessory.name} (${accessory.status})`,
+                                    )
+                                    .join(", ")}
+                                </span>
+                              )}
+                            </>
+                          )}
                           {line.canReserveStock && (
                             <span>
                               Reserved {line.activeReservedQuantity} · Available{" "}

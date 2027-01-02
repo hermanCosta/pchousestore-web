@@ -59,6 +59,22 @@ export type SaleCreated = {
   }[];
 };
 
+export type SaleRefurbishedUnitAccessorySnapshot = {
+  name: string;
+  status: string;
+  notes: string | null;
+};
+
+export type SaleRefurbishedUnitSnapshot = {
+  assetCode: string;
+  brand: string;
+  model: string;
+  manufacturerSerial: string | null;
+  conditionGradeCode: string;
+  knownCosmeticDefects: string | null;
+  accessories: SaleRefurbishedUnitAccessorySnapshot[];
+};
+
 export type SaleDetailsLine = {
   id: string;
   catalogueItemId: string;
@@ -68,6 +84,7 @@ export type SaleDetailsLine = {
   unitPrice: number;
   lineTotal: number;
   refurbishedUnitId: string | null;
+  refurbishedUnitSnapshot: SaleRefurbishedUnitSnapshot | null;
   activeReservedQuantity: number;
   availableStock: number | null;
   canReserveStock: boolean;

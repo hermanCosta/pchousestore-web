@@ -32,6 +32,20 @@ public sealed record SaleListPageDto(
 
 public sealed record SaleDetailsQuery(long SaleId);
 
+public sealed record SaleRefurbishedUnitAccessorySnapshotDto(
+    string Name,
+    string Status,
+    string? Notes);
+
+public sealed record SaleRefurbishedUnitSnapshotDto(
+    string AssetCode,
+    string Brand,
+    string Model,
+    string? ManufacturerSerial,
+    string ConditionGradeCode,
+    string? KnownCosmeticDefects,
+    IReadOnlyList<SaleRefurbishedUnitAccessorySnapshotDto> Accessories);
+
 public sealed record SaleDetailsLineDto(
     string Id,
     string CatalogueItemId,
@@ -41,6 +55,7 @@ public sealed record SaleDetailsLineDto(
     decimal UnitPrice,
     decimal LineTotal,
     string? RefurbishedUnitId,
+    SaleRefurbishedUnitSnapshotDto? RefurbishedUnitSnapshot,
     int ActiveReservedQuantity,
     int? AvailableStock,
     bool CanReserveStock);
