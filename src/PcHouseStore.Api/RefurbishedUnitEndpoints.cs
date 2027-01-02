@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using PcHouseStore.Application.Refurbished.Images;
@@ -15,6 +16,7 @@ public static class RefurbishedUnitEndpoints
     {
         var group = routes.MapGroup("/api/v1/refurbished-units").RequireAuthorization("ShopApi");
         group.MapGet("", ListAsync);
+        group.MapGet("/export.csv", ExportCsvAsync);
         group.MapGet("/{refurbishedUnitId:long}", GetDetailsAsync);
         group.MapPost("", RegisterAsync);
         group.MapPost("/{refurbishedUnitId:long}/images", UploadImageAsync)
@@ -80,6 +82,100 @@ public static class RefurbishedUnitEndpoints
                 "RefurbishedUnit listing failed. TraceId: {TraceId}", context.TraceIdentifier);
             return Problem(context, 500, "internal_error", "The RefurbishedUnit inventory could not be loaded.");
         }
+    }
+
+    private static async Task<IResult> ExportCsvAsync(
+        HttpContext context,
+        [FromServices] IRefurbishedUnitListQueryHandler handler,
+        [FromServices] IShopSessionContext shopSession,
+        [FromServices] ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken)
+    {
+        var query = context.Request.Query;
+        var errors = new List<RefurbishedUnitListValidationError>();
+        var search = ReadSingleString(query, "search", errors);
+        var gradeCode = ReadSingleString(query, "gradeCode", errors);
+        var statusValue = ReadSingleString(query, "status", errors);
+        var statuses = statusValue?.Split(',', StringSplitOptions.TrimEntries);
+        var sortBy = ReadSingleString(query, "sortBy", errors) ?? "createdAt";
+        var sortDirection = ReadSingleString(query, "sortDirection", errors) ?? "desc";
+        var categoryId = ReadOptionalLong(query, "productCategoryId", errors);
+        var productCatalogItemId = ReadOptionalLong(query, "productCatalogItemId", errors);
+        var currentShopId = ReadOptionalLong(query, "currentShopId", errors);
+        var dateFrom = ReadOptionalDate(query, "acquisitionDateFrom", errors);
+        var dateTo = ReadOptionalDate(query, "acquisitionDateTo", errors);
+        var excludeLinked = ReadOptionalBoolean(query, "excludeLinkedToNonCancelledSale", errors);
+        if (errors.Count > 0)
+            return ListProblem(context, 400, "validation_failed", "One or more query parameters are invalid.", errors);
+
+        try
+        {
+            currentShopId ??= shopSession.ShopId;
+            const int pageSize = 100;
+            var rows = new List<RefurbishedUnitListItemDto>();
+            var page = 1;
+            long totalItems = 0;
+            do
+            {
+                var result = await handler.HandleAsync(new RefurbishedUnitListQuery(
+                    search, statuses, categoryId, gradeCode, currentShopId, dateFrom, dateTo,
+                    page, pageSize, sortBy, sortDirection, productCatalogItemId, excludeLinked),
+                    cancellationToken);
+                if (page == 1) totalItems = result.TotalItems;
+                rows.AddRange(result.Items);
+                page++;
+            }
+            while (rows.Count < totalItems);
+
+            var csv = new StringBuilder();
+            csv.AppendLine("Asset code,Category,Brand,Model,Manufacturer,Serial number,Grade,Grade name,Status,Functional test,Shop,Acquisition date,Acquisition cost,Sale price,Created at (UTC)");
+            foreach (var item in rows)
+            {
+                AppendCsvRow(csv,
+                    item.AssetCode, item.ProductCategory, item.Brand, item.Model,
+                    item.ManufacturerName, item.SerialNumber, item.GradeCode, item.GradeName,
+                    item.Status, item.FunctionalTestStatus, item.CurrentShopName,
+                    item.AcquisitionDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    item.AcquisitionCost.ToString("0.00", CultureInfo.InvariantCulture),
+                    item.SalePrice.ToString("0.00", CultureInfo.InvariantCulture),
+                    item.CreatedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+            }
+
+            var bytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true).GetBytes(csv.ToString());
+            var filename = $"refurbished-inventory-{DateTime.UtcNow:yyyyMMdd-HHmmss}.csv";
+            return Results.File(bytes, "text/csv; charset=utf-8", filename);
+        }
+        catch (RefurbishedUnitListValidationException exception)
+        {
+            return ListProblem(context, 400, "validation_failed", exception.Message, exception.Errors);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Problem(context, 401, "shop_session_required", "A valid authenticated ShopSession is required.");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            loggerFactory.CreateLogger("RefurbishedUnit").LogError(exception,
+                "RefurbishedUnit CSV export failed. TraceId: {TraceId}", context.TraceIdentifier);
+            return Problem(context, 500, "internal_error", "The RefurbishedUnit inventory export could not be generated.");
+        }
+    }
+
+    private static void AppendCsvRow(StringBuilder csv, params string?[] values)
+    {
+        csv.AppendLine(string.Join(",", values.Select(EscapeCsvField)));
+    }
+
+    private static string EscapeCsvField(string? value)
+    {
+        var safe = value ?? string.Empty;
+        if (safe.Length > 0 && safe[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+            safe = "'" + safe;
+        return "\"" + safe.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 
     private static string? ReadSingleString(
