@@ -332,12 +332,55 @@ BEGIN
 END;
 $function$;
 """);
+        migrationBuilder.Sql("""
+CREATE OR REPLACE FUNCTION refresh_inventory_reservation_status()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $function$
+DECLARE
+    target_reservation_id bigint;
+    has_active boolean;
+    has_consumed boolean;
+BEGIN
+    target_reservation_id := CASE WHEN TG_OP = 'DELETE' THEN OLD.reservation_id ELSE NEW.reservation_id END;
+
+    SELECT
+        COALESCE(BOOL_OR(quantity_reserved - quantity_consumed + quantity_reversed - quantity_released > 0), false),
+        COALESCE(BOOL_OR(quantity_consumed - quantity_reversed > 0), false)
+      INTO has_active, has_consumed
+      FROM inventory_reservation_line
+     WHERE reservation_id = target_reservation_id;
+
+    UPDATE inventory_reservation
+       SET status = CASE
+           WHEN has_active AND has_consumed THEN 'PARTIALLY_CONSUMED'
+           WHEN has_active THEN 'ACTIVE'
+           WHEN has_consumed THEN 'CONSUMED'
+           ELSE 'RELEASED'
+       END
+     WHERE id = target_reservation_id;
+
+    RETURN NULL;
+END;
+$function$;
+
+CREATE TRIGGER trg_inventory_reservation_status_after_line_change
+AFTER INSERT OR UPDATE OF quantity_consumed, quantity_reversed, quantity_released
+ON inventory_reservation_line
+FOR EACH ROW
+EXECUTE FUNCTION refresh_inventory_reservation_status();
+""");
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""
-            DO $$
+            DROP TRIGGER IF EXISTS trg_inventory_reservation_status_after_line_change
+                ON inventory_reservation_line;
+            DROP FUNCTION IF EXISTS refresh_inventory_reservation_status();
+            """);
+        migrationBuilder.Sql("""
+            DO $
             BEGIN
                 IF EXISTS (
                     SELECT 1 FROM inventory_reservation_line
