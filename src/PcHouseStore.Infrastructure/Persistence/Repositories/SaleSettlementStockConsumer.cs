@@ -30,10 +30,29 @@ public sealed class SaleSettlementStockConsumer(PcHouseStoreDbContext db) : ISal
             .Select(item => new { item.Id, item.Kind, item.InventoryTrackingMode })
             .ToDictionaryAsync(item => item.Id, cancellationToken);
         if (eligibleProducts.Count != productIds.Length ||
-            eligibleProducts.Values.Any(item => item.Kind != "PRODUCT" || item.InventoryTrackingMode != "QUANTITY"))
+            eligibleProducts.Values.Any(item => item.Kind != "PRODUCT" ||
+                item.InventoryTrackingMode is not ("QUANTITY" or "SERIALIZED_UNIT")))
             throw new StockSettlementException(
                 "sale_product_stock_not_supported",
-                "Every Product on a common Sale must use quantity-tracked inventory before settlement.", 409);
+                "Every Product on a common Sale must use a supported inventory tracking mode before settlement.", 409);
+
+        if (productItems.Any(item =>
+                eligibleProducts[item.CatalogItemId].InventoryTrackingMode == "SERIALIZED_UNIT" &&
+                item.RefurbishedUnitId is null) ||
+            productItems.Any(item =>
+                eligibleProducts[item.CatalogItemId].InventoryTrackingMode == "QUANTITY" &&
+                item.RefurbishedUnitId is not null))
+            throw new StockSettlementException(
+                "sale_product_stock_identity_mismatch",
+                "Serialized and quantity-tracked SaleItems must reference the matching inventory model.", 409);
+
+        var quantityTrackedItems = productItems
+            .Where(item => eligibleProducts[item.CatalogItemId].InventoryTrackingMode == "QUANTITY")
+            .ToArray();
+        if (quantityTrackedItems.Length == 0)
+            return;
+        var quantityTrackedProductIds = quantityTrackedItems.Select(item => item.CatalogItemId)
+            .Distinct().OrderBy(id => id).ToArray();
 
         var lines = await db.InventoryReservationLines
             .FromSqlInterpolated($"""
@@ -46,11 +65,12 @@ public sealed class SaleSettlementStockConsumer(PcHouseStoreDbContext db) : ISal
                 """)
             .ToListAsync(cancellationToken);
 
-        var inventoryIds = lines.Select(line => line.ShopInventoryId)
+        var inventoryIds = lines.Where(line => line.ShopInventoryId.HasValue)
+            .Select(line => line.ShopInventoryId!.Value)
             .Concat(await db.ShopInventories.AsNoTracking()
                 .Where(inventory => inventory.ShopId == shopId &&
                                     inventory.CompanyId == companyId &&
-                                    productIds.Contains(inventory.ProductCatalogItemId))
+                                    quantityTrackedProductIds.Contains(inventory.ProductCatalogItemId))
                 .Select(inventory => inventory.Id)
                 .ToListAsync(cancellationToken))
             .Distinct()
@@ -68,7 +88,7 @@ public sealed class SaleSettlementStockConsumer(PcHouseStoreDbContext db) : ISal
                 """)
             .ToDictionaryAsync(inventory => inventory.ProductCatalogItemId, cancellationToken);
 
-        foreach (var item in productItems)
+        foreach (var item in quantityTrackedItems)
         {
             if (!inventories.TryGetValue(item.CatalogItemId, out var inventory))
                 throw new StockSettlementException(

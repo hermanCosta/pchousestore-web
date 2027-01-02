@@ -153,8 +153,10 @@ public sealed class SaleDeliveryRepository(
         var productItems = await db.SaleItems.AsNoTracking()
             .Where(item => item.SaleId == saleId && item.CompanyId == companyId &&
                            item.ItemKindSnapshot == "PRODUCT")
-            .Select(item => new { item.Id, item.Quantity })
+            .Select(item => new { item.Id, item.Quantity, item.RefurbishedUnitId })
             .ToListAsync(cancellationToken);
+        var quantityTrackedItems = productItems.Where(item => item.RefurbishedUnitId is null).ToArray();
+        var serializedItems = productItems.Where(item => item.RefurbishedUnitId.HasValue).ToArray();
 
         var movements = await db.InventoryMovements.AsNoTracking()
             .Where(movement => movement.SaleId == saleId && movement.CompanyId == companyId &&
@@ -172,13 +174,54 @@ public sealed class SaleDeliveryRepository(
             .ToDictionary(movement => movement.SaleItemId!.Value, movement => movement.QuantityConsumed);
         var productItemIds = productItems.Select(item => item.Id).ToHashSet();
         if (movements.Any(movement => !movement.SaleItemId.HasValue) ||
-            consumedByItem.Keys.Any(itemId => !productItemIds.Contains(itemId)) ||
-            productItems.Any(item =>
+            consumedByItem.Keys.Any(itemId => !quantityTrackedItems.Any(item => item.Id == itemId)) ||
+            quantityTrackedItems.Any(item =>
                 consumedByItem.GetValueOrDefault(item.Id) != item.Quantity))
             throw new SaleDeliveryException(
                 "sale_stock_not_consumed",
                 "Sale Product stock consumption is incomplete or inconsistent. Reconciliation is required before delivery.",
                 409);
+
+        if (serializedItems.Length > 0)
+        {
+            var serializedUnitIds = serializedItems.Select(item => item.RefurbishedUnitId!.Value)
+                .OrderBy(id => id).ToArray();
+            var serializedLines = await db.InventoryReservationLines
+                .FromSqlInterpolated($"""
+                    SELECT * FROM inventory_reservation_line
+                    WHERE sale_id = {saleId} AND company_id = {companyId} AND shop_id = {shopId}
+                      AND refurbished_unit_id = ANY({serializedUnitIds})
+                    ORDER BY id FOR UPDATE
+                    """)
+                .ToListAsync(cancellationToken);
+            foreach (var item in serializedItems)
+            {
+                var unitId = item.RefurbishedUnitId!.Value;
+                var reservation = serializedLines.SingleOrDefault(line =>
+                    line.RefurbishedUnitId == unitId && line.SaleItemId == item.Id &&
+                    line.QuantityReserved - line.QuantityConsumed +
+                    line.QuantityReversed - line.QuantityReleased == 1);
+                if (reservation is null)
+                    throw new SaleDeliveryException(
+                        "refurbished_unit_reservation_required",
+                        "Every serialized refurbished SaleItem must have its exact physical unit actively reserved before handover.",
+                        409);
+                var unit = await db.RefurbishedUnits
+                    .FromSqlInterpolated($"""
+                        SELECT * FROM refurbished_unit
+                        WHERE id = {unitId} AND company_id = {companyId}
+                        FOR UPDATE
+                        """)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (unit is null || unit.Status != "RESERVED" || unit.CurrentShopId != shopId)
+                    throw new SaleDeliveryException(
+                        "refurbished_unit_not_reserved",
+                        "The exact refurbished unit is not RESERVED at the active Shop.",
+                        409);
+                reservation.QuantityConsumed = checked(reservation.QuantityConsumed + 1);
+            }
+            await db.SaveChangesAsync(cancellationToken);
+        }
 
         var activeReservations = await db.InventoryReservationLines.AsNoTracking()
             .Where(line => line.SaleId == saleId && line.CompanyId == companyId && line.ShopId == shopId)
