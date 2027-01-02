@@ -207,6 +207,7 @@ public sealed class SaleStockReservationRepository(
                             WHERE sale_id = {sale.Id} AND sale_item_id = {item.Id}
                               AND refurbished_unit_id = {refurbishedUnitId}
                               AND company_id = {companyId} AND shop_id = {shopId}
+                              AND (quantity_reserved - quantity_consumed + quantity_reversed - quantity_released) > 0
                             ORDER BY id FOR UPDATE
                             """).SingleOrDefaultAsync(cancellationToken);
                     if (line is null || line.QuantityReserved - line.QuantityReleased -
