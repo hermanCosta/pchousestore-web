@@ -1251,6 +1251,7 @@ export default function Sales() {
           `Total: ${currency.format(result.total)}.`,
         ].join(" "),
       );
+      void toggleSaleDetails(result.id);
       idempotencyKey.current = null;
       setSelectedCustomer(null);
       setCustomerSearch("");

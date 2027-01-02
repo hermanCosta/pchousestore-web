@@ -1232,8 +1232,38 @@ describe("Sales workspace", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("creates a Sale with employee challenge and an idempotency key", async () => {
+  it("creates a Sale and opens its details with the physical-unit snapshot", async () => {
     const user = userEvent.setup();
+    vi.mocked(getSaleDetails).mockResolvedValueOnce({
+      ...saleDetails,
+      id: "1002",
+      lines: [
+        {
+          id: "3002",
+          catalogueItemId: "50",
+          itemKind: "PRODUCT",
+          description: "Refurbished Laptop",
+          quantity: 1,
+          unitPrice: 125,
+          lineTotal: 125,
+          refurbishedUnitId: "7002",
+          refurbishedUnitSnapshot: {
+            assetCode: "refurb-000702",
+            brand: "Test Brand",
+            model: "Test Model",
+            manufacturerSerial: "SERIAL-702",
+            conditionGradeCode: "B",
+            knownCosmeticDefects: "Minor screen scratch",
+            accessories: [
+              { name: "Power adapter", status: "INCLUDED", notes: null },
+            ],
+          },
+          activeReservedQuantity: 0,
+          availableStock: null,
+          canReserveStock: false,
+        },
+      ],
+    });
     render(<Sales />);
 
     await screen.findByText("#1001");
@@ -1265,5 +1295,10 @@ describe("Sales workspace", () => {
     expect(
       await screen.findByText(/Sale #1002 created successfully/),
     ).toBeInTheDocument();
+    expect(getSaleDetails).toHaveBeenCalledWith("1002");
+    expect(await screen.findByText("Sale #1002")).toBeInTheDocument();
+    expect(screen.getByText(/Asset refurb-000702/)).toBeInTheDocument();
+    expect(screen.getByText(/Disclosed defects: Minor screen scratch/)).toBeInTheDocument();
+    expect(screen.getByText(/Power adapter \(INCLUDED\)/)).toBeInTheDocument();
   });
 });
