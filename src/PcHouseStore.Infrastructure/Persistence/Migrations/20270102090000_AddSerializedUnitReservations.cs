@@ -369,6 +369,40 @@ AFTER INSERT OR UPDATE OF quantity_consumed, quantity_reversed, quantity_release
 ON inventory_reservation_line
 FOR EACH ROW
 EXECUTE FUNCTION refresh_inventory_reservation_status();
+
+WITH line_state AS (
+    SELECT
+        reservation_id,
+        COALESCE(BOOL_OR(
+            quantity_reserved - quantity_consumed + quantity_reversed - quantity_released > 0
+        ), false) AS has_active,
+        COALESCE(BOOL_OR(quantity_consumed - quantity_reversed > 0), false) AS has_consumed
+    FROM inventory_reservation_line
+    GROUP BY reservation_id
+),
+reservation_state AS (
+    SELECT
+        reservation.id,
+        COALESCE(line_state.has_active, false) AS has_active,
+        COALESCE(line_state.has_consumed, false) AS has_consumed
+    FROM inventory_reservation reservation
+    LEFT JOIN line_state ON line_state.reservation_id = reservation.id
+)
+UPDATE inventory_reservation reservation
+   SET status = CASE
+       WHEN reservation_state.has_active AND reservation_state.has_consumed THEN 'PARTIALLY_CONSUMED'
+       WHEN reservation_state.has_active THEN 'ACTIVE'
+       WHEN reservation_state.has_consumed THEN 'CONSUMED'
+       ELSE 'RELEASED'
+   END
+  FROM reservation_state
+ WHERE reservation_state.id = reservation.id
+   AND reservation.status IS DISTINCT FROM CASE
+       WHEN reservation_state.has_active AND reservation_state.has_consumed THEN 'PARTIALLY_CONSUMED'
+       WHEN reservation_state.has_active THEN 'ACTIVE'
+       WHEN reservation_state.has_consumed THEN 'CONSUMED'
+       ELSE 'RELEASED'
+   END;
 """);
     }
 
