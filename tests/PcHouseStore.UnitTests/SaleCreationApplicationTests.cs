@@ -26,6 +26,40 @@ public sealed class SaleCreationApplicationTests
     }
 
     [Fact]
+    public void Validator_RejectsNonPositiveRefurbishedUnitIdentifier()
+    {
+        var command = ValidCommand() with
+        {
+            Lines = [new SaleCreationLine(40, 1, 0)]
+        };
+
+        var errors = new SaleCreationValidator().Validate(command);
+
+        var error = Assert.Single(errors);
+        Assert.Equal("lines[0].refurbishedUnitId", error.Field);
+        Assert.Equal("must_be_positive", error.Code);
+    }
+
+    [Fact]
+    public async Task Handler_PreservesExactRefurbishedUnitIdentifierForRepository()
+    {
+        const long refurbishedUnitId = 987;
+        var repository = new CapturingRepository();
+        var handler = new SaleCreationCommandHandler(
+            new SaleCreationValidator(),
+            new CapturingEmployeeValidator(),
+            repository,
+            new TestShopSession(71, 82));
+
+        await handler.HandleAsync(ValidCommand() with
+        {
+            Lines = [new SaleCreationLine(40, 1, refurbishedUnitId)]
+        });
+
+        Assert.Equal(refurbishedUnitId, Assert.Single(repository.Command!.Lines!).RefurbishedUnitId);
+    }
+
+    [Fact]
     public async Task Handler_ValidatesFreshEmployeeCredentialsForSaleCreateBeforeRepository()
     {
         var employeeValidator = new CapturingEmployeeValidator();
@@ -41,6 +75,7 @@ public sealed class SaleCreationApplicationTests
         Assert.Equal(EmployeeProtectedOperation.SaleCreate, employeeValidator.Operation);
         Assert.Equal(71, employeeValidator.CompanyId);
         Assert.Equal(91, repository.Actor!.EmployeeId);
+        Assert.Null(Assert.Single(repository.Command!.Lines!).RefurbishedUnitId);
         Assert.NotNull(repository.Command);
         Assert.Equal(201, result.StatusCode);
         Assert.Equal("1001", result.Resource.Id);
