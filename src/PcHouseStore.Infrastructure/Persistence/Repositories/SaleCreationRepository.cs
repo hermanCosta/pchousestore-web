@@ -213,7 +213,7 @@ public sealed class SaleCreationRepository(
 
                 var descriptionSnapshot = refurbishedUnit is null
                     ? item.Name
-                    : $"{refurbishedUnit.Brand} {refurbishedUnit.Model} (Grade {refurbishedUnitSaleSnapshots[refurbishedUnit.Id].ConditionGradeCode})";
+                    : $"{item.Name} — {refurbishedUnit.AssetCode}";
 
                 preparedLines.Add(new PreparedLine(
                     item,
