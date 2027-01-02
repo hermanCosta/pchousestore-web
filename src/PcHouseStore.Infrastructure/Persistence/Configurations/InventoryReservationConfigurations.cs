@@ -69,6 +69,10 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
         builder.ToTable("inventory_reservation_line", table =>
         {
             table.HasCheckConstraint("ck_inventory_reservation_line_product_source", "source_item_type = 'PRODUCT'");
+            table.HasCheckConstraint(
+                "ck_inventory_reservation_line_stock_target",
+                "(shop_inventory_id IS NOT NULL AND refurbished_unit_id IS NULL) OR " +
+                "(shop_inventory_id IS NULL AND refurbished_unit_id IS NOT NULL)");
             table.HasCheckConstraint("ck_inventory_reservation_line_source",
                 "(service_order_item_id IS NOT NULL AND sale_item_id IS NULL AND service_order_id IS NOT NULL AND sale_id IS NULL) OR " +
                 "(service_order_item_id IS NULL AND sale_item_id IS NOT NULL AND service_order_id IS NULL AND sale_id IS NOT NULL)");
@@ -92,7 +96,8 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
         builder.Property(x => x.ServiceOrderItemId).HasColumnName("service_order_item_id");
         builder.Property(x => x.SaleItemId).HasColumnName("sale_item_id");
         builder.Property(x => x.ProductCatalogItemId).HasColumnName("product_catalog_item_id").IsRequired();
-        builder.Property(x => x.ShopInventoryId).HasColumnName("shop_inventory_id").IsRequired();
+        builder.Property(x => x.ShopInventoryId).HasColumnName("shop_inventory_id");
+        builder.Property(x => x.RefurbishedUnitId).HasColumnName("refurbished_unit_id");
         builder.Property(x => x.SourceItemType).HasColumnName("source_item_type").HasMaxLength(20).HasDefaultValue("PRODUCT").IsRequired();
         builder.Property(x => x.QuantityRequested).HasColumnName("quantity_requested").HasColumnType("integer").IsRequired();
         builder.Property(x => x.QuantityReserved).HasColumnName("quantity_reserved").HasColumnType("integer").IsRequired();
@@ -108,6 +113,9 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
             .HasDatabaseName("ix_inventory_reservation_line_source_sale_item");
         builder.HasIndex(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
             .HasDatabaseName("ix_inventory_reservation_line_inventory_scope");
+        builder.HasIndex(x => new { x.RefurbishedUnitId, x.CompanyId })
+            .HasFilter("refurbished_unit_id IS NOT NULL")
+            .HasDatabaseName("ix_inventory_reservation_line_refurbished_unit");
 
         builder.HasOne<InventoryReservationRecord>().WithMany()
             .HasForeignKey(x => new { x.ReservationId, x.ShopId, x.CompanyId })
@@ -124,6 +132,11 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
         builder.HasOne<ShopInventoryRecord>().WithMany()
             .HasForeignKey(x => new { x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
             .HasPrincipalKey(x => new { x.Id, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<RefurbishedUnitRecord>().WithMany()
+            .HasForeignKey(x => new { x.RefurbishedUnitId, x.CompanyId, x.ProductCatalogItemId })
+            .HasPrincipalKey(x => new { x.Id, x.CompanyId, x.ProductCatalogItemId })
+            .HasConstraintName("fk_inventory_reservation_line_refurbished_unit")
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

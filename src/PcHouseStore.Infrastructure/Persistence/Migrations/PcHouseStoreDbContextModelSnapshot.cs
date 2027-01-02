@@ -1506,9 +1506,13 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("shop_id");
 
-                    b.Property<long>("ShopInventoryId")
+                    b.Property<long?>("ShopInventoryId")
                         .HasColumnType("bigint")
                         .HasColumnName("shop_inventory_id");
+
+                    b.Property<long?>("RefurbishedUnitId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("refurbished_unit_id");
 
                     b.Property<long?>("StockReturnLineId")
                         .HasColumnType("bigint")
@@ -1656,6 +1660,10 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.HasIndex("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
                         .HasDatabaseName("ix_inventory_reservation_line_inventory_scope");
 
+                    b.HasIndex("RefurbishedUnitId", "CompanyId")
+                        .HasFilter("refurbished_unit_id IS NOT NULL")
+                        .HasDatabaseName("ix_inventory_reservation_line_refurbished_unit");
+
                     b.HasIndex("SaleItemId", "SaleId", "CompanyId", "ProductCatalogItemId", "SourceItemType")
                         .HasDatabaseName("ix_inventory_reservation_line_source_sale_item");
 
@@ -1665,6 +1673,7 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                     b.ToTable("inventory_reservation_line", null, t =>
                         {
                             t.HasCheckConstraint("ck_inventory_reservation_line_product_source", "source_item_type = 'PRODUCT'");
+                            t.HasCheckConstraint("ck_inventory_reservation_line_stock_target", "(shop_inventory_id IS NOT NULL AND refurbished_unit_id IS NULL) OR (shop_inventory_id IS NULL AND refurbished_unit_id IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_inventory_reservation_line_quantities", "quantity_requested > 0 AND quantity_reserved > 0 AND quantity_reserved <= quantity_requested AND quantity_consumed >= 0 AND quantity_reversed >= 0 AND quantity_released >= 0 AND quantity_reversed <= quantity_consumed AND (quantity_consumed::bigint - quantity_reversed::bigint) + quantity_released::bigint <= quantity_reserved::bigint");
 
@@ -5699,8 +5708,13 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
                         .HasPrincipalKey("Id", "ShopId", "CompanyId", "ProductCatalogItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.RefurbishedUnitRecord", null)
+                        .WithMany()
+                        .HasForeignKey("RefurbishedUnitId", "CompanyId", "ProductCatalogItemId")
+                        .HasPrincipalKey("Id", "CompanyId", "ProductCatalogItemId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.StockReturnLineRecord", null)
                         .WithMany()

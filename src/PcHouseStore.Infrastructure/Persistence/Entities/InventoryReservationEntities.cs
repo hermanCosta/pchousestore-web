@@ -23,7 +23,8 @@ public sealed class InventoryReservationLineRecord
     public long? ServiceOrderItemId { get; set; }
     public long? SaleItemId { get; set; }
     public long ProductCatalogItemId { get; set; }
-    public long ShopInventoryId { get; set; }
+    public long? ShopInventoryId { get; set; }
+    public long? RefurbishedUnitId { get; set; }
     public string SourceItemType { get; set; } = "PRODUCT";
     public int QuantityRequested { get; set; }
     public int QuantityReserved { get; set; }
