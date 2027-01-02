@@ -39,10 +39,68 @@ public sealed class SaleStockReservationRepository(
 
                 var catalogItem = await dbContext.CatalogItems.AsNoTracking().SingleOrDefaultAsync(
                     x => x.Id == item.CatalogItemId && x.CompanyId == companyId, cancellationToken);
-                if (catalogItem is null || catalogItem.Kind != "PRODUCT" ||
-                    catalogItem.InventoryTrackingMode != "QUANTITY")
+                if (catalogItem is null || catalogItem.Kind != "PRODUCT")
+                    throw Conflict("sale_item_not_reservable",
+                        "The selected SaleItem is not backed by an active Product.");
+
+                if (item.RefurbishedUnitId is long refurbishedUnitId)
+                {
+                    if (command.RequestedQuantity != 1 || catalogItem.InventoryTrackingMode != "SERIALIZED_UNIT")
+                        throw RuleViolation("serialized_reservation_quantity_invalid",
+                            "A refurbished physical unit must be reserved as exactly one unit.");
+                    var unit = await dbContext.RefurbishedUnits
+                        .FromSqlInterpolated($"""
+                            SELECT * FROM refurbished_unit
+                            WHERE id = {refurbishedUnitId} AND company_id = {companyId}
+                              AND product_catalog_item_id = {item.CatalogItemId}
+                            FOR UPDATE
+                            """).SingleOrDefaultAsync(cancellationToken);
+                    if (unit is null)
+                        throw NotFound("refurbished_unit_not_found", "The exact refurbished unit linked to this SaleItem was not found.");
+                    if (unit.CurrentShopId != shopId || unit.Status != "AVAILABLE")
+                        throw Conflict("refurbished_unit_unavailable", "The exact refurbished unit is not AVAILABLE at the active Shop.");
+                    var activeReservationExists = await dbContext.InventoryReservationLines.AnyAsync(line =>
+                        line.RefurbishedUnitId == unit.Id && line.CompanyId == companyId &&
+                        line.QuantityReserved > line.QuantityReleased + line.QuantityConsumed - line.QuantityReversed,
+                        cancellationToken);
+                    if (activeReservationExists)
+                        throw Conflict("refurbished_unit_already_reserved", "The exact refurbished unit already has an active reservation.");
+                    var reservation = new InventoryReservationRecord
+                    {
+                        CompanyId = companyId, ShopId = shopId, SaleId = sale.Id,
+                        CreatedByEmployeeId = actor.EmployeeId, CreatedAt = now, Status = "ACTIVE"
+                    };
+                    dbContext.InventoryReservations.Add(reservation);
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    var line = new InventoryReservationLineRecord
+                    {
+                        CompanyId = companyId, ShopId = shopId, SaleId = sale.Id,
+                        ReservationId = reservation.Id, SaleItemId = item.Id,
+                        ProductCatalogItemId = item.CatalogItemId, RefurbishedUnitId = unit.Id,
+                        SourceItemType = "PRODUCT", QuantityRequested = 1, QuantityReserved = 1
+                    };
+                    dbContext.InventoryReservationLines.Add(line);
+                    unit.Status = "RESERVED";
+                    unit.UpdatedAt = now;
+                    unit.Version++;
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await AppendSaleEventAsync(sale, actor, "SALE_STOCK_RESERVED", now, new
+                    {
+                        saleItemId = item.Id, refurbishedUnitId = unit.Id,
+                        reservationId = reservation.Id, reservationLineId = line.Id,
+                        requestedQuantity = 1, reservedQuantity = 1,
+                        activeReservedQuantity = 1, remainingSaleQuantity = 0
+                    }, cancellationToken);
+                    return new SaleStockReservationResult(
+                        sale.Id.ToString(CultureInfo.InvariantCulture),
+                        item.Id.ToString(CultureInfo.InvariantCulture), 1, 1, 0,
+                        reservation.Id.ToString(CultureInfo.InvariantCulture),
+                        line.Id.ToString(CultureInfo.InvariantCulture));
+                }
+
+                if (catalogItem.InventoryTrackingMode != "QUANTITY")
                     throw Conflict("sale_item_not_quantity_tracked",
-                        "The selected SaleItem is not backed by a quantity-tracked Product.");
+                        "The selected SaleItem is not backed by quantity-tracked stock.");
 
                 var committed = await dbContext.InventoryReservationLines
                     .Where(line => line.SaleItemId == item.Id && line.SaleId == sale.Id &&
@@ -138,6 +196,50 @@ public sealed class SaleStockReservationRepository(
                     throw NotFound("sale_item_not_found", "The SaleItem was not found in this Sale.");
                 if (item.ItemKindSnapshot != "PRODUCT")
                     throw Conflict("sale_item_not_reservable", "Only Product SaleItems can release stock reservations.");
+
+                if (item.RefurbishedUnitId is long refurbishedUnitId)
+                {
+                    if (command.Quantity != 1)
+                        throw RuleViolation("serialized_release_quantity_invalid",
+                            "A refurbished physical unit reservation must be released as exactly one unit.");
+                    var line = await dbContext.InventoryReservationLines
+                        .FromSqlInterpolated($"""
+                            SELECT * FROM inventory_reservation_line
+                            WHERE sale_id = {sale.Id} AND sale_item_id = {item.Id}
+                              AND refurbished_unit_id = {refurbishedUnitId}
+                              AND company_id = {companyId} AND shop_id = {shopId}
+                            ORDER BY id FOR UPDATE
+                            """).SingleOrDefaultAsync(cancellationToken);
+                    if (line is null || line.QuantityReserved - line.QuantityReleased -
+                        line.QuantityConsumed + line.QuantityReversed <= 0)
+                        throw RuleViolation("release_exceeds_active_reservation",
+                            "The exact refurbished unit has no active reservation to release.");
+                    var unit = await dbContext.RefurbishedUnits
+                        .FromSqlInterpolated($"""
+                            SELECT * FROM refurbished_unit
+                            WHERE id = {refurbishedUnitId} AND company_id = {companyId}
+                            FOR UPDATE
+                            """).SingleOrDefaultAsync(cancellationToken);
+                    if (unit is null || unit.CurrentShopId != shopId || unit.Status != "RESERVED")
+                        throw Conflict("refurbished_unit_reservation_state_conflict",
+                            "The exact refurbished unit is no longer in the expected RESERVED state.");
+                    line.QuantityReleased = checked(line.QuantityReleased + 1);
+                    unit.Status = "AVAILABLE";
+                    unit.UpdatedAt = now;
+                    unit.Version++;
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    await AppendSaleEventAsync(sale, actor, "SALE_STOCK_RESERVATION_RELEASED", now, new
+                    {
+                        saleItemId = item.Id, refurbishedUnitId = unit.Id,
+                        reservationLineId = line.Id, releasedQuantity = 1,
+                        remainingActiveReservedQuantity = 0, committedQuantity = 0
+                    }, cancellationToken);
+                    return new SaleStockReservationResult(
+                        sale.Id.ToString(CultureInfo.InvariantCulture),
+                        item.Id.ToString(CultureInfo.InvariantCulture), 0, 0, 0,
+                        line.ReservationId.ToString(CultureInfo.InvariantCulture),
+                        line.Id.ToString(CultureInfo.InvariantCulture), 1);
+                }
 
                 var lines = await dbContext.InventoryReservationLines
                     .FromSqlInterpolated($"""
