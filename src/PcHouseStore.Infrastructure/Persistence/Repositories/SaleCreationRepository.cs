@@ -211,7 +211,17 @@ public sealed class SaleCreationRepository(
                 if (lineTotal >= 100000000000000000m || total >= 100000000000000000m)
                     throw RuleViolation("amount_out_of_range", "The calculated Sale amount is outside the supported monetary range.", $"lines[{index}]");
 
-                preparedLines.Add(new PreparedLine(item, input.Quantity, unitPrice, lineTotal, refurbishedUnit));
+                var descriptionSnapshot = refurbishedUnit is null
+                    ? item.Name
+                    : $"{refurbishedUnit.Brand} {refurbishedUnit.Model} (Grade {refurbishedUnitSaleSnapshots[refurbishedUnit.Id].ConditionGradeCode})";
+
+                preparedLines.Add(new PreparedLine(
+                    item,
+                    input.Quantity,
+                    unitPrice,
+                    lineTotal,
+                    descriptionSnapshot,
+                    refurbishedUnit));
             }
 
             var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -237,7 +247,7 @@ public sealed class SaleCreationRepository(
                 CatalogItemId = line.CatalogueItem.Id,
                 RefurbishedUnitId = line.RefurbishedUnit?.Id,
                 ItemKindSnapshot = line.CatalogueItem.Kind,
-                DescriptionSnapshot = line.CatalogueItem.Name,
+                DescriptionSnapshot = line.DescriptionSnapshot,
                 Quantity = line.Quantity,
                 UnitPrice = line.UnitPrice,
                 LineTotal = line.LineTotal
@@ -262,7 +272,7 @@ public sealed class SaleCreationRepository(
                         catalogItemId = line.CatalogueItem.Id,
                         refurbishedUnitId = line.RefurbishedUnit?.Id,
                         itemKindSnapshot = line.CatalogueItem.Kind,
-                        descriptionSnapshot = line.CatalogueItem.Name,
+                        descriptionSnapshot = line.DescriptionSnapshot,
                         line.Quantity,
                         line.UnitPrice,
                         line.LineTotal,
@@ -478,6 +488,7 @@ public sealed class SaleCreationRepository(
         int Quantity,
         decimal UnitPrice,
         decimal LineTotal,
+        string DescriptionSnapshot,
         RefurbishedUnitRecord? RefurbishedUnit);
     private sealed record RefurbishedUnitSaleSnapshot(
         string AssetCode,
