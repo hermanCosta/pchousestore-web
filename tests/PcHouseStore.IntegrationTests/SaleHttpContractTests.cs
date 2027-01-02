@@ -86,6 +86,37 @@ public sealed class SaleHttpContractTests
     }
 
     [Fact]
+    public async Task CreateEndpoint_RejectsMalformedRefurbishedUnitIdentifierBeforeCallingHandler()
+    {
+        var handler = new StubSaleCreationHandler(new SaleCreationResult(
+            201,
+            new SaleCreatedDto("1003", "OPEN", "EUR", DateTime.UtcNow, "20", "Customer Name", 125m, [])));
+        var context = new DefaultHttpContext();
+        using var services = new ServiceCollection().AddLogging().AddOptions<JsonOptions>().Services.BuildServiceProvider();
+        context.RequestServices = services;
+        await using var body = new MemoryStream();
+        context.Response.Body = body;
+        using var loggerFactory = LoggerFactory.Create(_ => { });
+        var request = new CreateSaleHttpRequest("20",
+            [new CreateSaleLineHttpRequest("50", 1, "unit-7002")], "EMP001", "secret");
+        var create = typeof(SaleEndpoints).GetMethod("CreateAsync", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(create);
+
+        var pending = Assert.IsAssignableFrom<Task<IResult>>(create!.Invoke(null,
+            [request, Guid.NewGuid().ToString(), handler, context, loggerFactory, CancellationToken.None]));
+        await (await pending).ExecuteAsync(context);
+
+        Assert.Equal(400, context.Response.StatusCode);
+        Assert.Null(handler.Command);
+        body.Position = 0;
+        using var json = await JsonDocument.ParseAsync(body);
+        Assert.Equal("validation_failed", json.RootElement.GetProperty("code").GetString());
+        var error = Assert.Single(json.RootElement.GetProperty("errors").EnumerateArray());
+        Assert.Equal("lines[0].refurbishedUnitId", error.GetProperty("field").GetString());
+        Assert.Equal("invalid_format", error.GetProperty("code").GetString());
+    }
+
+    [Fact]
     public async Task CreateEndpoint_MapsBusinessErrorsAndRejectsInvalidIdempotencyKey()
     {
         var handler = new StubSaleCreationHandler(exception: new SaleCreationException(
