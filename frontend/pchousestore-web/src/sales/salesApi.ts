@@ -236,23 +236,41 @@ export async function listSales(
 
 export async function searchAvailableRefurbishedUnits(productCatalogItemId: string): Promise<AvailableRefurbishedUnit[]> {
   const token = await requireToken();
-  const query = new URLSearchParams({
-    status: "AVAILABLE",
-    productCatalogItemId,
-    page: "1",
-    pageSize: "100",
-    sortBy: "assetCode",
-    sortDirection: "asc",
-  });
-  const response = await fetch(apiBaseUrl + "/api/v1/refurbished-units?" + query.toString(), {
-    headers: {
-      Accept: "application/json",
-      Authorization: "Bearer " + token,
-    },
-  });
-  if (!response.ok) throw await apiError(response);
-  const result = (await response.json()) as { items: AvailableRefurbishedUnit[] };
-  return result.items;
+  const pageSize = 100;
+  const loadPage = async (page: number) => {
+    const query = new URLSearchParams({
+      status: "AVAILABLE",
+      productCatalogItemId,
+      page: String(page),
+      pageSize: String(pageSize),
+      sortBy: "assetCode",
+      sortDirection: "asc",
+    });
+    const response = await fetch(
+      apiBaseUrl + "/api/v1/refurbished-units?" + query.toString(),
+      {
+        headers: {
+          Accept: "application/json",
+          Authorization: "Bearer " + token,
+        },
+      },
+    );
+    if (!response.ok) throw await apiError(response);
+    return (await response.json()) as {
+      items: AvailableRefurbishedUnit[];
+      totalPages: number;
+    };
+  };
+
+  const firstPage = await loadPage(1);
+  if (firstPage.totalPages <= 1) return firstPage.items;
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+      loadPage(index + 2),
+    ),
+  );
+  return [firstPage, ...remainingPages].flatMap((page) => page.items);
 }
 
 export async function searchSaleCustomers(search: string) {
