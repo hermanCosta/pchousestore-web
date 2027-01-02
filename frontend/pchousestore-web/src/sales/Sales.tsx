@@ -2702,7 +2702,13 @@ export default function Sales() {
                         onChange={(event) => selectRefurbishedUnit(line.key, line.catalogueItem.id, event.target.value)}
                         required
                       >
-                        <option value="">{loadingUnitsFor === line.catalogueItem.id ? "Loading units…" : "Select available unit"}</option>
+                        <option value="">
+                          {loadingUnitsFor === line.catalogueItem.id
+                            ? "Loading available units…"
+                            : availableUnits[line.catalogueItem.id]?.length === 0
+                              ? "No available units at this Shop"
+                              : "Select available unit"}
+                        </option>
                         {(availableUnits[line.catalogueItem.id] ?? [])
                           .filter((unit) =>
                             !lines.some(
