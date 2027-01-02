@@ -56,6 +56,7 @@ type CatalogueItem = {
 };
 
 type DraftLine = {
+  key: string;
   catalogueItem: CatalogueItem;
   quantity: number;
   refurbishedUnit: AvailableRefurbishedUnit | null;
@@ -1123,14 +1124,22 @@ export default function Sales() {
   function addLine(item: CatalogueItem) {
     invalidateIdempotency();
     setLines((current) => {
-      const existing = current.find(
-        (line) => line.catalogueItem.id === item.id,
-      );
+      const isSerializedProduct =
+        item.kind === "PRODUCT" && item.inventoryTrackingMode === "SERIALIZED_UNIT";
+      if (isSerializedProduct) {
+        return [
+          ...current,
+          {
+            key: crypto.randomUUID(),
+            catalogueItem: item,
+            quantity: 1,
+            refurbishedUnit: null,
+          },
+        ];
+      }
 
+      const existing = current.find((line) => line.catalogueItem.id === item.id);
       if (existing) {
-        if (item.kind === "PRODUCT" && item.inventoryTrackingMode === "SERIALIZED_UNIT") {
-          return current;
-        }
         return current.map((line) =>
           line.catalogueItem.id === item.id
             ? { ...line, quantity: line.quantity + 1 }
@@ -1138,7 +1147,15 @@ export default function Sales() {
         );
       }
 
-      return [...current, { catalogueItem: item, quantity: 1, refurbishedUnit: null }];
+      return [
+        ...current,
+        {
+          key: crypto.randomUUID(),
+          catalogueItem: item,
+          quantity: 1,
+          refurbishedUnit: null,
+        },
+      ];
     });
   }
 
@@ -1155,27 +1172,34 @@ export default function Sales() {
     }
   }
 
-  function selectRefurbishedUnit(itemId: string, unitId: string) {
+  function selectRefurbishedUnit(lineKey: string, itemId: string, unitId: string) {
     invalidateIdempotency();
     const unit = (availableUnits[itemId] ?? []).find((candidate) => candidate.id === unitId) ?? null;
-    setLines((current) => current.map((line) =>
-      line.catalogueItem.id === itemId ? { ...line, quantity: 1, refurbishedUnit: unit } : line,
-    ));
+    setLines((current) => {
+      if (unit && current.some((line) => line.key !== lineKey && line.refurbishedUnit?.id === unit.id)) {
+        setError("That physical unit is already selected on another Sale line.");
+        return current;
+      }
+
+      return current.map((line) =>
+        line.key === lineKey ? { ...line, quantity: 1, refurbishedUnit: unit } : line,
+      );
+    });
   }
 
-  function updateQuantity(itemId: string, quantity: number) {
+  function updateQuantity(lineKey: string, quantity: number) {
     invalidateIdempotency();
     setLines((current) =>
       current.map((line) =>
-        line.catalogueItem.id === itemId ? { ...line, quantity } : line,
+        line.key === lineKey ? { ...line, quantity } : line,
       ),
     );
   }
 
-  function removeLine(itemId: string) {
+  function removeLine(lineKey: string) {
     invalidateIdempotency();
     setLines((current) =>
-      current.filter((line) => line.catalogueItem.id !== itemId),
+      current.filter((line) => line.key !== lineKey),
     );
   }
 
@@ -2628,7 +2652,7 @@ export default function Sales() {
           ) : (
             <div className="sales-lines">
               {lines.map((line) => (
-                <div className="sales-line" key={line.catalogueItem.id}>
+                <div className="sales-line" key={line.key}>
                   <div>
                     <strong>{line.catalogueItem.name}</strong>
                     <span>
@@ -2643,22 +2667,30 @@ export default function Sales() {
                         onFocus={() => {
                           if (!availableUnits[line.catalogueItem.id]) void loadAvailableUnits(line.catalogueItem);
                         }}
-                        onChange={(event) => selectRefurbishedUnit(line.catalogueItem.id, event.target.value)}
+                        onChange={(event) => selectRefurbishedUnit(line.key, line.catalogueItem.id, event.target.value)}
                         required
                       >
                         <option value="">{loadingUnitsFor === line.catalogueItem.id ? "Loading units…" : "Select available unit"}</option>
-                        {(availableUnits[line.catalogueItem.id] ?? []).map((unit) => (
-                          <option key={unit.id} value={unit.id}>
-                            {unit.assetCode} · {unit.brand} {unit.model} · {unit.serialNumber ?? "No S/N"} · {currency.format(unit.salePrice)}
-                          </option>
-                        ))}
+                        {(availableUnits[line.catalogueItem.id] ?? [])
+                          .filter((unit) =>
+                            !lines.some(
+                              (selectedLine) =>
+                                selectedLine.key !== line.key &&
+                                selectedLine.refurbishedUnit?.id === unit.id,
+                            ),
+                          )
+                          .map((unit) => (
+                            <option key={unit.id} value={unit.id}>
+                              {unit.assetCode} · {unit.brand} {unit.model} · {unit.serialNumber ?? "No S/N"} · {currency.format(unit.salePrice)}
+                            </option>
+                          ))}
                       </select>
                     </label>
                   ) : (
                     <label className="sales-quantity">
                       Qty
                       <input type="number" min="1" step="1" value={line.quantity}
-                        onChange={(event) => updateQuantity(line.catalogueItem.id, Number(event.target.value))} />
+                        onChange={(event) => updateQuantity(line.key, Number(event.target.value))} />
                     </label>
                   )}
                   <strong>
@@ -2669,7 +2701,7 @@ export default function Sales() {
                   <button
                     type="button"
                     className="secondary"
-                    onClick={() => removeLine(line.catalogueItem.id)}
+                    onClick={() => removeLine(line.key)}
                   >
                     Remove
                   </button>
