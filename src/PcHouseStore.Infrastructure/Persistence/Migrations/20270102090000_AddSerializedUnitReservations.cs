@@ -317,14 +317,193 @@ $function$;
             END $$;
             """);
         migrationBuilder.Sql("""
-            CREATE OR REPLACE FUNCTION maintain_inventory_reservation_line()
-            RETURNS trigger
-            LANGUAGE plpgsql
-            AS $function$
-            BEGIN
-                RAISE EXCEPTION 'Serialized reservation migration rollback requires restoring the previous reservation trigger from migration 20261215030000.';
-            END;
-            $function$;
+CREATE OR REPLACE FUNCTION maintain_inventory_reservation_line()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $function$
+DECLARE
+    current_on_hand integer;
+    current_reserved integer;
+    source_item_quantity integer;
+    source_item_removed_at timestamptz;
+    source_item_kind varchar(16);
+    source_sale_status varchar(16);
+    header_service_order_id bigint;
+    header_sale_id bigint;
+    committed_item_quantity bigint;
+    active_delta bigint;
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'InventoryReservationLine records cannot be deleted.'
+            USING ERRCODE = '55000';
+    ELSIF TG_OP = 'INSERT' THEN
+        IF NEW.quantity_consumed <> 0 OR NEW.quantity_reversed <> 0 OR NEW.quantity_released <> 0 THEN
+            RAISE EXCEPTION 'New reservation lines must start with zero consumed, reversed and released quantities.'
+                USING ERRCODE = '23514',
+                      CONSTRAINT = 'ck_inventory_reservation_line_initial_state';
+        END IF;
+
+        SELECT service_order_id, sale_id
+          INTO header_service_order_id, header_sale_id
+          FROM inventory_reservation
+         WHERE id = NEW.reservation_id
+           AND shop_id = NEW.shop_id
+           AND company_id = NEW.company_id
+         FOR SHARE;
+
+        IF NOT FOUND OR
+           header_service_order_id IS DISTINCT FROM NEW.service_order_id OR
+           header_sale_id IS DISTINCT FROM NEW.sale_id THEN
+            RAISE EXCEPTION 'Reservation line owner must match its reservation header.'
+                USING ERRCODE = '23514',
+                      CONSTRAINT = 'ck_inventory_reservation_line_owner_scope';
+        END IF;
+
+        IF NEW.service_order_id IS NOT NULL THEN
+            SELECT quantity, removed_at, item_type
+              INTO source_item_quantity, source_item_removed_at, source_item_kind
+              FROM service_order_item
+             WHERE id = NEW.service_order_item_id
+               AND service_order_id = NEW.service_order_id
+               AND company_id = NEW.company_id
+               AND catalog_item_id = NEW.product_catalog_item_id
+               AND item_type = NEW.source_item_type
+             FOR UPDATE;
+        ELSE
+            SELECT status
+              INTO source_sale_status
+              FROM sale
+             WHERE id = NEW.sale_id
+               AND shop_id = NEW.shop_id
+               AND company_id = NEW.company_id
+             FOR SHARE;
+
+            IF NOT FOUND OR source_sale_status <> 'OPEN' THEN
+                RAISE EXCEPTION 'Sale reservations require an active Sale in the current Shop.'
+                    USING ERRCODE = '23514',
+                          CONSTRAINT = 'ck_inventory_reservation_line_source_active';
+            END IF;
+
+            SELECT quantity, item_kind_snapshot
+              INTO source_item_quantity, source_item_kind
+              FROM sale_item
+             WHERE id = NEW.sale_item_id
+               AND sale_id = NEW.sale_id
+               AND company_id = NEW.company_id
+               AND catalog_item_id = NEW.product_catalog_item_id
+               AND item_kind_snapshot = NEW.source_item_type
+             FOR UPDATE;
+            source_item_removed_at := NULL;
+        END IF;
+
+        IF NOT FOUND OR source_item_removed_at IS NOT NULL OR
+           source_item_kind <> 'PRODUCT' THEN
+            RAISE EXCEPTION 'Reservation source must be an active Product line on an active ServiceOrder or Sale.'
+                USING ERRCODE = '23514',
+                      CONSTRAINT = 'ck_inventory_reservation_line_source_active';
+        END IF;
+
+        IF NEW.quantity_requested > source_item_quantity THEN
+            RAISE EXCEPTION 'Requested reservation quantity exceeds the source item quantity.'
+                USING ERRCODE = '23514',
+                      CONSTRAINT = 'ck_inventory_reservation_line_source_quantity';
+        END IF;
+
+        IF NEW.service_order_id IS NOT NULL THEN
+            SELECT COALESCE(SUM(quantity_reserved::bigint - quantity_released::bigint), 0)
+              INTO committed_item_quantity
+              FROM inventory_reservation_line
+             WHERE service_order_item_id = NEW.service_order_item_id;
+        ELSE
+            SELECT COALESCE(SUM(quantity_reserved::bigint - quantity_released::bigint), 0)
+              INTO committed_item_quantity
+              FROM inventory_reservation_line
+             WHERE sale_item_id = NEW.sale_item_id;
+        END IF;
+
+        IF committed_item_quantity + NEW.quantity_reserved::bigint > source_item_quantity::bigint THEN
+            RAISE EXCEPTION 'Committed reserved and consumed quantity exceeds the source item quantity.'
+                USING ERRCODE = '23514',
+                      CONSTRAINT = 'ck_inventory_reservation_line_source_quantity';
+        END IF;
+
+        SELECT quantity_on_hand, quantity_reserved
+          INTO current_on_hand, current_reserved
+          FROM shop_inventory
+         WHERE id = NEW.shop_inventory_id
+           AND shop_id = NEW.shop_id
+           AND company_id = NEW.company_id
+           AND product_catalog_item_id = NEW.product_catalog_item_id
+         FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'The reservation inventory target does not exist.'
+                USING ERRCODE = '23503';
+        END IF;
+
+        IF NEW.quantity_reserved::bigint >
+           GREATEST(current_on_hand::bigint - current_reserved::bigint, 0) THEN
+            RAISE EXCEPTION 'The reservation exceeds currently available stock.'
+                USING ERRCODE = '23514',
+                      CONSTRAINT = 'ck_inventory_reservation_line_available';
+        END IF;
+
+        UPDATE shop_inventory
+           SET quantity_reserved = quantity_reserved + NEW.quantity_reserved
+         WHERE id = NEW.shop_inventory_id;
+        RETURN NEW;
+    END IF;
+
+    IF ROW(NEW.id, NEW.company_id, NEW.shop_id, NEW.service_order_id, NEW.sale_id,
+           NEW.reservation_id, NEW.service_order_item_id, NEW.sale_item_id, NEW.product_catalog_item_id,
+           NEW.shop_inventory_id, NEW.source_item_type, NEW.quantity_requested, NEW.quantity_reserved)
+       IS DISTINCT FROM
+       ROW(OLD.id, OLD.company_id, OLD.shop_id, OLD.service_order_id, OLD.sale_id,
+           OLD.reservation_id, OLD.service_order_item_id, OLD.sale_item_id, OLD.product_catalog_item_id,
+           OLD.shop_inventory_id, OLD.source_item_type, OLD.quantity_requested, OLD.quantity_reserved) THEN
+        RAISE EXCEPTION 'InventoryReservationLine source, target and reserved quantities are immutable.'
+            USING ERRCODE = '55000';
+    END IF;
+
+    IF NEW.quantity_consumed < OLD.quantity_consumed OR
+       NEW.quantity_reversed < OLD.quantity_reversed OR
+       NEW.quantity_released < OLD.quantity_released OR
+       NEW.quantity_reversed > NEW.quantity_consumed OR
+       (NEW.quantity_consumed::bigint - NEW.quantity_reversed::bigint) + NEW.quantity_released::bigint >
+           NEW.quantity_reserved::bigint THEN
+        RAISE EXCEPTION 'Consumed, reversed and released quantities must be monotonic and within the reserved quantity.'
+            USING ERRCODE = '23514',
+                  CONSTRAINT = 'ck_inventory_reservation_line_quantities';
+    END IF;
+
+    active_delta :=
+        (NEW.quantity_reserved::bigint - NEW.quantity_consumed::bigint +
+         NEW.quantity_reversed::bigint - NEW.quantity_released::bigint) -
+        (OLD.quantity_reserved::bigint - OLD.quantity_consumed::bigint +
+         OLD.quantity_reversed::bigint - OLD.quantity_released::bigint);
+
+    IF active_delta <> 0 THEN
+        PERFORM 1
+          FROM shop_inventory
+         WHERE id = NEW.shop_inventory_id
+           AND shop_id = NEW.shop_id
+           AND company_id = NEW.company_id
+           AND product_catalog_item_id = NEW.product_catalog_item_id
+         FOR UPDATE;
+
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'The reservation inventory target does not exist.'
+                USING ERRCODE = '23503';
+        END IF;
+
+        UPDATE shop_inventory
+           SET quantity_reserved = quantity_reserved + active_delta::integer
+         WHERE id = NEW.shop_inventory_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$function$;
             """);
         migrationBuilder.DropForeignKey(
             name: "FK_inventory_reservation_line_refurbished_unit",
