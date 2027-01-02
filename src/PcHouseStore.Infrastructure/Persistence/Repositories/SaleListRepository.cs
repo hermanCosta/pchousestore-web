@@ -12,6 +12,7 @@ public sealed class SaleListRepository(
     PcHouseStoreDbContext dbContext,
     IShopSessionContext shopSession) : ISaleListRepository
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     public async Task<SaleListPageDto> ListAsync(
         SaleListQuery query,
         CancellationToken cancellationToken = default)
@@ -416,7 +417,7 @@ public sealed class SaleListRepository(
                 snapshotElement.ValueKind != JsonValueKind.Object)
                 continue;
 
-            var snapshot = snapshotElement.Deserialize<SaleRefurbishedUnitSnapshotDto>();
+            var snapshot = snapshotElement.Deserialize<SaleRefurbishedUnitSnapshotDto>(JsonOptions);
             if (snapshot is not null)
                 snapshots[unitId] = snapshot;
         }
