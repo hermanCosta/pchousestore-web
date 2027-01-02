@@ -123,7 +123,6 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
             .HasForeignKey(x => new
             {
                 x.InventoryReservationLineId,
-                x.ShopInventoryId,
                 x.ShopId,
                 x.CompanyId,
                 x.ProductCatalogItemId
@@ -131,7 +130,6 @@ public sealed class InventoryMovementRecordConfiguration : IEntityTypeConfigurat
             .HasPrincipalKey(x => new
             {
                 x.Id,
-                x.ShopInventoryId,
                 x.ShopId,
                 x.CompanyId,
                 x.ProductCatalogItemId

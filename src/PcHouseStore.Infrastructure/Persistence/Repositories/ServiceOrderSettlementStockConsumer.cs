@@ -34,7 +34,11 @@ public sealed class ServiceOrderSettlementStockConsumer(PcHouseStoreDbContext db
             Line = line,
             Quantity = line.QuantityReserved - line.QuantityConsumed + line.QuantityReversed - line.QuantityReleased
         }).Where(x => x.Quantity > 0).ToArray();
-        var inventoryIds = activeLines.Select(x => x.Line.ShopInventoryId).Distinct().OrderBy(id => id).ToArray();
+        var inventoryIds = activeLines
+            .Select(x => x.Line.ShopInventoryId ?? throw new StockSettlementException(
+                "reservation_inventory_target_missing",
+                "A quantity-tracked ServiceOrder reservation has no ShopInventory target.", 409))
+            .Distinct().OrderBy(id => id).ToArray();
         var inventories = await db.ShopInventories
             .FromSqlInterpolated($"""
                 SELECT * FROM shop_inventory
@@ -51,7 +55,7 @@ public sealed class ServiceOrderSettlementStockConsumer(PcHouseStoreDbContext db
         {
             var line = reservation.Line;
             var quantity = reservation.Quantity;
-            if (!inventories.TryGetValue(line.ShopInventoryId, out var inventory) ||
+            if (!inventories.TryGetValue(line.ShopInventoryId ?? 0, out var inventory) ||
                 inventory.ProductCatalogItemId != line.ProductCatalogItemId ||
                 inventory.QuantityOnHand < quantity)
                 throw new StockSettlementException("stock_balance_insufficient",

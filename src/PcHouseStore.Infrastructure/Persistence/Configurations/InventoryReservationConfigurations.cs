@@ -84,8 +84,8 @@ public sealed class InventoryReservationLineRecordConfiguration : IEntityTypeCon
         });
 
         builder.HasKey(x => x.Id);
-        builder.HasAlternateKey(x => new { x.Id, x.ShopInventoryId, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
-            .HasName("ak_inventory_reservation_line_inventory_scope");
+        builder.HasAlternateKey(x => new { x.Id, x.ShopId, x.CompanyId, x.ProductCatalogItemId })
+            .HasName("ak_inventory_reservation_line_movement_scope");
 
         builder.Property(x => x.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(x => x.CompanyId).HasColumnName("company_id").IsRequired();

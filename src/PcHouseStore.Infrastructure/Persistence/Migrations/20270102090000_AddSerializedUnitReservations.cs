@@ -12,6 +12,24 @@ public partial class AddSerializedUnitReservations : Migration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {
+        migrationBuilder.DropForeignKey(
+            name: "FK_inventory_movement_reservation_line_scope",
+            table: "inventory_movement");
+        migrationBuilder.DropUniqueConstraint(
+            name: "ak_inventory_reservation_line_inventory_scope",
+            table: "inventory_reservation_line");
+        migrationBuilder.AddUniqueConstraint(
+            name: "ak_inventory_reservation_line_movement_scope",
+            table: "inventory_reservation_line",
+            columns: new[] { "id", "shop_id", "company_id", "product_catalog_item_id" });
+        migrationBuilder.AddForeignKey(
+            name: "FK_inventory_movement_reservation_line_scope",
+            table: "inventory_movement",
+            columns: new[] { "inventory_reservation_line_id", "shop_id", "company_id", "product_catalog_item_id" },
+            principalTable: "inventory_reservation_line",
+            principalColumns: new[] { "id", "shop_id", "company_id", "product_catalog_item_id" },
+            onDelete: ReferentialAction.Restrict);
+
         migrationBuilder.AlterColumn<long>(
             name: "shop_inventory_id",
             table: "inventory_reservation_line",
@@ -505,6 +523,23 @@ BEGIN
 END;
 $function$;
             """);
+        migrationBuilder.DropForeignKey(
+            name: "FK_inventory_movement_reservation_line_scope",
+            table: "inventory_movement");
+        migrationBuilder.DropUniqueConstraint(
+            name: "ak_inventory_reservation_line_movement_scope",
+            table: "inventory_reservation_line");
+        migrationBuilder.AddUniqueConstraint(
+            name: "ak_inventory_reservation_line_inventory_scope",
+            table: "inventory_reservation_line",
+            columns: new[] { "id", "shop_inventory_id", "shop_id", "company_id", "product_catalog_item_id" });
+        migrationBuilder.AddForeignKey(
+            name: "FK_inventory_movement_reservation_line_scope",
+            table: "inventory_movement",
+            columns: new[] { "inventory_reservation_line_id", "shop_inventory_id", "shop_id", "company_id", "product_catalog_item_id" },
+            principalTable: "inventory_reservation_line",
+            principalColumns: new[] { "id", "shop_inventory_id", "shop_id", "company_id", "product_catalog_item_id" },
+            onDelete: ReferentialAction.Restrict);
         migrationBuilder.DropForeignKey(
             name: "FK_inventory_reservation_line_refurbished_unit",
             table: "inventory_reservation_line");

@@ -1651,8 +1651,8 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("Id", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
-                        .HasName("ak_inventory_reservation_line_inventory_scope");
+                    b.HasAlternateKey("Id", "ShopId", "CompanyId", "ProductCatalogItemId")
+                        .HasName("ak_inventory_reservation_line_movement_scope");
 
                     b.HasIndex("ReservationId", "ShopId", "CompanyId")
                         .HasDatabaseName("ix_inventory_reservation_line_header_scope");
@@ -5724,8 +5724,8 @@ namespace PcHouseStore.Infrastructure.Persistence.Migrations
 
                     b.HasOne("PcHouseStore.Infrastructure.Persistence.Entities.InventoryReservationLineRecord", null)
                         .WithMany()
-                        .HasForeignKey("InventoryReservationLineId", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
-                        .HasPrincipalKey("Id", "ShopInventoryId", "ShopId", "CompanyId", "ProductCatalogItemId")
+.HasForeignKey("InventoryReservationLineId", "ShopId", "CompanyId", "ProductCatalogItemId")
+                        .HasPrincipalKey("Id", "ShopId", "CompanyId", "ProductCatalogItemId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
