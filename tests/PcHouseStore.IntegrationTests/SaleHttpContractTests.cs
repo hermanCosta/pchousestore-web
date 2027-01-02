@@ -210,7 +210,12 @@ public sealed class SaleHttpContractTests
         var details = new SaleDetailsDto(
             "1001", "OPEN", DateTime.UtcNow, "20", "Customer Name", "+353000000000",
             "EUR", 100m, 0m, 100m, null, null, null, null, null, null,
-            [new("3001", "50", "PRODUCT", "Laptop", 3, 50m, 150m, null, null, 2, 4, true)],
+            [new("3001", "50", "PRODUCT", "Refurbished Laptop", 1, 100m, 100m, "7002",
+                new SaleRefurbishedUnitSnapshotDto(
+                    "REF-000702", "Test Brand", "Test Model", "SERIAL-702", "B",
+                    "Minor screen scratch",
+                    [new SaleRefurbishedUnitAccessorySnapshotDto("Power adapter", "INCLUDED", null)]),
+                0, null, false)],
             [new("7001", 30m, DateTime.UtcNow, DateTime.UtcNow,
                 [new("7101", "CARD", 30m, 30m, "terminal-approval-1")])], []);
         var handler = new StubSaleDetailsHandler(details);
@@ -233,7 +238,18 @@ public sealed class SaleHttpContractTests
         Assert.Equal("1001", json.RootElement.GetProperty("id").GetString());
         var line = Assert.Single(json.RootElement.GetProperty("lines").EnumerateArray());
         Assert.Equal("3001", line.GetProperty("id").GetString());
-        Assert.Equal(2, line.GetProperty("activeReservedQuantity").GetInt32());
+        Assert.Equal("7002", line.GetProperty("refurbishedUnitId").GetString());
+        var unitSnapshot = line.GetProperty("refurbishedUnitSnapshot");
+        Assert.Equal("REF-000702", unitSnapshot.GetProperty("assetCode").GetString());
+        Assert.Equal("Test Brand", unitSnapshot.GetProperty("brand").GetString());
+        Assert.Equal("Test Model", unitSnapshot.GetProperty("model").GetString());
+        Assert.Equal("SERIAL-702", unitSnapshot.GetProperty("manufacturerSerial").GetString());
+        Assert.Equal("B", unitSnapshot.GetProperty("conditionGradeCode").GetString());
+        Assert.Equal("Minor screen scratch", unitSnapshot.GetProperty("knownCosmeticDefects").GetString());
+        var accessory = Assert.Single(unitSnapshot.GetProperty("accessories").EnumerateArray());
+        Assert.Equal("Power adapter", accessory.GetProperty("name").GetString());
+        Assert.Equal("INCLUDED", accessory.GetProperty("status").GetString());
+        Assert.Equal(0, line.GetProperty("activeReservedQuantity").GetInt32());
         Assert.Equal(4, line.GetProperty("availableStock").GetInt32());
         Assert.True(line.GetProperty("canReserveStock").GetBoolean());
         var payment = Assert.Single(json.RootElement.GetProperty("payments").EnumerateArray());
