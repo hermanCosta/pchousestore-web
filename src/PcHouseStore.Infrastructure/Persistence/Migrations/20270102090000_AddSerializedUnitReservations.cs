@@ -287,7 +287,11 @@ BEGIN
                 USING ERRCODE = '23514',
                       CONSTRAINT = 'ck_inventory_reservation_line_refurbished_unit_state';
         END IF;
-        IF NEW.quantity_consumed > OLD.quantity_consumed THEN
+        IF NEW.quantity_reversed > OLD.quantity_reversed THEN
+            RAISE EXCEPTION 'A serialized refurbished unit cannot be returned to AVAILABLE by reversing a reservation consumption; use the physical StockReturn workflow.'
+                USING ERRCODE = '23514',
+                      CONSTRAINT = 'ck_inventory_reservation_line_refurbished_unit_return';
+        ELSIF NEW.quantity_consumed > OLD.quantity_consumed THEN
             UPDATE refurbished_unit
                SET status = 'SOLD',
                    current_shop_id = NULL,
