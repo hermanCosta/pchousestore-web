@@ -80,9 +80,6 @@ public sealed class SaleStockReservationRepository(
                         SourceItemType = "PRODUCT", QuantityRequested = 1, QuantityReserved = 1
                     };
                     dbContext.InventoryReservationLines.Add(line);
-                    unit.Status = "RESERVED";
-                    unit.UpdatedAt = now;
-                    unit.Version++;
                     await dbContext.SaveChangesAsync(cancellationToken);
                     await AppendSaleEventAsync(sale, actor, "SALE_STOCK_RESERVED", now, new
                     {

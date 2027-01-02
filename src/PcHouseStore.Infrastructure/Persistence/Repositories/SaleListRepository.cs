@@ -322,11 +322,16 @@ public sealed class SaleListRepository(
             .Select(item => item.RefurbishedUnitId!.Value)
             .Distinct()
             .ToArray();
-        var serializedUnitStates = serializedUnitIds.Length == 0
-            ? new Dictionary<long, (string Status, long? CurrentShopId)>()
-            : await dbContext.RefurbishedUnits.AsNoTracking()
+        var serializedUnitStates = new Dictionary<long, (string Status, long? CurrentShopId)>();
+        if (serializedUnitIds.Length > 0)
+        {
+            var serializedUnits = await dbContext.RefurbishedUnits.AsNoTracking()
                 .Where(unit => unit.CompanyId == companyId && serializedUnitIds.Contains(unit.Id))
-                .ToDictionaryAsync(unit => unit.Id, unit => (unit.Status, unit.CurrentShopId), cancellationToken);
+                .Select(unit => new { unit.Id, unit.Status, unit.CurrentShopId })
+                .ToListAsync(cancellationToken);
+            serializedUnitStates = serializedUnits.ToDictionary(
+                unit => unit.Id, unit => (unit.Status, unit.CurrentShopId));
+        }
 
         var reservableProductIds = catalogue
             .Where(pair => pair.Value.InventoryTrackingMode == "QUANTITY")
